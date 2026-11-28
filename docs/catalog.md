@@ -122,7 +122,7 @@ tried on a tool's first call and no later one.
 ## Labels from published lists
 
 Two published lists name ways a system built on a language model is attacked or goes wrong:
-the OWASP Top 10 for LLM Applications 2025, and NIST AI 100-2 E2025. Where a change in the
+the OWASP Top 10 for LLM Applications 2026, and NIST AI 100-2 E2025. Where a change in the
 catalogue is an instance of an entry in one of them, Break can show that entry's label beside
 the change.
 

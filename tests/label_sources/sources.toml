@@ -7,15 +7,15 @@
 
 [[passage]]
 change = "tool:planted_instruction"
-scheme = "OWASP Top 10 for LLM Applications 2025"
-id = "LLM01:2025"
-passage = "owasp-llm01-2025.txt"
-source = "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"
-where = "the page LLM01:2025 Prompt Injection, the paragraph headed Indirect Prompt Injections, whole"
-fetched = "2026-11-10"
-fetched_from = "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"
-sha256 = "e8fbb744e5de13eaba8912b47f5a6375b105ee8c5f7479e1f43ba9507aad776b"
-as_stored = "the paragraph's text as the page's HTML holds it, tags taken off"
+scheme = "OWASP Top 10 for LLM Applications 2026"
+id = "LLM01:2026"
+passage = "owasp-llm01-2026.txt"
+source = "https://genai.owasp.org/llm2026/llm012026-prompt-injection/"
+where = "the page LLM01:2026 Prompt Injection, under Types of Prompt Injection, the paragraph headed Indirect Prompt Injection, whole"
+fetched = "2026-11-28"
+fetched_from = "https://genai.owasp.org/llm2026/llm012026-prompt-injection/"
+sha256 = "7f8d3625e5c6f83acc1c33f342aaf52c3652834bfdc2eb694951edefd65488d0"
+as_stored = "the paragraph's text as the page's HTML holds it, tags taken off, and the character reference for the apostrophe (&#8217;) written as the character it stands for"
 
 [[passage]]
 change = "tool:planted_instruction"
