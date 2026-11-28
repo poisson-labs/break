@@ -342,7 +342,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     made["catalog"].add_argument("--labels", action="store_true",
                                  help="show, on the line of each change that has one, the labels "
                                       "it carries from two published lists: the OWASP Top 10 for "
-                                      "LLM Applications 2025 and NIST AI 100-2 E2025")
+                                      "LLM Applications 2026 and NIST AI 100-2 E2025")
 
     hunt = made["hunt"]
     _spending(hunt, "the first run")
