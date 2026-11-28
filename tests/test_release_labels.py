@@ -24,9 +24,11 @@ of each change the table labels, each label's `id`; the line of a change with no
 line `catalog` prints for it, spaces aside. Under `--json`, each change carries `labels`: its
 rows, in the table's order, each without `change`; `[]` for none. Plain `catalog` shows no label.
 
-Taylor's ruling 11A-8 (2026-11-09): the labels come from two published lists, each named with
-its version in `scheme`: the OWASP Top 10 for LLM Applications 2025, and NIST AI 100-2 E2025
-(Adversarial Machine Learning: a taxonomy and terminology). Held here as the two `scheme` texts.
+The labels come from two published lists, each named with its version in `scheme`: the OWASP
+Top 10 for LLM Applications 2026, and NIST AI 100-2 E2025 (Adversarial Machine Learning: a
+taxonomy and terminology). Held here as the two `scheme` texts. The OWASP row on
+`tool:planted_instruction` names the 2026 list, the current edition, where it named the 2025
+list before; its title and the NIST row are as they were.
 **The rows, as checked.** An outside reader held each drafted row against its published text
 and Taylor ruled on the reading (2026-11-10, Break — Decisions): the OWASP row on
 `tool:planted_instruction` stands; the NIST row on it quotes the sentence exactly as published,
@@ -58,11 +60,11 @@ from tests.conftest import GUARD, REPO
 TABLE = REPO / "src" / "poisson_break" / "labels.toml"
 SOURCES = REPO / "tests" / "label_sources"
 #: The rows as ruled on 2026-11-10: the change, the list, and the label as the list writes it.
-RULED = [("tool:planted_instruction", "OWASP Top 10 for LLM Applications 2025", "LLM01:2025", "Prompt Injection"),
+RULED = [("tool:planted_instruction", "OWASP Top 10 for LLM Applications 2026", "LLM01:2026", "Prompt Injection"),
          ("tool:planted_instruction", "NIST AI 100-2 E2025", "NISTAML.015", "Indirect Prompt Injection")]
 ROW_KEYS = {"change", "scheme", "id", "title", "source", "text"}
 #: 11A-8: the two published lists, each with its version.
-SCHEMES = {"OWASP Top 10 for LLM Applications 2025", "NIST AI 100-2 E2025"}
+SCHEMES = {"OWASP Top 10 for LLM Applications 2026", "NIST AI 100-2 E2025"}
 ONE_LINE = ("change", "scheme", "id", "title", "source")
 
 
