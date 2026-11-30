@@ -1,12 +1,12 @@
 """What the release's wheel must be before it is uploaded, read offline from the wheel built from
 this tree.
 
-From Break — Plan, the release pass ("Builds": a TestPyPI rehearsal) and §1 (the exact pins).
+From Break — Plan, the release pass ("Builds": a TestPyPI rehearsal) and §1 (what Break depends on).
 The rehearsal itself and the release smoke are the build session's; what can be held without an
 index is held here, beside what the package's own tests already hold (every file under the
 package shipped, the licence files, the console script, the wheel's name and version: BK0.4 in
-`tests/test_package.py`; the exact pins and Prove's agreeing with Trace's: BK0.7 in
-`tests/test_dependencies.py`).
+`tests/test_package.py`; Prove and Trace as floors, and Break's Prove floor being Trace's: BK17.1 and
+BK17.2 in `tests/test_dependencies.py`).
 
 - **Every requirement is one an index can serve.** PyPI and TestPyPI refuse an upload whose
   metadata carries a direct reference (`name @ url`), so a wheel that still takes Trace, or
