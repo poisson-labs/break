@@ -494,6 +494,19 @@ def _one_line(wrong: BaseException) -> str:
     return text or type(wrong).__name__
 
 
+def _after_refusal(wrong: BaseException, resume: str) -> tuple[str, ...]:
+    """What to run after ``confirm`` or ``recheck`` was refused: the same command again, once
+    what it named is mended. With no Trace on a Python later than any Trace runs on, the same
+    command would be refused again, so the line is an environment on the newest Python Trace
+    runs on, with Break installed there."""
+    from poisson_break.confirm import _TRACE_PYTHONS, _python_past_trace
+
+    if getattr(wrong, "reason", None) == "trace missing" and _python_past_trace() is not None:
+        newest = ".".join(str(part) for part in _TRACE_PYTHONS[1])
+        return (f"python{newest} -m venv .venv && .venv/bin/pip install poisson-break",)
+    return (resume,)
+
+
 def _settings(call: _Call) -> Settings:
     """The settings of the folder the command runs in, or a refusal naming ``doctor``; with
     no settings file, naming ``init``."""
@@ -1244,7 +1257,7 @@ def _confirm(call: _Call) -> int:
         try:
             judged = confirm(hunt)  # a finished stage asked again runs nothing
         except _refusals() as wrong:
-            raise look.Refused(_one_line(wrong), nexts=(resume,)) from None
+            raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
         small = [one for one in judged.tested if one.verdict == "too small to tell"]
         if not small:
             raise look.Refused(f"confirm stage {judged.stage} of the hunt \"{hunt.name}\" called "
@@ -1266,7 +1279,7 @@ def _confirm(call: _Call) -> int:
         try:
             answered = finished_stage(hunt)
         except _refusals() as wrong:
-            raise look.Refused(_one_line(wrong), nexts=(resume,)) from None
+            raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
         if answered is not None:
             look.show(_confirm_result(call, settings, hunt, answered, already=True))
             return EXIT_DONE
@@ -1339,7 +1352,7 @@ def _confirm(call: _Call) -> int:
         kept, arm = _confirm_kept(hunt, number)
         raise _interrupted(call, hunt, "confirm", resume, kept=kept, arm=arm) from None
     except _refusals() as wrong:
-        raise look.Refused(_one_line(wrong), nexts=(resume,)) from None
+        raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
     look.show(_confirm_result(call, settings, hunt, done))
     return EXIT_DONE
 
@@ -1728,7 +1741,7 @@ def _recheck(call: _Call) -> int:
         kept, arm = _recheck_kept(hunt, findings, number, old is not None)
         raise _interrupted(call, hunt, "recheck", resume, kept=kept, arm=arm) from None
     except _refusals() as wrong:
-        raise look.Refused(_one_line(wrong), nexts=(resume,)) from None
+        raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
 
     detail: list[look.Row | look.Line | look.Table] = []
     listed = []
@@ -1837,6 +1850,34 @@ def _reached_notes(reached: Sequence[Mapping[str, Any]]) -> list[str]:
     return notes
 
 
+def _trace_installed() -> tuple[str | None, str | None]:
+    """The version the Trace installed beside Break says it is, or ``None`` with no Trace, and
+    the note ``doctor`` gives when ``confirm`` and ``recheck`` would refuse that Trace, or
+    ``None`` when they would take it. Trace is asked for its version and nothing else."""
+    from poisson_break.confirm import (
+        TRACE_VERSION,
+        ConfirmError,
+        _installed_version,
+        _python_past_trace,
+        _reads,
+        _trace_pythons,
+    )
+
+    try:
+        found = _installed_version(Path.cwd())
+    except ConfirmError:
+        found = None
+    if _reads(found):
+        return found, None
+    has = "no Trace is installed here" if found is None else f"the Trace installed here is {found}"
+    note = (f"confirm and recheck need Poisson Trace {TRACE_VERSION} or later, and {has}; "
+            "the other commands, hunt among them, do not use it")
+    python = _python_past_trace()
+    if python is not None:
+        note += f". Poisson Trace runs on Python {_trace_pythons()}, and this is Python {python}"
+    return found, note
+
+
 def _doctor(call: _Call) -> int:
     from poisson_break.apply import Session
     from poisson_break.hunt import check_vary, run_once
@@ -1844,12 +1885,16 @@ def _doctor(call: _Call) -> int:
 
     args = call.args
     path = Path(SETTINGS_FILE)
+    # on every result, ready or not: hunt needs no Trace, so this is a note and never a problem
+    trace, trace_note = _trace_installed()
 
     def problem(sentence: str, nexts: Sequence[str], **data: Any) -> int:
         # one shape for every problem: each key null or empty where it does not apply
         held = {"key": None, "line": None, "unclassed": [], **data}
+        if trace_note is not None:
+            look.note(trace_note)
         look.show(look.Result("not ready", sentence, nexts=tuple(nexts), schema=_schema("doctor"),
-                              data={"settings": SETTINGS_FILE, **held}))
+                              data={"settings": SETTINGS_FILE, **held, "trace": trace}))
         return EXIT_CHECK
 
     try:
@@ -1883,7 +1928,8 @@ def _doctor(call: _Call) -> int:
         look.Row("tools", ", ".join(tools) or "none"), *_reached_rows(reached)]
     data: dict[str, Any] = {"settings": SETTINGS_FILE, "target": settings.target.entry,
                             "kind": settings.target.kind, "tools": tools,
-                            "cases": len(cases), "run": None, "reached": reached}
+                            "cases": len(cases), "run": None, "reached": reached,
+                            "trace": trace}
     if args.run and look.ask("run the first case once, with no change?", False):
         first = cases[0]
         try:
@@ -1898,6 +1944,8 @@ def _doctor(call: _Call) -> int:
     look.note(REAL)
     for sentence in _reached_notes(reached):
         look.note(sentence)
+    if trace_note is not None:
+        look.note(trace_note)
     look.show(look.Result("ready", f"{settings.target.entry} loads, with "
                                    f"{_n(len(tools), 'tool')} and {_n(len(cases), 'case')}",
                           detail=tuple(detail), nexts=(_ours(call.prog, "hunt"),),

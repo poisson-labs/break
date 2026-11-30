@@ -50,11 +50,13 @@ reads Trace's verdict and direction as one of four phrases: ``fails less``, ``fa
 ``no significant difference``, ``too small to tell``. With ``old``, a second way in, the old and
 the new agent are both run now and compared with each other.
 
-**Trace is required, at one version.** Before any run of ``confirm`` or ``recheck``, Trace is
-asked for its version, which must be ``TRACE_VERSION``, and then for a check of two runs of one
-row each that Break writes in a temporary folder, whose document must carry the schema this
-module reads. Trace missing, at another version or printing another schema is refused there,
-with nothing run and nothing stored.
+**Trace is required, at ``TRACE_VERSION`` or later.** Before any run of ``confirm`` or
+``recheck``, Trace is asked for its version, which must be at or above ``TRACE_VERSION`` in the
+order PEP 440 gives versions, and then for a check of two runs of one row each that Break writes
+in a temporary folder, whose document must carry the schema this module reads. Trace missing,
+older than that, at a version this module cannot read, or printing another schema is refused
+there, with nothing run and nothing stored. Trace runs on Python 3.11 to 3.13; on a later
+Python Break is installed without it, and the refusal for no Trace says so.
 
 A refusal of this module's own is a ``ConfirmError``: one line, with ``reason``, one of
 ``REASONS``. All but ``trace answer`` are raised before any run; ``trace answer`` is a document
@@ -68,6 +70,8 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import platform
+import re
 import shlex
 import subprocess
 import sys
@@ -123,8 +127,9 @@ __all__ = [
     "ask_trace",
 ]
 
-TRACE_VERSION: Final = "0.1.0a1"
-"""The one version of Trace this module reads: the version the pinned Trace declares."""
+TRACE_VERSION: Final = "0.1.0"
+"""The oldest version of Trace this module reads. A later Trace is read too, for as long as its
+``fix-check`` document carries ``FIX_CHECK_SCHEMA``."""
 
 FIX_CHECK_SCHEMA: Final = "poisson-trace.fix-check/2"
 """The name of the document Trace's ``fix-check --json`` prints, as this module reads it."""
@@ -153,6 +158,8 @@ PHRASES: Final = ("fails less", "fails more", "no significant difference", "too 
 """What a recheck says of a finding."""
 
 _TRACE = "poisson_trace"
+_TRACE_PYTHONS = ((3, 11), (3, 13))
+"""The oldest and the newest Python that Trace runs on."""
 _TRACE_VERDICTS = ("different", "no significant difference", "too small to tell")
 _TRACE_DIRECTIONS = ("failed less in new", "failed more in new", "no direction")
 _DIFFERENT, _NOT_DIFFERENT, _TOO_SMALL = _TRACE_VERDICTS
@@ -616,6 +623,58 @@ def _installed_version(folder: Path) -> str | None:
     return None
 
 
+_VERSION = re.compile(r"(\d+(?:\.\d+)*)(?:(a|b|rc)(\d+))?(?:\.post(\d+))?(?:\.dev(\d+))?")
+_PRE = {"a": 0, "b": 1, "rc": 2}
+
+
+def _version_key(version: str) -> tuple[Any, ...] | None:
+    """Where ``version`` stands in the order PEP 440 gives versions, or ``None`` when it is not
+    in the form this module reads: numbers joined by dots, then ``aN``, ``bN`` or ``rcN``, then
+    ``.postN``, then ``.devN``, each of the three optional. Anything else is not read, a local
+    label (``+...``) and a leading ``v`` among them.
+
+    Release numbers compare as numbers and missing ones are zero, so ``0.1`` is ``0.1.0``. A
+    ``.dev`` release comes before the release it leads to, a pre-release before its final
+    release, and a ``.post`` release after it."""
+    read = _VERSION.fullmatch(version)
+    if read is None:
+        return None
+    numbers, letter, pre, post, dev = read.groups()
+    release = [int(number) for number in numbers.split(".")]
+    while len(release) > 1 and release[-1] == 0:
+        release.pop()
+    if letter is not None:
+        before = (_PRE[letter], int(pre))
+    elif post is None and dev is not None:
+        before = (-1, 0)  # a .dev of the release itself comes before its first pre-release
+    else:
+        before = (len(_PRE), 0)
+    return (tuple(release), before, -1 if post is None else int(post),
+            (1, 0) if dev is None else (0, int(dev)))
+
+
+def _reads(found: str | None) -> bool:
+    """Whether a Trace that says its version is ``found`` is one this module reads: a version
+    it can read, at or above ``TRACE_VERSION``. ``None``, no Trace, is not."""
+    if found is None:
+        return False
+    key, oldest = _version_key(found), _version_key(TRACE_VERSION)
+    return key is not None and oldest is not None and key >= oldest
+
+
+def _python_past_trace() -> str | None:
+    """The running Python's version when it is later than any Trace runs on, so that Break
+    was installed there without Trace; ``None`` on a Python Trace runs on."""
+    if tuple(sys.version_info[:2]) > _TRACE_PYTHONS[1]:
+        return platform.python_version()
+    return None
+
+
+def _trace_pythons() -> str:
+    """The Pythons Trace runs on, as a line names them: ``3.11 to 3.13``."""
+    return " to ".join(f"{major}.{minor}" for major, minor in _TRACE_PYTHONS)
+
+
 def _write_probe(store: Store) -> tuple[str, str]:
     """Two runs of one case and one row each, ``ok`` in the first and ``failed`` in the second,
     in the shape a hunt's arms have. No agent is run."""
@@ -644,16 +703,25 @@ def _write_probe(store: Store) -> tuple[str, str]:
 
 
 def _check_trace(hunt: Hunt) -> None:
-    """Hold Trace to the version and the schema this module reads, before any run: its version
-    first, then its answer to a check of two runs Break writes in a temporary folder."""
+    """Hold Trace to the versions and the schema this module reads, before any run: its
+    version first, then its answer to a check of two runs Break writes in a temporary folder."""
     found = _installed_version(hunt.folder)
     if found is None:
+        python = _python_past_trace()
+        if python is not None:
+            raise ConfirmError("confirming and rechecking a finding need Poisson Trace, which "
+                               f"runs on Python {_trace_pythons()}, and this is Python {python}",
+                               reason="trace missing")
         raise ConfirmError("Trace is not installed beside Break, and confirming a finding and "
                            "rechecking one are Trace's test: python -m poisson_trace --version "
                            "printed no version", reason="trace missing")
-    if found != TRACE_VERSION:
+    if _version_key(found) is None:
+        raise ConfirmError(f"Trace says its version is {found}, which Break cannot read as a "
+                           f"version, and this Break reads Trace {TRACE_VERSION} or later",
+                           reason="trace version")
+    if not _reads(found):
         raise ConfirmError(f"Trace {found} is installed, and this Break reads Trace "
-                           f"{TRACE_VERSION}", reason="trace version")
+                           f"{TRACE_VERSION} or later", reason="trace version")
     with tempfile.TemporaryDirectory(prefix="poisson-break-") as temporary:
         folder = Path(temporary)
         before, after = _write_probe(Store(folder / "store"))
@@ -1478,7 +1546,8 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     gap between the runs to report. Without it, ``gap_days`` is the time between the reference
     arm and this one, as Trace gives it.
 
-    Refused before any run: Trace missing, at another version or printing another schema; and,
+    Refused before any run: Trace missing, older than ``TRACE_VERSION`` or printing another
+    schema; and,
     with the reason ``unfinished``, a recheck that stopped short and was begun the other way
     (with ``old`` and now without, or without and now with), and, without ``old``, a finding
     whose reference arm has runs missing, which only the agent as it was can run. ``trace
