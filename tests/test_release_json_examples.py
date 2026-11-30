@@ -15,7 +15,7 @@ document, as ruled 2026-11-08 (F1 to F14; F6 taken back). Read here:
 
 `doctor`'s document gains `reached`, one object a tool with `tool`, `how`, `at`, `places` and
 `held_elsewhere`, by Taylor's yes to question 11 of the wrapping at load spec (spec §12.5 and
-§12.11, 2026-11-19).
+§12.11, 2026-11-19). It also gains `trace`, the version of Trace installed beside Break, or null.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ STOP = {"reason", "arm", "kept", "unclassed"}
 DOCUMENTS: dict[str, set[str]] = {
     "poisson_break.init-result/1": {"file", "kind", "entry", "cases_file", "tools", "install"},
     "poisson_break.doctor-result/1": {"settings", "target", "kind", "tools", "cases", "run", "key",
-                                      "line", "unclassed", "reached"},
+                                      "line", "unclassed", "reached", "trace"},
     "poisson_break.hunt-plan/1": {"dollars", "target", "kind", "cases", "runs", "control_runs",
                                   "search_runs", "hunt"},
     "poisson_break.confirm-plan/1": {"dollars", "hunt", "candidates", "stage", "repeats", "runs",
