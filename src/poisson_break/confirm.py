@@ -125,6 +125,7 @@ __all__ = [
     "recheck",
     "Rechecked",
     "ask_trace",
+    "trace_installed",
 ]
 
 TRACE_VERSION: Final = "0.1.0"
@@ -660,6 +661,22 @@ def _reads(found: str | None) -> bool:
         return False
     key, oldest = _version_key(found), _version_key(TRACE_VERSION)
     return key is not None and oldest is not None and key >= oldest
+
+
+def trace_installed(folder: Path | str | None = None) -> tuple[str | None, bool]:
+    """The Trace installed beside Break, and whether ``confirm`` and ``recheck`` take it: the
+    version ``python -m poisson_trace --version`` says, or ``None`` when no Trace answers, and
+    whether that version is one this module reads, at or above ``TRACE_VERSION``.
+
+    Trace is asked for its version and nothing else, with the Python Break runs on, in
+    ``folder`` (by default the folder the caller is in). Nothing is run or stored, and nothing
+    is refused: a Trace that cannot be started is no Trace. The schema of Trace's document is
+    not asked for here; ``confirm`` and ``recheck`` hold it before their first run."""
+    try:
+        found = _installed_version(Path(folder) if folder is not None else Path.cwd())
+    except ConfirmError:
+        found = None
+    return found, _reads(found)
 
 
 def _python_past_trace() -> str | None:

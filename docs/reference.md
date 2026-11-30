@@ -821,7 +821,10 @@ read (one with a local label such as `0.1.0+local` among them), or printing a do
 another schema name is refused there, with nothing run and nothing stored. Trace runs on Python
 3.11 to 3.13. On Python 3.14 or later Break is installed without it, and there the refusal for
 no Trace names those Pythons and the Python it ran on, and its `next:` line makes an
-environment on Python 3.13 with Break in it. Every refusal of the module is a `ConfirmError` with
+environment on Python 3.13 with Break in it. `trace_installed()` gives the version of the Trace
+installed beside Break, or `None`, and whether `confirm` and `recheck` take that version; it
+asks Trace for its version and nothing else, and is what `doctor` reads. Every refusal of the
+module is a `ConfirmError` with
 a `reason`: `trace missing`, `trace version`, `trace schema`, `no candidates`, `no control`,
 `nothing to ask again`, `unfinished`, `unknown finding`, or `trace answer`, which is an answer
 Break could not read after the arms ran, with the arms kept.
