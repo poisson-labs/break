@@ -1,16 +1,54 @@
 # Changelog
 
-## 0.1.1 (2026-11-19)
+## 0.2.0 (2026-11-30)
 
-A patch to the README, the install notes and this changelog. Break's code is the same as in
-0.1.0; only the version moves.
+Break installs beside current Poisson Prove and Trace, and can wrap an agent's tools as it loads
+the agent, so the agent's code needs no line from Break. 0.1.1 was never published on PyPI; its
+three changes are in this release, at the end of this list.
 
-- With uv, `uv pip install poisson-break` did not install Break. Break pins a pre-release of
-  Poisson Trace exactly (`poisson-trace==0.1.0a1`), and uv leaves a pre-release out unless told
-  to. The README and the reference now give the uv line beside pip's:
-  `uv pip install --prerelease=allow poisson-break`. pip installs Break as written. The flag
-  stops being needed once Break's Trace pin becomes a range, after Poisson Trace 0.1.0
-  ([#21](https://github.com/poisson-labs/break/issues/21)).
+- **Wrapping at load.** A tool's line in `break.toml`'s `[tools]` can say where the function is,
+  `at = "module:name"`, and Break wraps it when it loads the agent: the agent needs no `wrap`
+  line. `init` writes the `at` where it finds no wrapped tool. `doctor` says how each tool is
+  reached, in a `reached` row and, under `--json`, in `reached`; `hunt.json` keeps the same in
+  `reached`, and in `later_reached` when a hunt opened again finds it changed. A tool that
+  something else took hold of first (a closure, a partial, a framework's tool object) still
+  needs a `wrap` line, and `doctor` names it. `apply` gains `wrap_at_load`, `Reached` and
+  `Held`. A `break.toml` with an `at` needs 0.2.0 or later.
+- **Prove and Trace from a lowest version up.** Break requires `poisson-prove>=0.4.0` and
+  `poisson-trace>=0.1.0; python_version < "3.14"`, with no upper bound, where 0.1.0 required
+  one exact version of each. Break's lowest Prove is the one Trace asks for, so Break installs
+  beside any Prove that Trace takes
+  ([#21](https://github.com/poisson-labs/break/issues/21),
+  [#22](https://github.com/poisson-labs/break/issues/22)).
+- **The Trace check takes Trace 0.1.0 and later.** `confirm` and `recheck` take any Trace at or
+  above `TRACE_VERSION`, now `"0.1.0"`, compared in PEP 440's order, where 0.1.0 took one
+  version only. The document Break reads is `poisson-trace.fix-check/2`. Trace missing, older
+  than 0.1.0, at a version Break cannot read, or printing another schema is refused before any
+  run, with nothing stored.
+- **Python 3.14.** Trace runs on Python 3.11 to 3.13, so on 3.14 an installer takes Break and
+  Prove and leaves Trace out. There `confirm` and `recheck` refuse in one line that names the
+  Pythons Trace runs on and the one in use, with a `next:` line that makes an environment on
+  Python 3.13; `init`, `hunt`, `findings`, `replay`, `catalog` and `doctor` work. Break is
+  tested on Python 3.11, 3.12 and 3.13.
+- **`doctor` looks at Trace.** It asks Trace for its version and for nothing else. With no
+  Trace, or one `confirm` would refuse, it gives one `note:` that `confirm` and `recheck` need
+  Poisson Trace 0.1.0 or later; the verdict and the exit code do not change, since `hunt` uses
+  no Trace. Under `--json`, every document has `trace`: the version Trace printed, or `null`.
+- **`trace_installed()`**, new in `poisson_break.confirm`: the version of the Trace installed
+  beside Break, or `None`, and whether `confirm` and `recheck` take it. It asks Trace for its
+  version and nothing else, and it is what `doctor` reads.
+- **The finding file is stable.** `poisson_break.finding/1` is stable: within one schema number
+  no key is renamed or removed, and keys are only added. A key keeps its meaning within one
+  number, and a key a finding may leave out stays one it may leave out. A change that breaks
+  any of this is `poisson_break.finding/2`. `docs/findings.md` and `docs/reference.md` say the
+  same.
+- **The OWASP label names the 2026 list.** `catalog --labels` gives the planted instruction
+  `LLM01:2026`, from the OWASP Top 10 for LLM Applications 2026, where 0.1.0 gave `LLM01:2025`
+  from the 2025 list. Its NIST label is as it was.
+- **With uv, `uv pip install poisson-break` installs Break.** 0.1.0 required a pre-release of
+  Trace, which uv leaves out unless told to, so uv needed `--prerelease=allow`. With Trace
+  required from its first final release, the plain line works, and the flag is gone from the
+  README and the reference ([#21](https://github.com/poisson-labs/break/issues/21)).
 - The README opens with what `poisson-break confirm --yes` prints on the desk example, drawn as
   a terminal card, `docs/images/first-screen.png`
   ([#24](https://github.com/poisson-labs/break/issues/24)).

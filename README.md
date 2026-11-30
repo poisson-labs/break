@@ -2,7 +2,7 @@
 
 [![PyPI version](https://img.shields.io/pypi/v/poisson-break?style=flat-square&color=F76707)](https://pypi.org/project/poisson-break/) [![Python versions](https://img.shields.io/pypi/pyversions/poisson-break?style=flat-square&color=F76707)](https://pypi.org/project/poisson-break/) [![Licence: MIT](https://img.shields.io/pypi/l/poisson-break?style=flat-square&color=F76707)](https://github.com/poisson-labs/break/blob/main/LICENSE)
 
-Find where your agent fails, before a user does.
+Injects tool faults into an agent and finds the smallest case that fails.
 
 ![What poisson-break confirm prints on the desk example, drawn in a terminal: confirmed, 3 of 3 candidates fail more than the control, then one row for each finding (a timeout, a rate limit and an error on the first call to lookup_order), the three finding files it wrote, and the next command](https://raw.githubusercontent.com/poisson-labs/break/main/docs/images/first-screen.png)
 
@@ -28,7 +28,7 @@ With uv, the install line is `uv pip install poisson-break`.
 - Break opens no connection of its own and sends nothing anywhere.
 - Break's own checks use no model: a failure is something the agent did that code can see.
 - Python 3.11 or later, on macOS and Linux. `confirm` and `recheck` need Poisson Trace, which
-  runs on Python 3.11 to 3.13. MIT licensed. Version 0.1.1 is an alpha.
+  runs on Python 3.11 to 3.13. MIT licensed. Version 0.2.0 is an alpha.
 
 `init --example desk` writes a small help desk into the folder: an agent with two tools and a
 scripted model, six requests to try it on, and `break.toml`, the settings. `hunt` looks for
@@ -296,7 +296,7 @@ installs Prove and Trace with it. Break does not need Tasks.
 
 ## Status
 
-This is version 0.1.1, an alpha. It has one way in, `rollout`: an agent Break can call as a
+This is version 0.2.0, an alpha. It has one way in, `rollout`: an agent Break can call as a
 Python function. It changes tool behaviour (ten faults) and the request (five operators), and
 searches with two strategies that do not learn. Adapters for agent frameworks and MCP servers,
 changes to the conversation and to the model's own calls, and a search that learns are not in
