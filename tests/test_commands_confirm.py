@@ -13,9 +13,9 @@ Invariants held here (Break — Plan, the commands module; spec §9.1, §9.2, §
 - §5.5    Per candidate, its verdict; the numbers on a line are Trace's, as the look prints them; too small to tell
           carries the repeats that would decide; a finished stage asked again runs nothing and gives the same answer;
           `--repeats N` asks again about what was too small to tell.
-- trace#31 (fixed in Trace 0.1.0a1, the pin): a stage whose control arm and one candidate's arm hold no failed run
-          is answered, that candidate too small to tell. No answer from Trace, which the stand-in still gives, is
-          reported as the confirm module refuses it, in one line with a refusal's exit code, not as a crash.
+- A stage where neither arm failed (Break requires poisson-trace 0.1.0 or later, which answers --event failed when no
+          run failed): a stage whose control arm and one candidate's arm hold no failed run is answered, that
+          candidate too small to tell. No answer from Trace, which the stand-in still gives, is reported as the confirm module refuses it, in one line with a refusal's exit code, not as a crash.
 
 Taylor's rulings on BK8's open points (2026-11-07), held here: under `--json` only the result's document (point 6);
 no answer from Trace exits 1 (point 8); "start?" answered no runs nothing, exits 0 and says `stopped  nothing was run`
@@ -534,15 +534,15 @@ def test_the_stand_in_answers_the_same_stage_when_nothing_is_wrong(tmp_path: Pat
 
 
 # ---------------------------------------------------------------------------
-# trace#31: neither arm failed, and no answer from Trace
+# Neither arm failed, and no answer from Trace
 # ---------------------------------------------------------------------------
 
 
-def test_a_stage_where_neither_arm_failed_is_answered_by_the_pinned_trace(tmp_path: Path) -> None:
+def test_a_stage_where_neither_arm_failed_is_answered_by_trace(tmp_path: Path) -> None:
     """A desk that never fails but under `error`: the control arm and `timeout`'s arm hold no failed run. The pinned
-    Trace answers `--event failed` for them (trace#31, fixed in 0.1.0a1; before it Trace refused the
-    event and the stage had no answer): `timeout` is too small to tell, with the repeats that would decide, and `error`
-    is confirmed and written as the one finding."""
+    Trace answers `--event failed` for them (Break requires poisson-trace 0.1.0 or later, which answers it; an older
+    Trace refused the event and the stage had no answer): `timeout` is too small to tell, with the repeats that would
+    decide, and `error` is confirmed and written as the one finding."""
     proj = project(tmp_path, SOUND)
     proj.write(case_list=cases(3, weak_to=["error"]))
     prepared(proj, (on("error"), on("timeout")))

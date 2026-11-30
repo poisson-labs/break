@@ -61,7 +61,7 @@ def test_version_is_one_line_with_break_prove_and_python() -> None:
 
 def test_version_names_the_installed_trace() -> None:
     """The fourth version on the line is the installed `poisson-trace`'s. Trace is a
-    dependency of Break (an exact pin, test_dependencies.py); this fails while it is absent."""
+    dependency of Break (a floor, test_dependencies.py); this fails while it is absent."""
     ran = run_command(["--version"])
     match = VERSION_LINE.match(ran.stdout.strip())
     assert match, ran.stdout

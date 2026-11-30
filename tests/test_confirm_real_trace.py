@@ -1,5 +1,5 @@
-"""One confirm and one recheck end to end on the pinned Trace itself, with no stand-in (plan BK7.14's "one end-to-end
-case with Trace installed": the one test here that calls the pinned Trace for real).
+"""One confirm and one recheck end to end on the installed Trace itself, with no stand-in (plan BK7.14's "one
+end-to-end case with Trace installed": the one test here that calls the installed Trace for real).
 
 Like BK0's tests that read Trace, it is red while no Trace is installed: Break pins Trace at a commit on GitHub until
 Trace is on PyPI (ruling 1 of `evidence/bk7/open-points.md`). Break's numbers are held to a direct call of the installed
@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from packaging.version import Version
 
 from tests import confirm_targets as targets
 from tests.confirm_support import PLANTED, RECORDED, confirm_module, name_of, on, open_scenario, ready
@@ -46,7 +47,7 @@ def _direct(h: Any, old: str, new: str) -> dict[str, Any]:
 
 def test_confirm_and_recheck_on_the_pinned_trace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PYTHONPATH", raising=False)
-    assert importlib.metadata.version("poisson-trace") == confirm_module().TRACE_VERSION
+    assert Version(importlib.metadata.version("poisson-trace")) >= Version(confirm_module().TRACE_VERSION)
     h = ready(tmp_path / "hunts", PLANTED)
     done = confirm_module().confirm(h)
     assert [name_of(f.condition) for f in done.findings] == [on("error")]

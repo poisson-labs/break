@@ -12,8 +12,9 @@
 # - check: the ref is a tag GitHub verified as signed; the tag, __version__ and the CHANGELOG's
 #   first section agree; no commit names an assistant.
 # - build: the sdist and the wheel from the tagged tree (`git archive`, never the checkout);
-#   twine's metadata check; every requirement one an index can serve, Prove and Trace pinned
-#   exactly; the wheel holds the package alone, and neither file an absolute path or a key. Kept
+#   twine's metadata check; every requirement one an index can serve, Prove and Trace each
+#   required from a lowest version up with no upper bound, Trace alone under its Python marker;
+#   the wheel holds the package alone, and neither file an absolute path or a key. Kept
 #   as `dist`.
 # - tests: the suite on Python 3.11, 3.12 and 3.13, in the two parts CI runs it in, with ruff and
 #   mypy (.github/workflows/ci.yml).
@@ -153,7 +154,7 @@ jobs:
           python -m venv .venv
           .venv/bin/python -m pip install --quiet -e ".[dev]"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - name: Prove and Trace are installed at their pins
+      - name: The Prove and Trace installed
         run: python -c "import importlib.metadata as m; print('poisson-prove', m.version('poisson-prove')); print('poisson-trace', m.version('poisson-trace'))"
       - name: Ruff
         if: matrix.part == 'library'

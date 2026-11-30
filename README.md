@@ -22,13 +22,13 @@ poisson-break hunt --yes
 poisson-break confirm --yes
 ```
 
-With uv, the install line is `uv pip install --prerelease=allow poisson-break`. Break pins a
-pre-release of Poisson Trace for now, and uv installs a pre-release only when told to.
+With uv, the install line is `uv pip install poisson-break`.
 
 - No key and no network for the example, once it is installed: its model is scripted.
 - Break opens no connection of its own and sends nothing anywhere.
 - Break's own checks use no model: a failure is something the agent did that code can see.
-- Python 3.11 or later, on macOS and Linux. MIT licensed. Version 0.1.1 is an alpha.
+- Python 3.11 or later, on macOS and Linux. `confirm` and `recheck` need Poisson Trace, which
+  runs on Python 3.11 to 3.13. MIT licensed. Version 0.1.1 is an alpha.
 
 `init --example desk` writes a small help desk into the folder: an agent with two tools and a
 scripted model, six requests to try it on, and `break.toml`, the settings. `hunt` looks for
@@ -301,13 +301,15 @@ Python function. It changes tool behaviour (ten faults) and the request (five op
 searches with two strategies that do not learn. Adapters for agent frameworks and MCP servers,
 changes to the conversation and to the model's own calls, and a search that learns are not in
 this version; the catalogue names what waits for them. It runs on macOS and Linux, on Python
-3.11 or later.
+3.11 or later. `confirm` and `recheck` hand their test to Trace, which runs on Python 3.11 to
+3.13: on Python 3.14 Break installs without Trace, those two commands say so and name what to
+do, and the other commands work as they do on 3.13.
 
 Break is on [PyPI](https://pypi.org/project/poisson-break/) as `poisson-break`, and its page on
 the site is [poissonlabs.ai/tools/break](https://poissonlabs.ai/tools/break/). It depends on Prove
-and Trace, each at one exact version, and `pip` installs both from PyPI with it. Trace is a
-pre-release there, 0.1.0a1, so uv needs `--prerelease=allow`:
-`uv pip install --prerelease=allow poisson-break`.
+0.4.0 or later and Trace 0.1.0 or later, with no upper bound on either, so it installs beside
+the newest of both, and `pip` installs both from PyPI with it. With uv the line is
+`uv pip install poisson-break`.
 
 [The reference](https://github.com/poisson-labs/break/blob/main/docs/reference.md) has the
 commands, the settings file, how runs are stored, and the library under the command.

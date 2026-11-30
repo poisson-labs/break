@@ -23,8 +23,8 @@ from PyPI, Prove and Trace among them), and checks, from an empty folder with it
   * the package is imported from the fresh environment, not from the checkout;
   * a hunt of one run is opened and stored there, and Prove's own store reads the row back, so
     what stores a run came with the wheel too;
-  * Trace came with the wheel at the one version Break reads, and Prove at the version that
-    Trace pins;
+  * Trace came with the wheel at a version Break reads, the oldest it reads or a later one,
+    and Prove at or above the lowest version that Trace asks for;
   * a confirm stage of one candidate is run there and Trace's own command answers for it, so
     what confirms a finding came with the wheel too;
   * none of the above writes a file into the folder it runs in;
@@ -171,10 +171,11 @@ def main() -> int:
           + ("" if done.returncode == 0 else f"\n{done.stdout}\n{done.stderr}"))
 
     # 5. Trace, at the version Break reads, and a confirm stage it answers for
-    done = subprocess.run([str(py), "-c", PINS], capture_output=True, text=True,
+    done = subprocess.run([str(py), "-c", FLOORS], capture_output=True, text=True,
                           env=fresh_env(work))
     check(done.returncode == 0 and done.stdout.startswith("ok "),
-          "Trace came with the wheel at the version Break reads, and Prove at the one Trace pins"
+          "Trace came with the wheel at a version Break reads, and Prove at or above the lowest "
+          "version Trace asks for"
           + (f" ({done.stdout.strip()[3:]})" if done.returncode == 0
              else f"\n{done.stdout}\n{done.stderr}"))
     done = subprocess.run([str(py), "-c", ONE_CONFIRM, str(work / "one-confirm")],
@@ -259,17 +260,25 @@ print("ok" if (summary.runs, summary.failed) == (1, 0) else "wrong", tally.with_
 '''
 
 
-# What is installed beside Break: Trace at the one version the confirm module reads, and Prove
-# at the version Trace's own metadata pins.
-PINS = r'''
+# What is installed beside Break: Trace at the oldest version the confirm module reads or a later
+# one, and Prove at or above the lowest version Trace's own metadata asks for. The versions are
+# ordered by the confirm module's own reading of them, the one its check before a run uses.
+FLOORS = r'''
 import importlib.metadata as m
+import re
 
 from poisson_break import confirm
 
 trace, prove = m.version("poisson-trace"), m.version("poisson-prove")
-pins = [r.replace(" ", "") for r in (m.requires("poisson-trace") or [])]
-held = trace == confirm.TRACE_VERSION and f"poisson-prove=={prove}" in pins
-print("ok" if held else "wrong", f"poisson-trace {trace}, poisson-prove {prove}")
+asked = [re.fullmatch(r"poisson-prove>=([0-9A-Za-z.]+)", r.split(";")[0].replace(" ", ""))
+         for r in (m.requires("poisson-trace") or [])]
+lowest = [found.group(1) for found in asked if found]
+key = confirm._version_key
+held = (confirm._reads(trace) and len(lowest) == 1 and key(prove) is not None
+        and key(lowest[0]) is not None and key(prove) >= key(lowest[0]))
+print("ok" if held else "wrong",
+      f"poisson-trace {trace} (Break reads {confirm.TRACE_VERSION} or later), "
+      f"poisson-prove {prove} (Trace asks for {', '.join(lowest) or 'no lowest version'})")
 '''
 
 # A confirm stage end to end, on a target with no tool and no model whose runs fail by their
