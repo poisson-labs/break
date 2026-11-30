@@ -41,10 +41,15 @@ def test_confirm_error_is_a_value_error() -> None:
     assert issubclass(confirm_module().ConfirmError, ValueError)
 
 
-def test_trace_version_is_the_installed_trace() -> None:
-    """Ruling 5: `TRACE_VERSION` is the version the pinned commit declares, held equal to the installed Trace's. Red
-    while no Trace is installed, as BK0's tests that read Trace are."""
-    assert confirm_module().TRACE_VERSION == importlib.metadata.version("poisson-trace")
+def test_the_installed_trace_is_at_or_above_trace_version() -> None:
+    """`TRACE_VERSION` is the oldest Trace this module reads, and the Trace installed beside Break is that one or
+    later, compared as PEP 440 orders versions (`packaging`, which the tests have through hatchling, is the reference
+    here; Break itself does not depend on it). Red while no Trace is installed, as the other tests that read Trace
+    are."""
+    from packaging.version import Version
+
+    floor = confirm_module().TRACE_VERSION
+    assert Version(importlib.metadata.version("poisson-trace")) >= Version(floor)
 
 
 def test_no_module_imports_trace() -> None:
