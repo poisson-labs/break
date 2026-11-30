@@ -41,7 +41,10 @@ import argparse
 import dataclasses
 import json
 import os
+import platform
 import random
+import re
+import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -499,8 +502,6 @@ def _after_refusal(wrong: BaseException, resume: str) -> tuple[str, ...]:
     what it named is mended. With no Trace on a Python later than any Trace runs on, the same
     command would be refused again, so the line is an environment on the newest Python Trace
     runs on, with Break installed there."""
-    from poisson_break.confirm import _TRACE_PYTHONS, _python_past_trace
-
     if getattr(wrong, "reason", None) == "trace missing" and _python_past_trace() is not None:
         newest = ".".join(str(part) for part in _TRACE_PYTHONS[1])
         return (f"python{newest} -m venv .venv && .venv/bin/pip install poisson-break",)
@@ -1850,31 +1851,66 @@ def _reached_notes(reached: Sequence[Mapping[str, Any]]) -> list[str]:
     return notes
 
 
+# What ``doctor`` says of Trace. The command takes only public names from the library, and the
+# confirm module's own reading of Trace's version is not one, so ``doctor`` reads it here the
+# same way: the same call, the same form of version, the same order.
+_TRACE_PYTHONS = ((3, 11), (3, 13))
+_VERSION = re.compile(r"(\d+(?:\.\d+)*)(?:(a|b|rc)(\d+))?(?:\.post(\d+))?(?:\.dev(\d+))?")
+_PRE = {"a": 0, "b": 1, "rc": 2}
+
+
+def _python_past_trace() -> str | None:
+    """The running Python's version when it is later than any Trace runs on, where Break is
+    installed without Trace; ``None`` on a Python Trace runs on."""
+    if tuple(sys.version_info[:2]) > _TRACE_PYTHONS[1]:
+        return platform.python_version()
+    return None
+
+
+def _version_key(version: str) -> tuple[Any, ...] | None:
+    """Where ``version`` stands in the order PEP 440 gives versions, or ``None`` when it is not
+    numbers joined by dots, then ``aN``, ``bN`` or ``rcN``, then ``.postN``, then ``.devN``."""
+    read = _VERSION.fullmatch(version)
+    if read is None:
+        return None
+    numbers, letter, pre, post, dev = read.groups()
+    release = [int(number) for number in numbers.split(".")]
+    while len(release) > 1 and release[-1] == 0:
+        release.pop()
+    if letter is not None:
+        before = (_PRE[letter], int(pre))
+    elif post is None and dev is not None:
+        before = (-1, 0)
+    else:
+        before = (len(_PRE), 0)
+    return (tuple(release), before, -1 if post is None else int(post),
+            (1, 0) if dev is None else (0, int(dev)))
+
+
 def _trace_installed() -> tuple[str | None, str | None]:
     """The version the Trace installed beside Break says it is, or ``None`` with no Trace, and
-    the note ``doctor`` gives when ``confirm`` and ``recheck`` would refuse that Trace, or
-    ``None`` when they would take it. Trace is asked for its version and nothing else."""
-    from poisson_break.confirm import (
-        TRACE_VERSION,
-        ConfirmError,
-        _installed_version,
-        _python_past_trace,
-        _reads,
-        _trace_pythons,
-    )
+    the note ``doctor`` gives when ``confirm`` and ``recheck`` would refuse that Trace for its
+    version, or ``None`` when they would take it. Trace is asked for its version and nothing
+    else, with the Python Break runs on."""
+    from poisson_break.confirm import TRACE_VERSION
 
     try:
-        found = _installed_version(Path.cwd())
-    except ConfirmError:
-        found = None
-    if _reads(found):
+        said = subprocess.run([sys.executable, "-m", "poisson_trace", "--version"],
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", check=False).stdout.split()
+    except OSError:
+        said = []
+    found = said[1] if len(said) >= 2 and said[0] == "poisson-trace" else None
+    key, oldest = (None if found is None else _version_key(found)), _version_key(TRACE_VERSION)
+    if key is not None and oldest is not None and key >= oldest:
         return found, None
     has = "no Trace is installed here" if found is None else f"the Trace installed here is {found}"
     note = (f"confirm and recheck need Poisson Trace {TRACE_VERSION} or later, and {has}; "
             "the other commands, hunt among them, do not use it")
     python = _python_past_trace()
     if python is not None:
-        note += f". Poisson Trace runs on Python {_trace_pythons()}, and this is Python {python}"
+        pythons = " to ".join(f"{major}.{minor}" for major, minor in _TRACE_PYTHONS)
+        note += f". Poisson Trace runs on Python {pythons}, and this is Python {python}"
     return found, note
 
 
