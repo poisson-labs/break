@@ -7,7 +7,7 @@ give, and is written once that shape is ruled.
 - `ToolInfo` and `RunResult` are defined in the applying module and re-exported here; `Target` is the way-in protocol;
   `TARGET_INTERFACE_VERSION` is 1 and is the interfaces module's own.
 - BK5.1: nothing from a Prove module whose name starts with an underscore is imported, by any module of the package.
-- §7 ruling 9: the store and the planner come from Prove's own modules, under the exact pin.
+- The store and the planner come from Prove's own modules, at whatever Prove the floor admits.
 - BK5.3: Prove's own episode timeout is not used.
 """
 
