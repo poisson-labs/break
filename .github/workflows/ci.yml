@@ -1,14 +1,15 @@
 # On every pull request and every push to main: the test suite on Python 3.11, 3.12 and 3.13, in
 # two parts run side by side on each (the commands' tests, and ruff, mypy and every other test),
-# then a clean install of the wheel built from the tree into a fresh environment outside the
-# checkout, where the command is run, and with it every command the README, the docs and the
-# examples' page show, each page's program and each export recipe's conversion
-# (scripts/clean_install.py).
+# with the newest Prove and Trace that pip resolves; the same suite once more on Python 3.11 with
+# the oldest Prove and Trace that Break admits, so the lowest versions it declares are tested and
+# not only claimed; then a clean install of the wheel built from the tree into a fresh
+# environment outside the checkout, where the command is run, and with it every command the
+# README, the docs and the examples' page show, each page's program and each export recipe's
+# conversion (scripts/clean_install.py).
 #
 # The suite itself runs under a guard that fails any connection the code under test makes
 # (tests/conftest.py), and carries the check that no statistic is computed locally
-# (tests/test_package.py). Prove and Trace come from PyPI, each at its exact pin. No step reads
-# a secret.
+# (tests/test_package.py). Prove and Trace come from PyPI. No step reads a secret.
 #
 # A pull request's run is cancelled when a newer one starts for it; each push to main is a group
 # of its own. Third-party actions are pinned to a commit, with the release it is in beside it,
@@ -54,11 +55,57 @@ jobs:
           python -m venv .venv
           .venv/bin/python -m pip install --quiet -e ".[dev]"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - name: Prove and Trace are installed at their pins
+      - name: The Prove and Trace installed
         run: python -c "import importlib.metadata as m; print('poisson-prove', m.version('poisson-prove')); print('poisson-trace', m.version('poisson-trace'))"
       - name: Ruff
         if: matrix.part == 'library'
         run: ruff check .
+      - name: Mypy
+        if: matrix.part == 'library'
+        run: mypy
+      - name: Tests
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = commands ]; then
+            python -m pytest -q tests/test_commands_*.py tests/test_look_conformance.py
+          else
+            python -m pytest -q --ignore-glob='tests/test_commands_*.py' \
+              --ignore=tests/test_look_conformance.py
+          fi
+
+  floors:
+    name: the ${{ matrix.part }} tests on 3.11 with the oldest Prove and Trace
+    runs-on: ubuntu-24.04
+    # Break requires Prove and Trace from a lowest version up, with no upper bound. The jobs
+    # above run with the newest of each; this one holds both at the lowest versions the project
+    # file declares, on the oldest Python, in the same two parts. When a lowest version rises
+    # in pyproject.toml, it rises here in the same change.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["library", "commands"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.11"
+      - name: Install, with Prove and Trace held at the lowest versions
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --quiet -e ".[dev]" "poisson-prove==0.4.0" "poisson-trace==0.1.0"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: The Prove and Trace installed are the lowest versions
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          found = {name: m.version(name) for name in ("poisson-prove", "poisson-trace")}
+          print(found)
+          assert found == {"poisson-prove": "0.4.0", "poisson-trace": "0.1.0"}, found
+          PY
       - name: Mypy
         if: matrix.part == 'library'
         run: mypy
