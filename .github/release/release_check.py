@@ -10,9 +10,11 @@ version ``poisson_break.__version__`` carries, which is the one place it is decl
 
 ``dist``: DIR holds one wheel and one sdist of that version, built from this tree. Their
 metadata agree; every requirement is one an index can serve (no direct reference, no URL);
-Prove and Trace are each pinned exactly, as ``pyproject.toml`` pins them; the wheel holds the
-package and its metadata only (no test, no ``.env``); and neither file holds an absolute home
-or temporary path or anything shaped like an API key.
+Prove and Trace are each required from a lowest version up and nothing else (``>=X``: no ``==``
+and no upper bound), Trace alone under ``python_version < "3.14"`` and at the oldest version
+the confirm module reads, and the wheel and the sdist require them as ``pyproject.toml`` does;
+the wheel holds the package and its metadata only (no test, no ``.env``); and neither file
+holds an absolute home or temporary path or anything shaped like an API key.
 
 ``index``: the files INDEX (``pypi`` or ``testpypi``) serves for VERSION are DIR's files, byte
 for byte (sha256), no more and no fewer; it waits up to ten minutes for the index to list them.
@@ -37,7 +39,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME, MODULE = "poisson-break", "poisson_break"
-PINNED = ("poisson-prove", "poisson-trace")
+PROVE, TRACE = "poisson-prove", "poisson-trace"
+FLOORED = (PROVE, TRACE)
+# Trace runs on Python 3.11 to 3.13, so its requirement, and only its, carries this marker.
+MARKERS = {PROVE: "", TRACE: 'python_version<"3.14"'}
 VERSION = re.compile(r"\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?")
 INDEXES = {"pypi": "https://pypi.org", "testpypi": "https://test.pypi.org"}
 # An absolute path on a machine, and the shapes API keys take. Each pattern is joined from parts
@@ -90,6 +95,43 @@ def requirement_name(line: str) -> str:
     return re.split(r"[\s;\[<>=!~@(]", line.strip(), maxsplit=1)[0].lower().replace("_", "-")
 
 
+def same(requirement: str) -> str:
+    """A requirement with no spaces and one kind of quote, so two spellings of one compare
+    equal."""
+    return requirement.replace(" ", "").replace("'", '"')
+
+
+def oldest_trace_read() -> str | None:
+    """``TRACE_VERSION`` as the confirm module declares it: the oldest Trace Break reads."""
+    source = (ROOT / "src" / MODULE / "confirm.py").read_text(encoding="utf-8")
+    said = re.search(r'^TRACE_VERSION(?:: [A-Za-z.\[\]]+)? = "([^"]+)"', source, re.MULTILINE)
+    return said.group(1) if said else None
+
+
+def check_floors(declared: list[str]) -> list[str]:
+    """What is wrong with how ``pyproject.toml`` requires Prove and Trace: each once, as
+    ``NAME>=X`` and nothing more, with the marker ``MARKERS`` gives it."""
+    out = []
+    for name in FLOORED:
+        ours = [same(r) for r in declared if requirement_name(r) == name]
+        if len(ours) != 1:
+            out.append(f"pyproject.toml requires {name} {len(ours)} times, not once: {ours}")
+            continue
+        specifier, _, marker = ours[0].partition(";")
+        floor = re.fullmatch(rf"{re.escape(name)}>=({VERSION.pattern})", specifier)
+        if not floor:
+            out.append(f"pyproject.toml requires {name} as {specifier!r}, not as a lowest "
+                       f"version alone ({name}>=X, with no == and no upper bound)")
+        if marker != MARKERS[name]:
+            want = f"the marker {MARKERS[name]}" if MARKERS[name] else "no marker"
+            out.append(f"pyproject.toml requires {name} under {marker or 'no marker'!r}, "
+                       f"not {want}")
+        if floor and name == TRACE and floor.group(1) != oldest_trace_read():
+            out.append(f"pyproject.toml requires {name}>={floor.group(1)}, and the confirm "
+                       f"module's TRACE_VERSION is {oldest_trace_read()}")
+    return out
+
+
 def check_dist(folder: Path) -> list[str]:
     version = declared_version()
     stem = f"{MODULE}-{version}"
@@ -108,11 +150,8 @@ def check_dist(folder: Path) -> list[str]:
     metas = {"wheel": Parser().parsestr(members[f"{stem}.dist-info/METADATA"].decode("utf-8")),
              "sdist": Parser().parsestr(sd[f"{stem}/PKG-INFO"].decode("utf-8"))}
     declared = pyproject()["project"]["dependencies"]
-    pinned = sorted(r.replace(" ", "") for r in declared if requirement_name(r) in PINNED)
-    exact = rf"({'|'.join(PINNED)})=={VERSION.pattern}"
-    if [requirement_name(r) for r in pinned] != sorted(PINNED) or not all(
-            re.fullmatch(exact, r) for r in pinned):
-        out.append(f"pyproject.toml does not pin Prove and Trace exactly, once each: {pinned}")
+    floors = sorted(same(r) for r in declared if requirement_name(r) in FLOORED)
+    out += check_floors(declared)
     for kind, meta in metas.items():
         if meta["Name"] != NAME or meta["Version"] != version:
             out.append(f"the {kind} says {meta['Name']} {meta['Version']}")
@@ -120,10 +159,9 @@ def check_dist(folder: Path) -> list[str]:
         for line in requires:
             if "@" in line.split(";")[0] or "://" in line or line.lower().startswith("git+"):
                 out.append(f"the {kind} requires {line!r}, which no index can serve")
-        ours = sorted(r.split(";")[0].replace(" ", "") for r in requires
-                      if requirement_name(r) in PINNED)
-        if ours != pinned:
-            out.append(f"the {kind} requires Prove and Trace as {ours}, pyproject.toml as {pinned}")
+        ours = sorted(same(r) for r in requires if requirement_name(r) in FLOORED)
+        if ours != floors:
+            out.append(f"the {kind} requires Prove and Trace as {ours}, pyproject.toml as {floors}")
     requires_of = {kind: meta.get_all("Requires-Dist") or [] for kind, meta in metas.items()}
     if requires_of["wheel"] != requires_of["sdist"]:
         out.append("the wheel and the sdist do not require the same packages")
@@ -148,7 +186,7 @@ def check_dist(folder: Path) -> list[str]:
         print(f"{wheel.name} and {sdist.name}: {NAME} {version}, "
               f"requires {', '.join(requires_of['wheel'])}")
         print(f"the wheel holds {len(members)} files, the sdist {len(sd)}; "
-              f"pinned: {', '.join(pinned)}")
+              f"floors: {', '.join(floors)}")
     return out
 
 
