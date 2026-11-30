@@ -91,7 +91,8 @@ def wheel_metadata(tmp_path_factory: pytest.TempPathFactory) -> email.message.Me
 
 def test_trace_alone_carries_the_marker_below_3_14(wheel_metadata: email.message.Message) -> None:
     requires = wheel_metadata.get_all("Requires-Dist") or []
-    marked = {r.split(";")[0].strip().split(">")[0].split("=")[0].strip().lower(): r.split(";", 1)[1].replace(" ", "")
+    marked = {r.split(";")[0].strip().split(">")[0].split("=")[0].strip().lower():
+              r.split(";", 1)[1].replace(" ", "").replace("'", '"')
               for r in requires if ";" in r and "python_version" in r}
     assert marked == {"poisson-trace": 'python_version<"3.14"'}, requires
 
