@@ -159,12 +159,14 @@ def test_a_finding_written_today_has_every_key_it_always_has_and_only_those_it_m
 
 
 def test_a_finding_whose_numbers_are_none_leaves_out_those_keys_only(written: tuple[Any, Any]) -> None:
+    """Its numbers none and nothing flagged: the numbers go, and `flagged` stays, an empty list."""
     h, finding = written
-    bare = dataclasses.replace(finding, number=finding.number + 50, **{k: None for k in MAY_LEAVE_OUT})
+    bare = dataclasses.replace(finding, number=finding.number + 50, flagged=(), **{k: None for k in MAY_LEAVE_OUT})
     path = confirm_module().write_finding(h, bare)
     held = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     _held_to_finding_1(held, str(path))
     assert set(held) == ALWAYS
+    assert held["flagged"] == []
 
 
 def test_the_finding_file_the_docs_show_is_a_finding_1() -> None:
