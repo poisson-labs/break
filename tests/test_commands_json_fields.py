@@ -32,6 +32,10 @@ here.
 
 `doctor`'s ready document gains `reached`, how each tool is reached, by Taylor's yes to question 11 of the wrapping at
 load spec (spec §12.11, 2026-11-19); what it holds is held in `tests/test_commands_load.py`.
+
+`doctor`'s documents gain `trace`, the version of Trace installed beside Break as its `--version` printed it, or null
+when no Trace answered, so a user learns before `confirm` that it needs Trace; what it holds is held in
+`tests/test_release_compat_doctor.py`.
 """
 
 from __future__ import annotations
@@ -241,7 +245,7 @@ def test_doctor_ready(road: Any) -> None:
     for name in ("doctor", "doctor --run"):
         document = docs[name]
         assert document["verdict"] == "ready"
-        assert data_keys(document) == {"settings", "target", "kind", "tools", "cases", "run", "reached"}
+        assert data_keys(document) == {"settings", "target", "kind", "tools", "cases", "run", "reached", "trace"}
         assert document["settings"] == "break.toml"
         assert (document["target"], document["kind"]) == (settings.target.entry, settings.target.kind)
         assert (document["tools"], document["cases"]) == (tools, count)
