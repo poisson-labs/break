@@ -1,0 +1,305 @@
+"""The install check a release runs: Break installed beside the packages it is used with, by pip
+and by uv, on each Python, and then used.
+
+    python scripts/install_check.py --wheel dist/poisson_break-X.Y.Z-py3-none-any.whl --work WORK
+    python scripts/install_check.py --version X.Y.Z --work WORK
+
+The first form is for before the upload: the wheel is installed from its file and everything
+else comes from PyPI. The second is for after it: Break comes from PyPI too, as
+`poisson-break==X.Y.Z`, so the files checked are the files users get. Both run the same lanes.
+WORK is a folder outside the checkout; every lane makes a fresh environment under it. The check
+needs the network and real interpreters, so it is run by hand at a release and is not a CI job.
+
+**The lanes.** Each is one fresh environment and one install line.
+
+  * `beside`: on Python 3.11, 3.12 and 3.13, with pip and with uv (six lanes), Break beside the
+    newest Prove and Trace this release was tested with and the packages an agent's own code
+    commonly brings (BESIDE, below). The install succeeds; `pip check` (`uv pip check` for uv)
+    reports nothing; the installed Break, Prove and Trace are the versions named;
+    `poisson-break --version` prints one line whose first two words are `poisson-break` and the
+    version; and in an empty folder `init --example desk`, `hunt --yes` and `confirm --yes` end
+    with findings written, with no key in the environment, so the installed Trace is taken end
+    to end.
+  * `oldest`: the same line with Prove at the lowest version Break admits, on Python 3.11 with
+    pip, held to the same checks.
+  * `no-trace`: on Python 3.14, with pip and with uv (two lanes), Break alone. The install
+    brings this release and not an older one, and no Trace, since Trace runs on Python 3.11 to
+    3.13; `--version`'s first two words hold; `init --example desk` and `hunt --yes` work; and
+    `confirm --yes` is refused, exit 1, in one `error:` line that names Python 3.11, 3.13 and
+    the Python it ran on, with nothing confirmed. After the upload of a final release the
+    install line is plain `poisson-break`, as a user types it, so an installer that went back
+    to an older release would be caught; for a pre-release it is `poisson-break==X.Y.Z`.
+
+`--lane`, `--python` and `--installer` narrow what runs, each given as many times as needed; with
+none, every lane runs, one after another. An interpreter is `pythonX.Y` on PATH, or the one `uv
+python find X.Y` names, or the path given as `--interpreter X.Y=PATH`.
+
+Prints one `ok  ` or `FAIL` line per check under each lane's heading, writes WORK/results.json,
+and exits 0 only when every check of every lane held. A lane whose interpreter or installer is
+not on this machine fails; it is not skipped.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+NAME = "poisson-break"
+# The newest Prove and Trace this release was tested with, and the lowest Prove it admits.
+PROVE, TRACE, OLDEST_PROVE = "0.5.0", "0.1.0", "0.4.0"
+# What an agent's own code commonly brings into the same environment.
+BESIDE = ("mcp>=2.3,<3", "openai>=3.60", "httpx>=0.29", "requests>=2.34", "opentelemetry-api",
+          "opentelemetry-sdk>=1.45")
+WITH_TRACE = ("3.11", "3.12", "3.13")
+WITHOUT_TRACE = "3.14"
+INSTALLERS = ("pip", "uv")
+LANES = ("beside", "oldest", "no-trace")
+FINAL = re.compile(r"\d+(?:\.\d+)*")
+INSTALLED = ("import importlib.metadata as m, json\n"
+             "def v(n):\n"
+             "    try:\n        return m.version(n)\n"
+             "    except m.PackageNotFoundError:\n        return None\n"
+             "print(json.dumps({n: v(n) for n in ('poisson-break', 'poisson-prove', "
+             "'poisson-trace')}))\n")
+
+
+def fresh_env(home: Path) -> dict[str, str]:
+    """The environment a lane's commands run in: a HOME of its own, and nothing that names a
+    key, a token, a secret or a password."""
+    (home / "tmp").mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items()
+           if not any(w in k.upper() for w in ("KEY", "TOKEN", "SECRET", "PASSWORD"))
+           and k not in ("PYTHONPATH", "VIRTUAL_ENV", "PYTHONHOME", "PYTHONSTARTUP")}
+    env.update(HOME=str(home), TMPDIR=str(home / "tmp"), LANG="C.UTF-8", LC_ALL="C.UTF-8",
+               PYTHONIOENCODING="utf-8")
+    return env
+
+
+def run(argv: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None,
+        timeout: int = 1800) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as wrong:
+        return subprocess.CompletedProcess(argv, 127, "", f"{type(wrong).__name__}: {wrong}")
+
+
+def said(done: subprocess.CompletedProcess[str]) -> str:
+    """What a command that went wrong printed, for the line that reports it."""
+    return "" if done.returncode == 0 else f"\n{done.stdout}\n{done.stderr}".rstrip()
+
+
+def interpreter(python: str, given: dict[str, str]) -> str | None:
+    """The interpreter for Python `python` (`3.12`): the one given, `pythonX.Y` on PATH, or the
+    one uv names; `None` when there is none, or when the one found is another Python."""
+    found = given.get(python) or shutil.which(f"python{python}")
+    if found is None and shutil.which("uv"):
+        asked = run(["uv", "python", "find", python], timeout=120)
+        found = asked.stdout.strip() if asked.returncode == 0 else None
+    if not found:
+        return None
+    is_it = run([found, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], timeout=60)
+    return found if is_it.stdout.strip() == python else None
+
+
+class Lane:
+    """One fresh environment, by one installer on one Python, and the checks held of it."""
+
+    def __init__(self, kind: str, python: str, installer: str, work: Path,
+                 results: list[dict[str, object]]) -> None:
+        self.kind, self.python, self.installer = kind, python, installer
+        self.name = f"{kind}, Python {python}, {installer}"
+        self.folder = work / f"{kind}-{python}-{installer}"
+        self.results = results
+        self.py = self.folder / "venv" / "bin" / "python"
+        self.env: dict[str, str] = {}
+
+    def check(self, ok: bool, what: str) -> bool:
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}", flush=True)
+        self.results.append({"lane": self.name, "check": what.split("\n")[0], "ok": bool(ok)})
+        return bool(ok)
+
+    def make(self, given: dict[str, str]) -> bool:
+        """A fresh environment on the lane's Python, made the way the lane's installer makes
+        one."""
+        print(self.name, flush=True)
+        shutil.rmtree(self.folder, ignore_errors=True)
+        self.folder.mkdir(parents=True)
+        self.env = fresh_env(self.folder / "home")
+        found = interpreter(self.python, given)
+        if not self.check(found is not None, f"a Python {self.python} interpreter is on this "
+                                             f"machine ({found or 'none found'})"):
+            return False
+        assert found is not None
+        if self.installer == "uv" and not self.check(shutil.which("uv") is not None,
+                                                     "uv is on this machine"):
+            return False
+        venv = str(self.folder / "venv")
+        made = run(["uv", "venv", "--python", found, venv] if self.installer == "uv"
+                   else [found, "-m", "venv", venv], env=self.env, timeout=600)
+        return self.check(made.returncode == 0, "a fresh environment is made" + said(made))
+
+    def install(self, requirements: list[str]) -> bool:
+        line = (["uv", "pip", "install", "--python", str(self.py)] if self.installer == "uv"
+                else [str(self.py), "-m", "pip", "install", "--quiet"])
+        done = run([*line, *requirements], env=self.env)
+        shown = " ".join(Path(r).name if r.endswith(".whl") else r for r in requirements)
+        if not self.check(done.returncode == 0, f"{self.installer} installs {shown}" + said(done)):
+            return False
+        checked = run(["uv", "pip", "check", "--python", str(self.py)] if self.installer == "uv"
+                      else [str(self.py), "-m", "pip", "check"], env=self.env, timeout=600)
+        name = "uv pip check" if self.installer == "uv" else "pip check"
+        return self.check(checked.returncode == 0, f"{name} reports nothing" + said(checked))
+
+    def installed(self) -> dict[str, str | None]:
+        done = run([str(self.py), "-c", INSTALLED], env=self.env, timeout=120)
+        try:
+            return dict(json.loads(done.stdout))
+        except ValueError:
+            return {}
+
+    def command(self, *words: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+        """`poisson-break WORDS`, as the environment's own script, piped."""
+        return run([str(self.py.parent / NAME), *words], cwd=cwd, env=self.env)
+
+    def version_line(self, version: str) -> None:
+        done = self.command("--version", cwd=self.folder)
+        lines = done.stdout.splitlines()
+        self.check(done.returncode == 0 and len(lines) == 1
+                   and lines[0].split()[:2] == [NAME, version],
+                   f"--version prints one line that starts '{NAME} {version}' "
+                   f"({done.stdout.strip() or done.stderr.strip()})")
+
+    def hunted(self) -> Path | None:
+        """The desk example written and hunted in an empty folder; the folder, or `None` when
+        either did not end well."""
+        folder = Path(tempfile.mkdtemp(prefix="desk-", dir=self.folder))
+        for words in (("init", "--example", "desk"), ("hunt", "--yes")):
+            done = self.command(*words, cwd=folder)
+            if not self.check(done.returncode == 0, f"{NAME} {' '.join(words)} exits 0"
+                              + said(done)):
+                return None
+        return folder
+
+    def findings(self, folder: Path) -> list[Path]:
+        return sorted(folder.glob("break-runs/*/findings/*.toml"))
+
+
+def beside(lane: Lane, given: dict[str, str], break_as: str, version: str, prove: str) -> None:
+    if not lane.make(given):
+        return
+    if not lane.install([break_as, f"poisson-prove=={prove}", f"poisson-trace=={TRACE}",
+                         *BESIDE]):
+        return
+    want = {"poisson-break": version, "poisson-prove": prove, "poisson-trace": TRACE}
+    got = lane.installed()
+    lane.check(got == want, f"Break {version}, Prove {prove} and Trace {TRACE} are installed "
+                            f"({got})")
+    lane.version_line(version)
+    folder = lane.hunted()
+    if folder is None:
+        return
+    done = lane.command("confirm", "--yes", cwd=folder)
+    written = lane.findings(folder)
+    lane.check(done.returncode == 0 and bool(written),
+               f"{NAME} confirm --yes exits 0 with findings written ({len(written)})"
+               + said(done))
+
+
+def no_trace(lane: Lane, given: dict[str, str], break_as: str, version: str) -> None:
+    if not lane.make(given):
+        return
+    if not lane.install([break_as]):
+        return
+    got = lane.installed()
+    lane.check(got.get("poisson-break") == version and got.get("poisson-trace") is None
+               and got.get("poisson-prove") is not None,
+               f"Break {version} is installed with Prove and without Trace ({got})")
+    lane.version_line(version)
+    folder = lane.hunted()
+    if folder is None:
+        return
+    done = lane.command("confirm", "--yes", cwd=folder)
+    errors = [line for line in done.stderr.splitlines() if line.startswith("error:")]
+    running = run([str(lane.py), "-c", "import platform; print(platform.python_version())"],
+                  env=lane.env, timeout=60).stdout.strip()
+    named = len(errors) == 1 and all(fact in errors[0]
+                                     for fact in (WITH_TRACE[0], WITH_TRACE[-1], running))
+    lane.check(done.returncode == 1 and named and not lane.findings(folder),
+               f"{NAME} confirm --yes is refused in one line naming Python {WITH_TRACE[0]}, "
+               f"{WITH_TRACE[-1]} and {running}, with nothing confirmed "
+               f"(exit {done.returncode}: {' '.join(errors) or done.stderr.strip()})")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    which = ap.add_mutually_exclusive_group(required=True)
+    which.add_argument("--wheel", help="the built wheel, for before the upload")
+    which.add_argument("--version", help="the released version on PyPI, for after the upload")
+    ap.add_argument("--work", required=True, help="a folder outside the checkout to work in")
+    ap.add_argument("--lane", action="append", choices=LANES, help="run only these lanes")
+    ap.add_argument("--python", action="append", choices=(*WITH_TRACE, WITHOUT_TRACE),
+                    help="run only the lanes on these Pythons")
+    ap.add_argument("--installer", action="append", choices=INSTALLERS,
+                    help="run only the lanes of these installers")
+    ap.add_argument("--interpreter", action="append", default=[], metavar="X.Y=PATH",
+                    help="the interpreter to use for Python X.Y")
+    args = ap.parse_args()
+
+    work = Path(args.work).resolve()
+    if REPO in work.parents or work == REPO:
+        print(f"FAIL the work folder must be outside the checkout: {work}")
+        return 1
+    work.mkdir(parents=True, exist_ok=True)
+    given = dict(pair.split("=", 1) for pair in args.interpreter if "=" in pair)
+
+    if args.wheel:
+        wheel = Path(args.wheel).resolve()
+        named = re.fullmatch(r"poisson_break-(.+)-py3-none-any\.whl", wheel.name)
+        if not wheel.is_file() or not named:
+            print(f"FAIL not a wheel of {NAME}: {wheel}")
+            return 1
+        version, break_as, alone = named.group(1), str(wheel), str(wheel)
+    else:
+        version = args.version
+        break_as = f"{NAME}=={version}"
+        alone = NAME if FINAL.fullmatch(version) else break_as
+    print(f"checking   {Path(break_as).name if args.wheel else break_as}", flush=True)
+
+    lanes, pythons, installers = (set(args.lane or LANES),
+                                  set(args.python or (*WITH_TRACE, WITHOUT_TRACE)),
+                                  [i for i in INSTALLERS if i in (args.installer or INSTALLERS)])
+    results: list[dict[str, object]] = []
+    for python in WITH_TRACE:
+        for installer in installers:
+            if "beside" in lanes and python in pythons:
+                beside(Lane("beside", python, installer, work, results), given, break_as,
+                       version, PROVE)
+    if "oldest" in lanes and WITH_TRACE[0] in pythons and "pip" in installers:
+        beside(Lane("oldest", WITH_TRACE[0], "pip", work, results), given, break_as, version,
+               OLDEST_PROVE)
+    for installer in installers:
+        if "no-trace" in lanes and WITHOUT_TRACE in pythons:
+            no_trace(Lane("no-trace", WITHOUT_TRACE, installer, work, results), given, alone,
+                     version)
+
+    (work / "results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    failed = [f"{r['lane']}: {r['check']}" for r in results if not r["ok"]]
+    print(f"{len(results) - len(failed)} of {len(results)} checks held"
+          + (f"; failed: {'; '.join(failed)}" if failed else ""))
+    if not results:
+        print("FAIL no lane matched what was asked for")
+        return 1
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
