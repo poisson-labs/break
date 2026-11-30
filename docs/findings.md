@@ -180,6 +180,14 @@ over_budget = 0
 
 The `trace` line holds the store's full path where `<...>` stands here.
 
+The file's first key names its shape. `poisson_break.finding/1` is stable: within one schema
+number no key is renamed or removed, and keys are only added. A key keeps its meaning within
+one number, and a program that reads the file should pass over a key it does not know. Seven
+keys are written only when the finding has that number, since TOML has no null: `rate`,
+`control_rate`, `difference`, `lo`, `hi`, `p` and `adjusted_p` (the finding above has no `lo`
+and no `hi`). Every other key shown is in every finding, and a key that may be left out today
+stays one that may be left out. A change that breaks any of this is `poisson_break.finding/2`.
+
 ## As JSON
 
 Every command takes `--json` and prints one document, its first keys `schema`, `verdict` and

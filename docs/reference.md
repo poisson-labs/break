@@ -421,6 +421,13 @@ writes the line with no `at`. `doctor` says how each tool that is not `off` is r
 something Break cannot replace also holds, and a tool with no `at` and no `wrap` line that ran
 while the agent loaded, each get one `note:`, and `doctor` is still `ready`.
 
+`doctor` also asks Trace for its version, and for nothing else. With no Trace installed, or one
+older than 0.1.0, it gives one `note:` saying that `confirm` and `recheck` need Poisson Trace
+0.1.0 or later; on Python 3.14 or later the note also gives the Pythons Trace runs on, 3.11 to
+3.13. The note changes neither the verdict nor the exit code, since `hunt` uses no Trace. Under
+`--json`, `trace` is the version Trace printed, or `null` with no Trace, in every document,
+`ready` or `not ready`.
+
 ### `init`'s flags, and the command that writes the same file
 
 Every setting has one flag, `--tool` repeats for each line of `[tools]`, and `--env` for each
@@ -772,6 +779,14 @@ is not confirmed never gets a file. Each confirm stage is written to `confirm.js
 read later. `read_stages(hunt)` reads the stages written, in order, each a `Stage` with the rows
 the store holds of each of its arms, and runs nothing.
 
+**The finding file is stable.** Its first key names its shape, `poisson_break.finding/1`.
+`poisson_break.finding/1` is stable: within one schema number no key is renamed or removed, and
+keys are only added. A key keeps its meaning within one number. A key a finding may leave out
+stays one it may leave out: `rate`, `control_rate`, `difference`, `lo`, `hi`, `p` and
+`adjusted_p` are written only when the finding has that number, since TOML has no null, and
+every other key is in every finding. A change that breaks any of this is
+`poisson_break.finding/2`. A reader should pass over a key it does not know.
+
 **The reference run.** A finding is selected for having failed more than the control, so its
 confirm-stage share overstates how often it fails. Each finding therefore gets a reference arm,
 `reference-<n>`: the same agent under the finding's condition, every case again, on fresh
@@ -796,10 +811,17 @@ hosted model may have changed in between; `recheck(hunt, old=target)` runs the o
 agent now, side by side (`recheck-<n>-<finding>-old`), and compares those two instead. A recheck
 that stopped is finished before a new one is begun.
 
-**Trace is required, at one version.** Before any run of `confirm` or `recheck`, Break asks
+**Trace is required, at 0.1.0 or later.** Before any run of `confirm` or `recheck`, Break asks
 Trace for its version and then for a check of two small runs it writes in a temporary folder.
-Trace missing, at another version, or printing a document under another schema name is refused
-there, with nothing run and nothing stored. Every refusal of the module is a `ConfirmError` with
+`TRACE_VERSION` is the oldest Trace Break reads, `"0.1.0"`; a later one is read too. Versions
+are compared in PEP 440's order, so `0.2.0rc1` is later than `0.1.0`, and `0.1.0rc2` earlier.
+The document Break reads is `poisson-trace.fix-check/2`, which Trace keeps stable: within that
+number no key is renamed or removed. Trace missing, older than 0.1.0, at a version Break cannot
+read (one with a local label such as `0.1.0+local` among them), or printing a document under
+another schema name is refused there, with nothing run and nothing stored. Trace runs on Python
+3.11 to 3.13. On Python 3.14 or later Break is installed without it, and there the refusal for
+no Trace names those Pythons and the Python it ran on, and its `next:` line makes an
+environment on Python 3.13 with Break in it. Every refusal of the module is a `ConfirmError` with
 a `reason`: `trace missing`, `trace version`, `trace schema`, `no candidates`, `no control`,
 `nothing to ask again`, `unfinished`, `unknown finding`, or `trace answer`, which is an answer
 Break could not read after the arms ran, with the arms kept.
@@ -917,13 +939,24 @@ text and never acted on.
 
 ## What it depends on
 
-Prove (`poisson-prove`) and Trace (`poisson-trace`), each pinned exactly. Break's Prove is the
-version Trace pins, 0.1.3, so the three tools agree on one Prove. Trace is pinned at 0.1.0a1, a
-pre-release on PyPI, which `pip` installs for an exact pin without `--pre`. uv installs a
-pre-release only when told to, so with uv the line is `uv pip install --prerelease=allow poisson-break`. Break takes Prove's store, its planner and its adjustment
-across tests from Prove's own modules and nothing from its private ones: the planner gives each
-run its seed, the store takes each row, and `bh` adjusts the p-values. Trace is never imported:
-Break runs its command and reads the JSON it prints.
+Prove (`poisson-prove`) and Trace (`poisson-trace`), each from a lowest version up, with no
+upper bound: `poisson-prove>=0.4.0` and `poisson-trace>=0.1.0; python_version < "3.14"`. Break's
+lowest Prove is the one Trace itself asks for, so Break installs beside any Prove that Trace
+takes, and one environment holds one Prove for all three tools. A lowest version rises only in
+the Break release that starts reading something a newer Prove or Trace adds.
+`pip install poisson-break` installs both from PyPI, and with uv the line is
+`uv pip install poisson-break`.
+
+The Python condition on Trace is there because Trace runs on Python 3.11 to 3.13. On Python
+3.14 an installer takes Break and Prove and leaves Trace out; `confirm` and `recheck` then
+refuse in one line that says why, `doctor` gives a note, and `init`, `hunt`, `findings`,
+`replay` and `catalog` work as they do on 3.13. Break itself is tested on Python 3.11, 3.12 and
+3.13.
+
+Break takes Prove's store, its planner and its adjustment across tests from Prove's own modules
+and nothing from its private ones: the planner gives each run its seed, the store takes each
+row, and `bh` adjusts the p-values. Trace is never imported: Break runs its command and reads
+the JSON it prints.
 
 Rich, questionary and prompt_toolkit draw the pretty rendering and its menus. They are ordinary
 dependencies, so a plain `pip install` is pretty on a terminal, and a plain run never loads
@@ -938,8 +971,9 @@ installs Break with what its tests need, `.venv/bin/python -m pytest -q` runs th
 The suite runs under a guard that fails any connection: open-source Break opens no socket of
 its own and sends nothing anywhere. A second check reads the source for a test or an interval
 computed locally and fails on one: every statistic Break reports is Trace's or Prove's. The
-confirm stage's tests answer for Trace with a stand-in that prints what the pinned Trace printed
-for the same runs, and one test runs a confirm and a recheck on the installed Trace itself.
+confirm stage's tests answer for Trace with a stand-in that prints documents recorded from Trace
+for the same runs, and one test runs a confirm and a recheck on the installed Trace itself and
+holds the recorded documents to what it prints.
 `scripts/clean_install.py` installs the wheel into a fresh environment outside the checkout and
 runs the command there, piped and on a terminal, and then every command the README and the
 pages under `docs/` and `examples/` show, as CI does. The look's tests run small
