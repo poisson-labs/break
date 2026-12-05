@@ -216,6 +216,13 @@ seen has no `at` and no `wrap` line that ran while the agent loaded, and gets a 
 does a tool wrapped at load that a closure, a partial, a tuple or an object also holds, since a
 call through one of those does not pass through Break.
 
+## The same function in another runner
+
+A rollout function can be run under one condition outside a hunt: `conditioned` in
+`poisson_break.reapply` wraps it, and each call of the wrapper runs it once with the condition
+applied, on the seed the call is given. See
+[Re-applying a condition around one run](../reference.md#re-applying-a-condition-around-one-run).
+
 ## What rollout cannot do
 
 Break reaches a rollout target's tools and its request. It does not sit between the agent and

@@ -188,6 +188,10 @@ keys are written only when the finding has that number, since TOML has no null: 
 and no `hi`). Every other key shown is in every finding, and a key that may be left out today
 stays one that may be left out. A change that breaks any of this is `poisson_break.finding/2`.
 
+Break reads the file the same way: within `finding/1` it passes over a key it does not know,
+so a file written by a later Break with more keys still reads. Break before 0.3.0 does not: it
+refuses a file holding a key it does not know.
+
 ## As JSON
 
 Every command takes `--json` and prints one document, its first keys `schema`, `verdict` and
@@ -232,6 +236,18 @@ poisson-break findings --json
 
 `control` lists each case that failed in the control stage; it is empty here because none did.
 `poisson-break findings 1 --json` carries every field of the finding's file under `finding`.
+
+## Running a finding inside another runner
+
+A test in another runner can put a finding's condition back on around one run of the agent:
+to record a conversation under the condition, and to replay that recording later against the
+same faults. `chosen` in `poisson_break.reapply` reads the finding's file and gives the case
+and the seed `replay` picks. `conditioned` wraps the function that runs your agent, and each
+call of the wrapper runs it once under the condition, on the seed the call is given. The same
+condition on the same seed puts the same change on the same tool call every time. It takes a
+condition of tool changes only. See
+[Re-applying a condition around one run](reference.md#re-applying-a-condition-around-one-run)
+in the reference.
 
 ## What a finding is not
 

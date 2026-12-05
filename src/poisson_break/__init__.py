@@ -28,7 +28,9 @@ strategy of your own by its import path (``poisson_break.search``), and confirmi
 found: the candidates tested against one shared control on fresh seeds, under a design written
 down before its first run, every number Trace's or Prove's, the findings as files that read
 back equal, each with its reference run, replaying a finding once, and rechecking a fix on the
-agent as it is now (``poisson_break.confirm``).
+agent as it is now (``poisson_break.confirm``), and putting a finding's condition back on
+around one run, for a test in another runner that records a conversation and replays it
+(``poisson_break.reapply``).
 """
 
 __version__ = "0.2.0"
