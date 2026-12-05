@@ -90,13 +90,23 @@ def test_the_release_is_version_0_2_0_in_the_package_and_the_wheel(wheel: Path) 
     assert metadata(wheel)["Version"] == "0.2.0"
 
 
-def test_the_changelog_opens_with_the_dated_0_2_0_section() -> None:
+def test_the_changelog_s_first_dated_section_is_0_2_0_with_at_most_one_undated_later_section_above() -> None:
+    """The first dated section is 0.2.0's. Above it may stand one section with no date, for a version after 0.2.0:
+    the entry a change carries until its release dates it."""
     lines = (REPO / "CHANGELOG.md").read_text(encoding="utf-8").split("\n")
     sections = [line for line in lines if line.startswith("## ")]
     assert sections, "the changelog has no section"
-    first = re.fullmatch(r"## 0\.2\.0\b\D*(\d{4}-\d{2}-\d{2})\D*", sections[0])
-    assert first, sections[0]
+    dated = [place for place, line in enumerate(sections) if re.search(r"\d{4}-\d{2}-\d{2}", line)]
+    assert dated, sections
+    first = re.fullmatch(r"## 0\.2\.0\b\D*(\d{4}-\d{2}-\d{2})\D*", sections[dated[0]])
+    assert first, sections[dated[0]]
     datetime.date.fromisoformat(first.group(1))
+    above = sections[:dated[0]]
+    assert len(above) <= 1, above
+    for line in above:
+        later = re.fullmatch(r"## (\d+)\.(\d+)\.(\d+)\b\D*", line)
+        assert later, line
+        assert tuple(int(part) for part in later.groups()) > (0, 2, 0), line
     assert not any("unreleased" in line.lower() for line in sections), sections
 
 
