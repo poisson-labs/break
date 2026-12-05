@@ -163,10 +163,12 @@ def test_bk18_9_two_children_with_other_hash_seeds_and_random_states_land_the_sa
 
 
 def _change(fault: str) -> str:
+    if fault == "a rate":
+        return "tool:lookup_order~0.5=error + tool:check_policy~0.5=malformed"
     return f"tool:issue_refund#1={fault}" if fault == "lost_reply" else f"tool:lookup_order#1={fault}"
 
 
-@pytest.mark.parametrize("fault", LAUNCH)
+@pytest.mark.parametrize("fault", [*LAUNCH, "a rate"])
 def test_bk18_10_a_conversation_leaves_the_process_as_it_was(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                                             fault: str) -> None:
     monkeypatch.setattr(time, "sleep", lambda seconds: None)
@@ -181,7 +183,7 @@ def test_bk18_10_a_conversation_leaves_the_process_as_it_was(tmp_path: Path, mon
 
     w = _w(settings, _change(fault), hunt="desk", case="k1")
     assert sys.path == path
-    w(case("lookup_order", "check_policy", "issue_refund", "lookup_order"), 5)
+    w(case("lookup_order", "check_policy", "issue_refund", "lookup_order", *["lookup_order", "check_policy"] * 6), 5)
 
     assert random.getstate() == state
     assert dict(os.environ) == environ

@@ -210,6 +210,7 @@ def test_bk18_22_code_that_does_not_handle_the_timeout_fails_the_same_way_each_t
     runs = _replay(unhandled, recorded["timeout"]["tape"], TIMEOUT, 3, tmp_path)
     assert runs[0]["outcome"] == "app_error"
     assert runs[0]["left"] > 0
+    assert runs[0]["missed"] == 0, "under the condition the timed-out lookup asks nothing off the tape"
     assert all((r["outcome"], r["left"], r["missed"]) == (runs[0]["outcome"], runs[0]["left"], runs[0]["missed"])
                for r in runs)
 
