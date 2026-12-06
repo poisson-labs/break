@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0
+## 0.3.0 (2026-12-06)
 
 A finding's condition can be put back on around one run from Python, for a test in another
 runner that records a conversation under the condition and replays it later. No command, no
