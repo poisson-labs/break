@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+A finding's condition can be put back on around one run from Python, for a test in another
+runner that records a conversation under the condition and replays it later. No command, no
+file format and no requirement changed.
+
+- **`poisson_break.reapply`.** `conditioned(target, condition, ...)` wraps a function called as
+  `target(cfg, seed)`: each call runs it once with the condition applied, on the seed the call
+  is given, and keeps a record of what was applied, `poisson_break.reapplied/1`. A Prove
+  `Episode` comes back with that record in its `meta`. The same condition on the same seed puts
+  the same change on the same tool call each time. It takes tool changes only, one run at a
+  time in a process. `chosen(finding)` reads a finding's file and gives the case and seed
+  `replay` picks, with nothing run. The reference has the whole of it.
+- **A finding file with more keys reads.** Within `finding/1`, Break passes over a key it does
+  not know in a finding's file, as the page on findings asks of any reader. Break before 0.3.0
+  does not: it refuses such a file.
+
 ## 0.2.0 (2026-11-30)
 
 Break installs beside current Poisson Prove and Trace, and can wrap an agent's tools as it loads

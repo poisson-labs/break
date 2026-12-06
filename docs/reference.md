@@ -829,6 +829,101 @@ a `reason`: `trace missing`, `trace version`, `trace schema`, `no candidates`, `
 `nothing to ask again`, `unfinished`, `unknown finding`, or `trace answer`, which is an answer
 Break could not read after the arms ran, with the arms kept.
 
+## Re-applying a condition around one run
+
+A finding names a condition, and a hunt applied it while it ran the agent. A test in another
+runner, one that records a conversation under a finding's condition and replays the recording
+later, has to apply the same condition both times. `poisson_break.reapply` does that from
+outside a hunt. It runs no hunt, calls no model of its own, and writes no file.
+
+```python
+from poisson_break.reapply import chosen, conditioned
+
+pick = chosen("break-runs/desk-1/findings/1.toml")     # reads the finding; runs nothing
+wrapped = conditioned(run_agent, pick.condition, settings="break.toml",
+                      hunt=pick.hunt, case=pick.case)  # run_agent(cfg, seed) is your function
+episode = wrapped(cfg, pick.seed)                      # one run, with the condition applied
+wrapped.last.landed                                    # True when every change applied
+```
+
+**`conditioned(target, condition, *, settings="break.toml", hunt=None, case=None,
+prepare=None)`** gives a `Conditioned`: a wrapper called as the target is, `wrapped(cfg, seed)`.
+
+- `target` is a function called as `target(cfg, seed)`, such as a Prove rollout. It is not
+  async.
+- `condition` is a condition's name as a finding holds it, in any spelling the catalogue reads.
+  It holds tool changes only.
+- `settings` is the path of the `break.toml` a hunt of this agent runs on. Its `[tools]` lines
+  class the tools and say where they are; its `[target] entry` is never imported.
+- `hunt` and `case`, the finding's hunt name and the case's id, make the word
+  `planted_instruction` plants, and are used for nothing else. A condition holding
+  `planted_instruction` needs both.
+- `prepare` is a function of no arguments that makes the process ready to import the agent. It
+  is called at the start of every call, before anything is imported, so it must be one that can
+  be called each time.
+
+Making a wrapper checks all that needs none of the agent's code and refuses what is wrong
+there. It imports no module of the agent's, loads no stand-in and wraps nothing, so a file that
+only makes a wrapper can be imported anywhere.
+
+Each call of the wrapper takes a seed, a whole number with no default, and does this in order.
+It calls `prepare()`. It reaches the tools as a hunt does once the agent is loaded: the
+settings file's folder goes first on the import path when it is not on it, each stand-in is
+loaded, and each tool whose line has an `at` is wrapped there. It opens the run with the
+condition, the seed and the settings' tool lines, calls the target once with the same `cfg`
+and the same seed, and closes the run. What the target raises passes as it is. What it returns
+is returned: a Prove `Episode` comes back as a copy, equal in every field but `meta`, whose
+`meta` has the target's keys and one more, `poisson_break_reapplied`, holding the record of the
+call; anything else is handed back as it is. One conditioned run goes at a time in a process.
+
+A run that stopped is never an outcome. When Break's own applier stopped, on an instrument
+error, a stand-in's failure, or a call of a tool the settings do not class, the call raises
+with the reason `stopped`, whatever the target returned or raised.
+
+**Same condition, same seed, same faults.** What lands on each tool call depends only on the
+condition, the seed and the call's position among that tool's calls. Make the wrapper for the
+recording and for every replay from the same condition, settings, hunt and case, and call it
+on the same seed: each call then meets the same change.
+
+**The record.** `wrapped.last` is a `Reapplied`, the record of the latest call, and `to_dict()`
+gives it as plain data with seven keys: `schema`, `condition` (the canonical name), `seed`,
+`changes` (one entry per change, saying whether it applied and on which call), `calls` (every
+tool call in order, with the change that landed on it), `landed` (true when every change
+applied) and `limits`. `limits` lists what the run could not hold fixed: `held elsewhere` when
+a tool the condition names is also held by something Break could not replace, so that calls
+through it miss the run, and `threads` when calls of a tool the condition names came from more
+than one thread, so that their order is the agent's own. The record holds no argument, no
+result, no planted word and no path. `wrapped.reached` says how each tool is reached, as
+`doctor` does, once a call has run.
+
+The record's shape is named `poisson_break.reapplied/1`, and it is stable: within one schema
+number no key is renamed or removed, and keys are only added.
+
+**`chosen(finding, *, case=None)`** reads a finding's file and gives a `Chosen`: the finding's
+number, `hunt`, `condition`, `cases` and `judged_by`, and the `case` and `seed` it is replayed
+on, which are the ones `poisson-break replay` picks. With no `case`, that is the first of the
+finding's cases with the most failed runs, on the seed of its first failed run; with a `case`,
+that case on the seed of its first run. `seed_from` says which: `first failed run` or
+`first run`. The seed is read from the hunt's store, so it is there when the file is the
+hunt's own `break-runs/<hunt>/findings/<n>.toml`; a copy of the file anywhere else carries no
+seed, `seed` is `None`, and you pick one. `pinnable` says whether `conditioned` takes the
+condition, and `why_not` gives the reason when it does not. `chosen` runs nothing, loads no
+agent and no settings, and writes nothing.
+
+**Tool changes only.** A condition holding an input, surroundings, conversation or model change
+is refused: those are not applied from around a call, and applying only the tool changes of
+such a condition would run a different condition under the same name.
+
+**Time.** A run made this way has no time limit, and `slow` waits its stated delay in real time
+on every run, the replays among them.
+
+Every refusal of the module is a `ReapplyError`, a `ValueError` of one line with a `reason`:
+`bad target`, `already conditioned`, `bad condition`, `not a tool change`, `unknown change`,
+`no marker`, `no settings`, `tool refused`, `bad seed`, `already running`, `stopped`,
+`unknown finding`, or `unknown case`. `unknown change` is a name this version's catalogue does
+not hold: a condition recorded with a later Break needs that Break, and a fault of your own is
+registered from a module the agent imports.
+
 ## How Break prints
 
 Everything a command prints goes through `poisson_break.look`. A verb builds one result: a

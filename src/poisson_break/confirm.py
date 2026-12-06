@@ -1392,7 +1392,8 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
                            for count in counts.values()):
                     raise ValueError(name)
                 values[name] = _read_only(counts)
-        if held or values["number"] != number:
+        # A key this version does not know is passed over: a later Break may write more.
+        if values["number"] != number:
             raise ValueError("fields")
         values["condition"] = _canonical(hunt, values["condition"])
         finding = Finding(**values)
@@ -1406,8 +1407,9 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
 
 def read_finding(hunt: Hunt, number: int) -> Finding:
     """Finding ``number`` of the hunt, read from its file: equal to the finding the file was
-    written from. A finding that is not there, or whose file cannot be read as one, is a
-    ``ConfirmError`` with the reason ``unknown finding``."""
+    written from. A key the file holds that this version does not know is passed over, so a
+    file a later Break wrote with more keys still reads. A finding that is not there, or whose
+    file cannot be read as one, is a ``ConfirmError`` with the reason ``unknown finding``."""
     hunt = _of(hunt)
     if isinstance(number, bool) or not isinstance(number, int) or number < 1:
         raise ConfirmError("a finding is read by its number, from 1", reason="unknown finding")
