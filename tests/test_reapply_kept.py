@@ -196,14 +196,14 @@ def _headings(text: str) -> list[str]:
     return [re.sub(r"^#+ ", "", line) for line in text.split("\n") if re.match(r"#+ ", line)]
 
 
-def _next_changelog_entry() -> str:
+def _changelog_entry_for_0_3_0() -> str:
+    """The changelog's section for 0.3.0, the release that carries the module."""
     text = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
     sections = re.split(r"(?m)^## ", text)[1:]
     assert sections, "the changelog has no section"
-    first = sections[0]
-    assert not re.search(r"\d{4}-\d{2}-\d{2}", first.split("\n")[0]), "the next entry is dated"
-    assert re.match(r"0\.2\.0\b", first) is None, "the changelog has no entry above 0.2.0's"
-    return first
+    mine = [section for section in sections if re.match(r"0\.3\.0\b", section)]
+    assert len(mine) == 1, "the changelog has no section for 0.3.0"
+    return mine[0]
 
 
 def test_bk18_28_the_reference_has_a_section_for_the_module_after_confirming_findings() -> None:
@@ -237,7 +237,7 @@ def test_bk18_28_the_findings_page_says_in_prose_how_a_finding_is_run_inside_ano
 
 
 def test_bk18_28_the_changelog_s_next_entry_names_the_module() -> None:
-    entry = _next_changelog_entry()
+    entry = _changelog_entry_for_0_3_0()
     assert "poisson_break.reapply" in entry
     assert hits(entry) == []
 
