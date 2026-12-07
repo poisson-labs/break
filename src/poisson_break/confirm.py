@@ -516,6 +516,12 @@ def _shown_command(old_run: str, new_run: str, store: Path | str, max_difference
     return shlex.join(["poisson-trace", *_command(old_run, new_run, store, max_difference)])
 
 
+_REFUSALS = ("refused", "stopped")
+"""The verdicts of a document Trace prints in place of its test when it refuses or is stopped."""
+
+_REFUSED = "it refused to compare them"
+
+
 def _no_answer(why: str, old_run: str, new_run: str) -> ConfirmError:
     return ConfirmError(f"Trace gave no answer Break can read for {old_run} against {new_run}: "
                         f"{why}. The runs are kept", reason="trace answer")
@@ -594,10 +600,11 @@ def ask_trace(store: Path | str, old_run: str, new_run: str, *, max_difference: 
     which for a hunt is the hunt's own: a ``trace.toml`` anywhere else changes nothing. The
     store is handed to Trace by its whole path, so it is found from whichever folder that is.
 
-    The document is read whatever the command's exit code. ``None`` means Trace printed
-    nothing, which is how it refuses two runs it cannot compare. Anything printed that is not a
-    document of ``FIX_CHECK_SCHEMA`` with the fields this module reads is a ``ConfirmError``
-    with the reason ``trace answer``."""
+    The document is read whatever the command's exit code. ``None`` means Trace refused to
+    compare the two runs, in either of the forms a refusal takes: nothing printed, or one
+    document whose ``verdict`` is ``refused`` or ``stopped``, whatever its schema. Anything else
+    printed that is not a document of ``FIX_CHECK_SCHEMA`` with the fields this module reads is a
+    ``ConfirmError`` with the reason ``trace answer``."""
     kept = Path(store).absolute()
     where = Path(folder) if folder is not None else kept.parent
     printed = _trace([*_command(old_run, new_run, kept, max_difference), "--json"], where)
@@ -609,6 +616,8 @@ def ask_trace(store: Path | str, old_run: str, new_run: str, *, max_difference: 
         raise _no_answer("what it printed is not JSON", old_run, new_run) from None
     if not isinstance(doc, dict):
         raise _no_answer("what it printed is not a document", old_run, new_run)
+    if doc.get("verdict") in _REFUSALS:
+        return None
     wrong = _held(doc)
     if wrong is not None:
         raise _no_answer(wrong, old_run, new_run)
@@ -1069,8 +1078,8 @@ def _judge(hunt: Hunt, stage: _Stage, stored: _Stored) -> tuple[Tested, ...]:
                         max_difference=stage.max_difference, folder=hunt.folder)
         missing = stored.no_outcome((control_run, run_id), stage.cases)
         if doc is None and len(missing) < len(stage.cases):
-            # Trace printed nothing while there are cases with an outcome in both arms.
-            raise _no_answer("it printed nothing", control_run, run_id)
+            # Trace refused while there are cases with an outcome in both arms.
+            raise _no_answer(_REFUSED, control_run, run_id)
         asked.append((word, name, run_id, doc, missing))
 
     adjusted = iter(_adjusted([doc for _, _, _, doc, _ in asked if doc is not None], stage.q))
@@ -1637,7 +1646,7 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
         doc = ask_trace(hunt.store, before, now, max_difference=settings.max_difference,
                         folder=hunt.folder)
         if doc is None:
-            raise _no_answer("it printed nothing", before, now)
+            raise _no_answer(_REFUSED, before, now)
         asked.append((finding, before, now, doc))
 
     adjusted = _adjusted([doc for _, _, _, doc in asked], settings.q)

@@ -818,7 +818,11 @@ are compared in PEP 440's order, so `0.2.0rc1` is later than `0.1.0`, and `0.1.0
 The document Break reads is `poisson-trace.fix-check/2`, which Trace keeps stable: within that
 number no key is renamed or removed. Trace missing, older than 0.1.0, at a version Break cannot
 read (one with a local label such as `0.1.0+local` among them), or printing a document under
-another schema name is refused there, with nothing run and nothing stored. Trace runs on Python
+another schema name is refused there, with nothing run and nothing stored. When Trace refuses
+to compare two runs it prints nothing on stdout, or one document whose `verdict` is `refused` or
+`stopped`; Break reads either as the refusal, whatever that document's schema. A candidate with
+no case left to compare is then `nothing to compare`, and a refusal while there are cases to
+compare is `trace answer`. Trace runs on Python
 3.11 to 3.13. On Python 3.14 or later Break is installed without it, and there the refusal for
 no Trace names those Pythons and the Python it ran on, and its `next:` line makes an
 environment on Python 3.13 with Break in it. `trace_installed()` gives the version of the Trace
