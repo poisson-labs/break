@@ -3,12 +3,21 @@ and by uv, on each Python, and then used.
 
     python scripts/install_check.py --wheel dist/poisson_break-X.Y.Z-py3-none-any.whl --work WORK
     python scripts/install_check.py --version X.Y.Z --work WORK
+    python scripts/install_check.py --version X.Y.Z --wait-only [--index-url URL]
 
 The first form is for before the upload: the wheel is installed from its file and everything
 else comes from PyPI. The second is for after it: Break comes from PyPI too, as
 `poisson-break==X.Y.Z`, so the files checked are the files users get. Both run the same lanes.
 WORK is a folder outside the checkout; every lane makes a fresh environment under it. The check
-needs the network and real interpreters, so it is run by hand at a release and is not a CI job.
+needs the network and real interpreters. The release workflow (`.github/workflows/release.yml`)
+runs it on GitHub's runners, one job for each Python: the first form on the tag's wheel once it
+is on TestPyPI, the second once the version is on PyPI.
+
+**Waiting for pip's index.** Right after an upload, PyPI's JSON can list a version a little
+before the index pip installs from does. So the second form first asks pip's index (`pip index
+versions`) until it lists the version, every 15 seconds for at most `--wait` seconds (600 by
+default; 0 does not wait), and fails if it never does. `--wait-only` does that and nothing else,
+on the index `--index-url` names (PyPI's by default), for a step that installs by itself.
 
 **The lanes.** Each is one fresh environment and one install line.
 
@@ -49,6 +58,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -108,6 +119,45 @@ def interpreter(python: str, given: dict[str, str]) -> str | None:
         return None
     is_it = run([found, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], timeout=60)
     return found if is_it.stdout.strip() == python else None
+
+
+def index_lists(version: str, *, python: str = sys.executable,
+                index_url: str | None = None) -> bool:
+    """Whether pip's index lists `version` of Break now, as `pip index versions` reads it, with
+    no cache, pre-releases included."""
+    words = [python, "-m", "pip", "index", "versions", "--no-cache-dir", "--pre", NAME]
+    if index_url:
+        words += ["--index-url", index_url]
+    done = run(words, timeout=120)
+    for line in done.stdout.splitlines():
+        if line.startswith("Available versions:"):
+            return version in [one.strip() for one in line.split(":", 1)[1].split(",")]
+    if done.returncode != 0 and "No matching distribution" not in done.stderr:
+        print(f"  note pip index versions exited {done.returncode}{said(done)}", flush=True)
+    return False
+
+
+def wait_for_index(version: str, *, seconds: float, index_url: str | None = None,
+                   every: float = 15.0, asked: Callable[[], bool] | None = None,
+                   sleep: Callable[[float], None] = time.sleep,
+                   clock: Callable[[], float] = time.monotonic) -> bool:
+    """Ask pip's index until it lists `version`, every `every` seconds for at most `seconds`;
+    whether it did. It is always asked once, however short the wait."""
+    ask = asked or (lambda: index_lists(version, index_url=index_url))
+    where = index_url or "PyPI"
+    print(f"waiting    for pip's index ({where}) to list {NAME} {version}, at most "
+          f"{seconds:g} s", flush=True)
+    start = clock()
+    while True:
+        if ask():
+            print(f"  ok   pip's index lists {NAME} {version} after {clock() - start:.0f} s",
+                  flush=True)
+            return True
+        if clock() - start + every > seconds:
+            print(f"  FAIL pip's index did not list {NAME} {version} within {seconds:g} s",
+                  flush=True)
+            return False
+        sleep(every)
 
 
 class Lane:
@@ -244,7 +294,13 @@ def main() -> int:
     which = ap.add_mutually_exclusive_group(required=True)
     which.add_argument("--wheel", help="the built wheel, for before the upload")
     which.add_argument("--version", help="the released version on PyPI, for after the upload")
-    ap.add_argument("--work", required=True, help="a folder outside the checkout to work in")
+    ap.add_argument("--work", help="a folder outside the checkout to work in")
+    ap.add_argument("--wait", type=float, default=600.0, metavar="SECONDS",
+                    help="with --version, how long to wait for pip's index to list it; 0 does "
+                         "not wait (default 600)")
+    ap.add_argument("--wait-only", action="store_true",
+                    help="with --version, wait for pip's index to list it and do nothing else")
+    ap.add_argument("--index-url", help="with --wait-only, the index to ask (default PyPI's)")
     ap.add_argument("--lane", action="append", choices=LANES, help="run only these lanes")
     ap.add_argument("--python", action="append", choices=(*WITH_TRACE, WITHOUT_TRACE),
                     help="run only the lanes on these Pythons")
@@ -254,6 +310,13 @@ def main() -> int:
                     help="the interpreter to use for Python X.Y")
     args = ap.parse_args()
 
+    if args.wait_only or args.index_url:
+        if not (args.version and args.wait_only):
+            ap.error("--wait-only needs --version, and --index-url needs --wait-only")
+        return 0 if wait_for_index(args.version, seconds=args.wait,
+                                   index_url=args.index_url) else 1
+    if not args.work:
+        ap.error("--work is needed to run the lanes")
     work = Path(args.work).resolve()
     if REPO in work.parents or work == REPO:
         print(f"FAIL the work folder must be outside the checkout: {work}")
@@ -273,6 +336,8 @@ def main() -> int:
         break_as = f"{NAME}=={version}"
         alone = NAME if FINAL.fullmatch(version) else break_as
     print(f"checking   {Path(break_as).name if args.wheel else break_as}", flush=True)
+    if args.version and args.wait > 0 and not wait_for_index(version, seconds=args.wait):
+        return 1
 
     lanes, pythons, installers = (set(args.lane or LANES),
                                   set(args.python or (*WITH_TRACE, WITHOUT_TRACE)),
