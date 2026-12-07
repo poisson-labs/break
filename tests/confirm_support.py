@@ -3,7 +3,7 @@
 `poisson_break.confirm` is imported lazily, so on a tree without it each test fails on its own and the rest of the
 suite still runs.
 
-**The stand-in for Trace** (rulings 4 and 5 of `evidence/bk7/open-points.md`). Break runs Trace as
+**The stand-in for Trace.** Break runs Trace as
 `python -m poisson_trace fix-check OLD NEW --store STORE --event failed --inputs all --max-mde X --json`, in the hunt's
 folder. `trace_stand_in/poisson_trace` is a package of that name; `stand_in(monkeypatch)` puts it first on
 `PYTHONPATH`, so the child Break starts finds it before any Trace that is installed. It answers `fix-check` with the
@@ -12,9 +12,9 @@ document the pinned Trace printed for the same two runs: it reads the two runs f
 `trace_recorded/fix_check_7e6fef6.jsonl`. It computes nothing. Counts it has no document for are an exit of 99 and a
 line on stderr, so a design the recording did not foresee fails loudly instead of reading a wrong document.
 
-The recorded documents were made by the pinned Trace, `7e6fef6`, on the stores the scenarios below make, by
-`evidence/bk7/scripts/record_trace_bk7.py` in the vault: the same settings, cases, conditions and arm words, so the
-same seeds and the same counts. What a test changes in a document it says, through `patch`.
+The recorded documents were made by the pinned Trace, `7e6fef6`, on the stores the scenarios below make, by a
+recording script kept outside the repository: the same settings, cases, conditions and arm words, so the same seeds
+and the same counts. What a test changes in a document it says, through `patch`.
 """
 
 from __future__ import annotations

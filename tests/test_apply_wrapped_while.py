@@ -1,10 +1,9 @@
 """`poisson_break.apply.wrapped_while`: the tools a module wraps while it is imported.
 
-Taylor's yes to BK8 point 2 (2026-11-07): `init` never runs the agent, and the core's one kind, `rollout`, has its tools
-wrapped inside the user's code with `wrap`, so the applying module records the name of each tool wrapped while a module
-is imported, through one new public name, `wrapped_while(import_path) -> tuple[str, ...]`, and `init` lists exactly
-those (BK8.5). A target that wraps its tools inside its own body has none listed. BK8's Session B adds the name before
-the commands (plan §2, rule 10); this file holds what it hands back.
+`init` never runs the agent, and the core's one kind, `rollout`, has its tools wrapped inside the user's code with
+`wrap`, so the applying module records the name of each tool wrapped while a module is imported, through one public
+name, `wrapped_while(import_path) -> tuple[str, ...]`, and `init` lists exactly those (BK8.5). A target that wraps its
+tools inside its own body has none listed. This file holds what the name hands back.
 
 Each case runs in a child process, so a module is imported for the first time there, as `init` imports it.
 """

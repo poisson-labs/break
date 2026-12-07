@@ -499,8 +499,8 @@ def test_the_signals_are_counted_in_every_record_and_fail_a_run_only_when_promot
 # BK5.4: what a run records, and where
 # ---------------------------------------------------------------------------
 
-# Spec §6.4's block, word for word (2026-11-05). Ruling 34: the spec is in the vault and not in the repo, so the test
-# that "reads the published shape from the spec's table" reads it from this copy.
+# The published shape of a run's record, word for word (2026-11-05). The design document that first held it is
+# not in the repository, so the test that reads the published shape reads it from this copy.
 PUBLISHED = """\
 poisson_break:
   schema:      "poisson_break.run/1"

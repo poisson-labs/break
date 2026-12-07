@@ -10,7 +10,7 @@ Invariants held here (Break — Plan, the module that wraps tools at load; spec 
 
 Each case is spec §12.7's own example: the same tools, the same modules, the same names. A test pins the refusal's kind,
 the tool and the facts the spec's line carries (the place, the module, the nearest name, the other tool, what the place
-holds), never its words (plan §2, item 3; ruled 2026-11-20 in this module's Session A, at Taylor's yes).
+holds), never its words, so the wording can improve without moving a test.
 """
 
 from __future__ import annotations

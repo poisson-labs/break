@@ -1,16 +1,16 @@
 """`poisson_break.hunt.run_once`: one case run once, with no change, stored nowhere.
 
-Taylor's yes to BK8 point 39 (2026-11-07). `doctor --run` runs the first case once with no change and stores nothing
+`doctor --run` runs the first case once with no change and stores nothing
 (point 23), and the only door that did that was the hunt module's private `_run_unstored`, which needs a hunt and an
-arm and which BK8.8 does not let the command reach. So the hunt module gets one public name,
+arm and which BK8.8 does not let the command reach. So the hunt module has one public name,
 `run_once(settings, *, target, case) -> RunRow`: no hunt, no store, no cap, and the same applier and failure check as a
-stored run. BK8 Session B adds it; this file holds what it does.
+stored run. This file holds what it does.
 
 `case` is one case as `read_cases` hands it, a mapping with its `id`: the signature has no hunt to hold the cases, and
-the row names the case by its id (Taylor's yes to point 41, 2026-11-07). A tool nobody classed raises the applier's
-`ToolRefused`, as a replayed run does, naming the tool, and nothing is stored (Taylor's yes to point 42, 2026-11-07).
+the row names the case by its id. A tool nobody classed raises the applier's `ToolRefused`, as a replayed run does,
+naming the tool, and nothing is stored.
 
-Not held here, since point 39 does not say: which seed the run is on.
+Not held here, since the name does not promise it: which seed the run is on.
 """
 
 from __future__ import annotations
