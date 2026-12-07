@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.1 (2026-12-07)
+
+Help that states every default, the parts of a hunt's store and of the catalogue another tool
+may read, listed, and Trace's refusal read in either form. No command, file format or
+requirement changed.
+
+- **Every argument's help states its default.** Each argument of `poisson-break --help` and of
+  every verb's `--help` says what happens when it is left out, or that it has no default.
+  `init`'s flags that set a key of `break.toml` name the value the file gets.
+- **What a hunt writes into a Prove store is listed.** The reference's new section "What
+  another tool may read" gives the words a row's `outcome` takes, `ok` and `failed`, and where
+  a failed run's kind is, `meta["poisson_break"]["failure"]["kind"]`, with every kind it can
+  hold, under the additive rule of `poisson_break.run/1`.
+- **The catalogue's fields that other programs read are listed.** The same section lists
+  `CATALOG` entries' `surface`, `name`, `description`, `real_runs` and `needs_adapter`, and
+  `poisson_break.catalog-result/1`'s `changes` with their `surface`, `name` and `labels`, each
+  label's `scheme`, `id`, `title` and `source`, all under the additive rule.
+- **Trace's refusal is read in either form.** `confirm` and `recheck` read Trace's refusal to
+  compare two runs as nothing on stdout, as before, or as one document whose `verdict` is
+  `refused` or `stopped`, whatever its schema, so Break keeps working when Trace prints such a
+  document. A candidate with no case left to compare is still `nothing to compare`.
+
 ## 0.3.0 (2026-12-06)
 
 A finding's condition can be put back on around one run from Python, for a test in another
