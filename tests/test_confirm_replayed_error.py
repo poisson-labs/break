@@ -1,9 +1,8 @@
 """`Replayed.error`: the replayed run's one line of error when it was not counted, else `None`.
 
-Taylor's yes to BK8 point 37 (2026-11-07). A replay whose run was not counted says `stopped` with the run's one line
-of error as its sentence (point 18), and `confirm.replay` handed back no such line: the hunt module keeps it in the row
-it makes, and `replay` dropped it. So `Replayed` gets one more field, `error: str | None`. BK8 Session B adds it in
-`confirm.py`; this file holds it.
+A replay whose run was not counted says `stopped` with the run's one line of error as its sentence (point 18), and
+`confirm.replay` handed back no such line: the hunt module keeps it in the row it makes, and `replay` dropped it. So
+`Replayed` has one more field, `error: str | None`, in `confirm.py`; this file holds it.
 
 The line is the one the hunt module writes for such a run, so a replay and the stored row it replays say the same:
 the gaps scenario's case k12 is not counted under `error` (`tests/confirm_support.py`).

@@ -8,9 +8,8 @@ Invariants held here (Break — Plan, the module that wraps tools at load; spec 
 - BK15.17, ways 8 and 9: `at` on an `off` line, and an `at` that is not a place Break can use, are the settings file's
           own refusals, on the tool's line.
 
-Ruled 2026-11-19 (spec §12.11): the key is `at`, on the tool's own line, and no command gains a flag (question 2);
-a name inside a class or an object is refused (question 5). Ruled 2026-11-20 (this module's Session A): a refusal's
-test pins its kind, the tool and the facts it carries, never its words.
+The key is `at`, on the tool's own line, and no command gains a flag; a name inside a class or an object is
+refused. A refusal's test pins its kind, the tool and the facts it carries, never its words.
 
 Nothing here loads an agent, so it runs in the test process: `at` is read and written, never followed.
 """

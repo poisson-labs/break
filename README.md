@@ -1,6 +1,6 @@
 # Poisson Break
 
-[![PyPI version](https://img.shields.io/pypi/v/poisson-break?style=flat-square&color=F76707)](https://pypi.org/project/poisson-break/) [![Python versions](https://img.shields.io/pypi/pyversions/poisson-break?style=flat-square&color=F76707)](https://pypi.org/project/poisson-break/) [![Licence: MIT](https://img.shields.io/pypi/l/poisson-break?style=flat-square&color=F76707)](https://github.com/poisson-labs/break/blob/main/LICENSE)
+[![PyPI version](https://img.shields.io/pypi/v/poisson-break?style=flat-square&color=F76707)](https://pypi.org/project/poisson-break/) [![Python versions](https://img.shields.io/pypi/pyversions/poisson-break?style=flat-square&color=F76707)](https://pypi.org/project/poisson-break/) [![License: MIT](https://img.shields.io/pypi/l/poisson-break?style=flat-square&color=F76707)](https://github.com/poisson-labs/break/blob/main/LICENSE)
 
 Injects tool faults into an agent and finds the smallest case that fails.
 
@@ -144,7 +144,7 @@ Everything is kept in `break-runs/desk-1/`, one folder for each hunt. `hunt.json
 settings as resolved and the stages run, `candidates.json` the candidates `hunt` handed to
 `confirm`, `findings/1.toml` and the two beside it one finding each, and `store/` every run, as
 a Prove store. [Prove](https://github.com/poisson-labs/prove) is the Poisson Labs tool that tells
-you whether a difference is real, and its own commands read the store.
+you whether a change really changed how often the agent fails, and its own commands read the store.
 
 A stored run is Break's record of the run: the case by its id, the change, the outcome and the
 kind of failure, and each tool call with whether the real tool ran. It holds none of the agent's
@@ -199,9 +199,10 @@ lookup_order = wrap("lookup_order", lookup_order)      # one line a tool, where 
 You write it yourself, once for each tool, where the tool is defined, at the top of its module,
 and not at each call. `init` does not add it: it finds the tools already wrapped by importing
 your module, and then asks for no names. The line makes your module import `poisson_break`.
-Outside a run the wrapped tool is the tool itself, so the line can stay in. A tool reaches Break
-one way or the other, not both. Either way a tool that is `async def` is refused. Adapters for
-agent frameworks and MCP servers are not in this version (see
+Outside a run the wrapped tool is the tool itself, so the line can stay in. Each tool reaches
+Break one way only: a tool with both a `wrap` line and an `at` is refused, and so is a tool that
+is `async def`, whichever way it comes. Adapters for agent frameworks and MCP servers are not
+in this version (see
 [Status](https://github.com/poisson-labs/break#status)).
 
 In the folder that holds your agent, `poisson-break init` asks where the agent is, where your
@@ -291,8 +292,8 @@ beside a finding is computed by Trace or Prove; Break itself only counts runs an
 
 Tasks generates controlled test tasks. Break finds the conditions under which an agent fails.
 Trace checks whether a fix held: `confirm` and `recheck` ask it. Prove tells you whether a
-difference is real, and stores every run: a hunt's `store/` is a Prove store. Installing Break
-installs Prove and Trace with it. Break does not need Tasks.
+change really changed how often the agent fails, and stores every run: a hunt's `store/` is a
+Prove store. Installing Break installs Prove and Trace with it. Break does not need Tasks.
 
 ## Status
 
@@ -321,7 +322,7 @@ installs Break with what its tests need, `.venv/bin/python -m pytest -q` runs th
 `.venv/bin/ruff check .` lints and `.venv/bin/mypy` checks the types. The suite runs under a guard
 that fails any connection. [The reference](https://github.com/poisson-labs/break/blob/main/docs/reference.md) says more under Developing.
 
-## Licence
+## License
 
 MIT. See [LICENSE](https://github.com/poisson-labs/break/blob/main/LICENSE) and [NOTICE](https://github.com/poisson-labs/break/blob/main/NOTICE) for what Break includes from others.
 

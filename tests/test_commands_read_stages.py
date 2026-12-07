@@ -1,11 +1,10 @@
 """The confirm command on `confirm.read_stages`: it reads no `confirm.json` and no arm of Prove's store for itself.
 
-Ruled 2026-11-08 (Break — Decisions: yes to a public `confirm.read_stages(hunt)`, with the confirm command moved onto
-it; BK8 Session B's build choice 4). Before the ruling the command read the hunt's `confirm.json` and asked Prove's
-`Store` for each arm's count, to plan a resumed or asked-again stage (point 54) and to refuse before any plan (point
-14). Held here three ways:
+The confirm command reads its stages through the public `confirm.read_stages(hunt)`. Before it did, the command read
+the hunt's `confirm.json` and asked Prove's `Store` for each arm's count, to plan a resumed or asked-again stage (point
+54) and to refuse before any plan (point 14). Held here three ways:
 
-- **BK8.8's check, widened** (the follow-up's brief): no module of the command holds the file's name or reaches Prove's
+- **BK8.8's check, widened**: no module of the command holds the file's name or reaches Prove's
   store, read from its source. The modules read are those `test_commands_cli.py` reads: `cli.py` and whatever of the
   package it reaches that is not one of the library's own.
 - **What the command opens**, watched in its child by an audit hook: no frame of the command itself opens
@@ -15,7 +14,7 @@ it; BK8 Session B's build choice 4). Before the ruling the command read the hunt
   reaches the plan before a resumed stage and before asking again (point 54), and its stages decide the refusals
   known before the plan (point 14).
 
-The shape `read_stages` hands back is the follow-up's point R1 (`tests/test_confirm_read_stages.py`). The hunts are
+The shape `read_stages` hands back is point R1 (`tests/test_confirm_read_stages.py`). The hunts are
 made through the library, as `hunt` and a stopped `confirm` leave them; every answer is the pinned Trace's own.
 """
 

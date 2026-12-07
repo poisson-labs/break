@@ -95,10 +95,10 @@ import sys
 import threading
 import time
 import weakref
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from types import CellType, FrameType, FunctionType, MappingProxyType, ModuleType, TracebackType
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from poisson_break import changes as _catalogue
 from poisson_break.changes import (
@@ -118,6 +118,9 @@ from poisson_break.changes import (
 from poisson_break.changes import name as _name_of
 from poisson_break.interfaces import Capabilities, Fault
 from poisson_break.records import Applied, Call
+
+if TYPE_CHECKING:
+    from poisson_break.settings import ToolLine
 
 __all__ = [
     "Session",
@@ -1351,3 +1354,40 @@ def wrap_at_load(places: Mapping[str, str]) -> tuple[Reached, ...]:
 def _wrap_has_run(tool: str) -> bool:
     """Whether a ``wrap`` line under the name ``tool`` has run in this process."""
     return tool in _WRAP_NAMES
+
+
+# ---------------------------------------------------------------------------
+# the settings' tool lines, shared by the hunt and re-apply modules (not in ``__all__``)
+# ---------------------------------------------------------------------------
+
+
+def how_reached(tools: Iterable[ToolLine]) -> tuple[Reached, ...]:
+    """How each tool not ``off`` reaches Break, in the order given: wrapped where its ``at``
+    says, for a line that has one, else ``wrap`` when a ``wrap`` line under its name has run in
+    this process, else ``not seen``. The ``at`` lines are wrapped here, all or none."""
+    lines = [tool for tool in tools if tool.tool_class != "off"]
+    at_load = {one.tool: one for one in wrap_at_load(
+        {tool.name: tool.at for tool in lines if tool.at is not None})}
+    return tuple(at_load.get(tool.name)
+                 or Reached(tool=tool.name, how="wrap" if _wrap_has_run(tool.name) else "not seen",
+                            at=None, places=(), held_elsewhere=())
+                 for tool in lines)
+
+
+def tool_lines(tools: Iterable[ToolLine], *, stand_ins: bool = True) -> Mapping[str, Any]:
+    """The settings' ``[tools]`` in the shape a run's session takes: a word where the class says
+    it all, and the line's own table otherwise. With ``stand_ins`` false no stand-in is named,
+    and a write tool made safe by one reads as repeatable, so that a line can be checked with
+    nothing of the user's loaded."""
+    lines: dict[str, Any] = {}
+    for tool in tools:
+        if not tool.repeatable and tool.stand_in is None:
+            lines[tool.name] = tool.tool_class
+            continue
+        line: dict[str, Any] = {"class": tool.tool_class}
+        if tool.repeatable or (not stand_ins and tool.tool_class == "write"):
+            line["repeatable"] = True
+        if stand_ins and tool.stand_in is not None:
+            line["stand_in"] = tool.stand_in
+        lines[tool.name] = MappingProxyType(line) if len(line) > 1 else tool.tool_class
+    return MappingProxyType(lines)

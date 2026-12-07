@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import functools
 import json
 import os
 import platform
@@ -244,24 +245,65 @@ def _examples(prog: str, *lines: str) -> str:
     return "examples:\n" + "\n".join(f"  {prog} {line}".rstrip() for line in lines)
 
 
+_PLAIN_HELP = ("print plain text, with no colour, on a terminal too; left out, plain unless "
+               "stdout and stderr are both terminals")
+_DEBUG_HELP = ("print the details of an unexpected failure as well as writing them to the log; "
+               "left out, they go to the log only")
+
+
+def _init_left_out(flag: str) -> str:
+    """What an ``init`` flag that sets one key says happens when it is left out: the question
+    for ``--entry`` and ``--cases``, and otherwise the value the settings get, read from the
+    settings module and written as the flag takes it."""
+    if flag == "--entry":
+        return "no default: left out, it is asked, and --yes needs it"
+    if flag == "--cases":
+        return "left out, it is asked, and --yes takes cases.jsonl"
+    table, key = INIT_FLAGS[flag].split(".")
+    value = getattr(getattr(_init_defaults(), table), key)
+    if value is None or value == ():
+        shown = "none"
+    elif isinstance(value, tuple):
+        shown = ", ".join(str(one) for one in value)
+    elif isinstance(value, float):
+        shown = f"{value:g}"
+    else:
+        shown = str(value)
+    said = {"--outcomes": "; none means no outcome counts as a failure",
+            "--own-check": "; none means no check of your own",
+            "--vary-tools": ", or none where the way in cannot reach tool calls",
+            "--vary-conversation": ", or every move where a case has turns and the way in can "
+                                   "reach the conversation"}.get(flag, "")
+    return f"left out, {shown}{said}"
+
+
+@functools.cache
+def _init_defaults() -> Settings:
+    """The settings ``init`` writes from the fewest flags it needs."""
+    return settings_from_init_args(["--kind", _DEFAULT_KIND, "--entry", "module:name",
+                                    "--cases", "cases.jsonl"])
+
+
 def _common(parser: argparse.ArgumentParser) -> None:
     """What every verb takes: the look's two options, which may also come before the verb, and
     ``--json``."""
     parser.add_argument("--plain", action="store_true", default=argparse.SUPPRESS,
-                        help="print plain text, with no colour, on a terminal too")
+                        help=_PLAIN_HELP)
     parser.add_argument("--debug", action="store_true", default=argparse.SUPPRESS,
-                        help="print the details of an unexpected failure as well as writing "
-                             "them to the log")
+                        help=_DEBUG_HELP)
     parser.add_argument("--json", action="store_true",
-                        help="print the result as one JSON document instead of text")
+                        help="print the result as one JSON document instead of text; left out, "
+                             "text")
 
 
 def _spending(parser: argparse.ArgumentParser, what: str) -> None:
     """What a verb that spends takes: the answer to its question, and the plan alone."""
     parser.add_argument("--yes", action="store_true",
-                        help=f"answer yes to the question before {what}, so nothing is asked")
+                        help=f"answer yes to the question before {what}, so nothing is asked; "
+                             "left out, it is asked")
     parser.add_argument("--dry-run", action="store_true",
-                        help="show the plan and run nothing")
+                        help="show the plan and run nothing; left out, the plan is shown and "
+                             "runs once agreed to")
 
 
 def _hunt_option(parser: argparse.ArgumentParser, what: str) -> None:
@@ -287,14 +329,12 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="store_true",
                         help="print the versions of Break, Prove, Trace and Python on one line, "
-                             "and exit")
-    parser.add_argument("--plain", action="store_true",
-                        help="print plain text, with no colour, on a terminal too")
-    parser.add_argument("--debug", action="store_true",
-                        help="print the details of an unexpected failure as well as writing "
-                             "them to the log")
+                             "and exit; left out, the command runs")
+    parser.add_argument("--plain", action="store_true", help=_PLAIN_HELP)
+    parser.add_argument("--debug", action="store_true", help=_DEBUG_HELP)
     verbs = parser.add_subparsers(dest="verb", metavar="command", parser_class=_Parser,
-                                  help="one of the eight commands below; each has its own --help")
+                                  help="one of the eight commands below; each has its own --help; "
+                                       "left out, this help is printed")
     made: dict[str, argparse.ArgumentParser] = {}
     for verb, what in _VERBS.items():
         made[verb] = verbs.add_parser(
@@ -310,40 +350,40 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
         if flag in ("--tool", "--env"):
             init.add_argument(flag, action="append", metavar="LINE",
                               help=(f"one line of [{key}] as the settings file writes it, such "
-                                    + ("as 'lookup_order = \"read\"'; repeat it for each tool"
+                                    + ("as 'lookup_order = \"read\"'; repeat it for each tool; "
+                                       "left out, init finds the tools and asks about each, and "
+                                       "--yes takes each as read"
                                        if flag == "--tool" else
                                        "as 'inventory = [\"full\", \"empty\"]'; repeat it for "
-                                       "each setting of your own")))
+                                       "each setting of your own; left out, none")))
         else:
-            nothing = {"--outcomes": "; none means no outcome counts as a failure",
-                       "--own-check": "; none means no check of your own"}.get(flag, "")
-            left_out = ("that question is asked, or takes its default under --yes"
-                        if flag in ("--entry", "--cases") else "it takes its default")
-            init.add_argument(flag, metavar="VALUE",
-                              help=f"sets {key}; left out, {left_out}{nothing}")
+            init.add_argument(flag, metavar="VALUE", help=f"sets {key}; {_init_left_out(flag)}")
     init.add_argument("--yes", action="store_true",
                       help="take every question's default without asking: each tool read, "
                            "and no starter file of cases; it needs --entry, which has no "
-                           "default")
+                           "default; left out, each question is asked")
     init.add_argument("--example", metavar="NAME",
                       help="write the example of this name into the folder, with its agent, its "
                            "cases and its settings, and ask nothing: "
-                           + ", ".join(_example_names()) + "; each runs with no key")
+                           + ", ".join(_example_names()) + "; each runs with no key; left out, "
+                           "no example is written")
     init.add_argument("--force", action="store_true",
                       help=f"write over a {SETTINGS_FILE}, or an example's file, that is already "
-                           "here")
+                           "here; left out, a file already here is refused")
 
     doctor = made["doctor"]
     doctor.add_argument("--run", action="store_true",
                         help="also run the first case once, with no change, asked first; "
-                             "nothing is stored")
+                             "nothing is stored; left out, nothing is run")
     doctor.add_argument("--yes", action="store_true",
-                        help="answer yes to the question --run asks, so nothing is asked")
+                        help="answer yes to the question --run asks, so nothing is asked; left "
+                             "out, it is asked")
 
     made["catalog"].add_argument("--labels", action="store_true",
                                  help="show, on the line of each change that has one, the labels "
                                       "it carries from two published lists: the OWASP Top 10 for "
-                                      "LLM Applications 2026 and NIST AI 100-2 E2025")
+                                      "LLM Applications 2026 and NIST AI 100-2 E2025; left out, "
+                                      "no label is shown")
 
     hunt = made["hunt"]
     _spending(hunt, "the first run")
@@ -352,7 +392,7 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
                            "at most 64; left out, the hunt is numbered from the target's name")
     hunt.add_argument("--hunt", metavar="NAME",
                       help="go on with the hunt of this name where it stopped, instead of "
-                           "starting a new one")
+                           "starting a new one; left out, a new hunt starts")
 
     confirm = made["confirm"]
     _spending(confirm, "the first run")
@@ -368,7 +408,8 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     _hunt_option(findings, "read")
 
     replay = made["replay"]
-    replay.add_argument("number", type=int, metavar="N", help="the finding to run once")
+    replay.add_argument("number", type=int, metavar="N",
+                        help="the number of the finding to run once; no default")
     _hunt_option(replay, "read")
     replay.add_argument("--case", metavar="ID",
                         help="the case to run it on, one of the finding's; left out, the case "
@@ -382,9 +423,11 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
                               "two are compared on runs made at the same time; left out, the "
                               "findings' own reference runs are the before")
     recheck.add_argument("--check", action="store_true",
-                         help="exit 4 when any finding fails more than it did")
+                         help="exit 4 when any finding fails more than it did; left out, the "
+                              "exit code does not depend on the findings")
     recheck.add_argument("--strict", action="store_true",
-                         help="with --check, a finding too small to tell fails the check too")
+                         help="with --check, a finding too small to tell fails the check too; "
+                              "left out, only a finding that fails more fails it")
     return parser
 
 

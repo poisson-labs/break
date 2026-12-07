@@ -1,13 +1,12 @@
 """`poisson_break.settings.install_command`: the `pip install` line for a kind whose way in is not installed.
 
-Taylor's yes to BK8 point 40 (2026-11-07). Which extra a kind needs, and whether it is installed, lived only in the
+Which extra a kind needs, and whether it is installed, lived only in the
 settings module's private `_WAYS_IN` and `_module_is_there`, and `load` says it only inside its refusal's text, so
-`init`'s install command (point 4) had no public name to come from. The settings module gets one,
+`init`'s install command (point 4) had no public name to come from. The settings module has one,
 `install_command(kind) -> str | None`: the `pip install` line when the kind's way in is not installed, else `None`.
-BK8 Session B adds it; this file holds what it hands back.
+This file holds what it hands back.
 
-Taylor's yes on hands-on issue 17 (2026-11-13), as the coordinator's review of it settled: this release publishes no
-extra, so `install_command` hands back `None` for every kind, and `load`'s refusal of a kind whose way in is not there
+This release publishes no extra, so `install_command` hands back `None` for every kind, and `load`'s refusal of a kind whose way in is not there
 says this version has only the rollout way in, naming no command. The table of modules and extras stays for the
 version that ships one, and the refusal still lifts when the way in's module is there.
 

@@ -1,10 +1,8 @@
 """`read_stages(hunt)`: each confirm stage as `confirm.json` holds it, with each arm's count from the store.
 
-Ruled 2026-11-08 (Break — Decisions: yes to a public `confirm.read_stages(hunt)`, with the confirm command moved onto
-it; BK8 Session B's build choice 4). The command read `confirm.json` and asked Prove's store for each arm's count, to
-plan a resumed or asked-again stage and to refuse before the plan (BK8 points 14 and 54); this name answers both, and
-runs nothing. The shape the tests take, which the ruling leaves open, is the BK8 follow-up's point R1 (its
-`open-points.md`), and the tests stand on its yes:
+The confirm command moved onto this public name. It used to read `confirm.json` and ask Prove's store for each arm's
+count, to plan a resumed or asked-again stage and to refuse before the plan (BK8 points 14 and 54); this name answers
+both, and runs nothing. The shape it hands back, point R1:
 
 - `read_stages(hunt) -> tuple[Stage, ...]`, in the stages' order, empty for a hunt with no `confirm.json`;
 - `Stage` frozen, with `number`, `repeats`, `cases` (the case ids, as written), `arms` (pairs of the arm's word and its
@@ -13,7 +11,7 @@ runs nothing. The shape the tests take, which the ruling leaves open, is the BK8
   in the arms' order, not to be changed;
 - a `confirm.json` that cannot be read is the runs module's `HuntError`, as `confirm` refuses it.
 
-Each test names the point of `open-points.md` R1 it holds: (a) the name, (b) none, (c) as written, (d) the counts,
+Each test names the part of R1 it holds: (a) the name, (b) none, (c) as written, (d) the counts,
 (e) runs nothing, (f) the refusal, (g) what is left is what runs. On the stand-in for Trace, with no new recorded
 document: every stage below is one the confirm module's own tests already run.
 """

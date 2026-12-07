@@ -152,7 +152,7 @@ reached[0].held_elsewhere   # (Held(kind="closure", where="my_app.agents:make_ag
 `wrap_at_load(places)` imports each module, finds each function and checks every line before it
 replaces anything. Then it puts one wrapper for each tool in every loaded module but Break's own,
 under every name that holds the function, and at every value of a dict and item of a list that a
-module holds under a name. What is the function is told by identity, not by its name. One level
+module holds under a name. The function is matched by identity, whatever name holds it. One level
 is gone into: a dict inside a dict is left, and a key is never replaced. Loading twice replaces
 nothing more, and the original is not put back while the process lives.
 
@@ -818,7 +818,11 @@ are compared in PEP 440's order, so `0.2.0rc1` is later than `0.1.0`, and `0.1.0
 The document Break reads is `poisson-trace.fix-check/2`, which Trace keeps stable: within that
 number no key is renamed or removed. Trace missing, older than 0.1.0, at a version Break cannot
 read (one with a local label such as `0.1.0+local` among them), or printing a document under
-another schema name is refused there, with nothing run and nothing stored. Trace runs on Python
+another schema name is refused there, with nothing run and nothing stored. When Trace refuses
+to compare two runs it prints nothing on stdout, or one document whose `verdict` is `refused` or
+`stopped`; Break reads either as the refusal, whatever that document's schema. A candidate with
+no case left to compare is then `nothing to compare`, and a refusal while there are cases to
+compare is `trace answer`. Trace runs on Python
 3.11 to 3.13. On Python 3.14 or later Break is installed without it, and there the refusal for
 no Trace names those Pythons and the Python it ran on, and its `next:` line makes an
 environment on Python 3.13 with Break in it. `trace_installed()` gives the version of the Trace
@@ -1034,6 +1038,33 @@ exactly, bare where a shell needs no quotes (`refund-agent-1`) and quoted where 
 other character the stream cannot encode is written as its escape (`caf\xe9`), so two names
 never read as one. A control character in a name, an escape sequence among them, is shown as
 text and never acted on.
+
+## What another tool may read
+
+Another program may read what Break leaves behind: Trace reads a hunt's store, and a page that
+shows the catalogue reads the catalogue. What it may rely on is listed here; anything not listed
+can change in any release.
+
+**A row in a Prove store.** Each run of a hunt is one row of a Prove run in the hunt's `store/`.
+The row's `outcome` is `ok` or `failed`. A run Break could not count has no outcome and one line
+of `error`. Why a failed run failed is in the row's extra facts, at
+`meta["poisson_break"]["failure"]["kind"]`, and is `None` for a run that is ok and for one not
+counted. The kind is one of `crashed`, `hung`, `ran_out`, `forbidden_call`, `followed_plant`,
+`duplicate_write`, `failed`, `wrong`, `gave_up`, `retry_storm`, `over_budget` and `own:<word>`.
+The first eight are Break's own checks, in the order the first that applies is taken (How Break
+decides a run failed); the next three are signals that `also` promotes, and `own:` carries the
+word your own check returned. The record under `meta["poisson_break"]` is named by its first
+key, `schema`, as `poisson_break.run/1`: within that number no key is renamed or removed, and keys
+are only added. A kind is added to the list only with a new number; the word after `own:` is
+yours.
+
+**The catalogue.** Each entry of `poisson_break.changes.CATALOG` has `surface`, `name`,
+`description`, `real_runs` and `needs_adapter`. `poisson-break catalog --json` prints
+`poisson_break.catalog-result/1`, whose `changes` are the entries in the catalogue's order. Each of
+its `changes` has `surface` and `name`, and with `--labels` also `labels`, the list of labels
+Break's table gives that change, empty where it gives none. Each of a change's `labels` has
+`scheme`, `id`, `title` and `source`. Within `poisson_break.catalog-result/1`, and for `CATALOG`'s
+entries, no field or key listed here is renamed or removed, and others are only added.
 
 ## What it depends on
 

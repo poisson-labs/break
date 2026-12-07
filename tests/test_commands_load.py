@@ -23,10 +23,10 @@ Invariants held here (Break — Plan, the module that wraps tools at load; spec 
 - BK15.24 The copy holds: the pattern test of plan BK11.3 passes over every sentence this module prints, and no line it
           prints holds a module id, a ruling number or a session name.
 
-Ruled 2026-11-19 (spec §12.11): `init` writes an `at` for each name typed that the entry's module holds (question 9),
-and asks nothing new when it finds wrapped tools (10); `doctor` gains the `reached` row, its `--json` key and its notes
-(11); `hunt.json` gains `reached` and `later_reached` under `/1` (12). Ruled 2026-11-20 (this module's Session A): a
-refusal's test pins its kind, the tool and its facts, never its words.
+`init` writes an `at` for each name typed that the entry's module holds, and asks nothing new when it finds wrapped
+tools; `doctor` gains the `reached` row, its `--json` key and its notes; `hunt.json` gains `reached` and
+`later_reached` under `/1`. A refusal's test pins its kind, the tool and its facts, never its words, so the wording
+can improve without moving a test.
 
 What is read back is structure and facts, as in every commands test (`tests/commands_support.py`).
 """
