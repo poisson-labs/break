@@ -152,7 +152,7 @@ reached[0].held_elsewhere   # (Held(kind="closure", where="my_app.agents:make_ag
 `wrap_at_load(places)` imports each module, finds each function and checks every line before it
 replaces anything. Then it puts one wrapper for each tool in every loaded module but Break's own,
 under every name that holds the function, and at every value of a dict and item of a list that a
-module holds under a name. What is the function is told by identity, not by its name. One level
+module holds under a name. The function is matched by identity, whatever name holds it. One level
 is gone into: a dict inside a dict is left, and a key is never replaced. Loading twice replaces
 nothing more, and the original is not put back while the process lives.
 

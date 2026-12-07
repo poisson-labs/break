@@ -63,7 +63,7 @@ three changes are in this release, at the end of this list.
   `LLM01:2026`, from the OWASP Top 10 for LLM Applications 2026, where 0.1.0 gave `LLM01:2025`
   from the 2025 list. Its NIST label is as it was.
 - **With uv, `uv pip install poisson-break` installs Break.** 0.1.0 required a pre-release of
-  Trace, which uv leaves out unless told to, so uv needed `--prerelease=allow`. With Trace
+  Trace, which uv leaves out unless told to, so uv needed a flag to allow it. With Trace
   required from its first final release, the plain line works, and the flag is gone from the
   README and the reference ([#21](https://github.com/poisson-labs/break/issues/21)).
 - The README opens with what `poisson-break confirm --yes` prints on the desk example, drawn as
