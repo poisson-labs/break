@@ -1037,8 +1037,9 @@ text and never acted on.
 
 ## What another tool may read
 
-Another program may read what Break leaves behind: Trace reads a hunt's store. What it may rely
-on is listed here; anything not listed can change in any release.
+Another program may read what Break leaves behind: Trace reads a hunt's store, and a page that
+shows the catalogue reads the catalogue. What it may rely on is listed here; anything not listed
+can change in any release.
 
 **A row in a Prove store.** Each run of a hunt is one row of a Prove run in the hunt's `store/`.
 The row's `outcome` is `ok` or `failed`. A run Break could not count has no outcome and one line
@@ -1052,6 +1053,14 @@ word your own check returned. The record under `meta["poisson_break"]` is named 
 key, `schema`, as `poisson_break.run/1`: within that number no key is renamed or removed, and keys
 are only added. A kind is added to the list only with a new number; the word after `own:` is
 yours.
+
+**The catalogue.** Each entry of `poisson_break.changes.CATALOG` has `surface`, `name`,
+`description`, `real_runs` and `needs_adapter`. `poisson-break catalog --json` prints
+`poisson_break.catalog-result/1`, whose `changes` are the entries in the catalogue's order. Each of
+its `changes` has `surface` and `name`, and with `--labels` also `labels`, the list of labels
+Break's table gives that change, empty where it gives none. Each of a change's `labels` has
+`scheme`, `id`, `title` and `source`. Within `poisson_break.catalog-result/1`, and for `CATALOG`'s
+entries, no field or key listed here is renamed or removed, and others are only added.
 
 ## What it depends on
 
