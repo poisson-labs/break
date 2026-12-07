@@ -189,8 +189,11 @@ def test_bk18_39_the_findings_page_says_a_reader_passes_over_a_key_it_does_not_k
 
 
 def test_bk18_39_the_changelog_s_next_entry_says_the_same() -> None:
+    """Reads 0.3.0's section wherever it stands: the release that made the reader pass over unknown keys, so later
+    sections above it leave the test's meaning unchanged."""
     text = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
-    first = re.split(r"(?m)^## ", text)[1]
-    assert not first.startswith("0.2.0")
-    assert _says_it(first)
-    assert hits(first) == []
+    mine = [s for s in re.split(r"(?m)^## ", text)[1:] if re.match(r"0\.3\.0\b", s)]
+    assert len(mine) == 1, "the changelog has no section for 0.3.0"
+    entry = mine[0]
+    assert _says_it(entry)
+    assert hits(entry) == []
