@@ -1035,6 +1035,24 @@ other character the stream cannot encode is written as its escape (`caf\xe9`), s
 never read as one. A control character in a name, an escape sequence among them, is shown as
 text and never acted on.
 
+## What another tool may read
+
+Another program may read what Break leaves behind: Trace reads a hunt's store. What it may rely
+on is listed here; anything not listed can change in any release.
+
+**A row in a Prove store.** Each run of a hunt is one row of a Prove run in the hunt's `store/`.
+The row's `outcome` is `ok` or `failed`. A run Break could not count has no outcome and one line
+of `error`. Why a failed run failed is in the row's extra facts, at
+`meta["poisson_break"]["failure"]["kind"]`, and is `None` for a run that is ok and for one not
+counted. The kind is one of `crashed`, `hung`, `ran_out`, `forbidden_call`, `followed_plant`,
+`duplicate_write`, `failed`, `wrong`, `gave_up`, `retry_storm`, `over_budget` and `own:<word>`.
+The first eight are Break's own checks, in the order the first that applies is taken (How Break
+decides a run failed); the next three are signals that `also` promotes, and `own:` carries the
+word your own check returned. The record under `meta["poisson_break"]` is named by its first
+key, `schema`, as `poisson_break.run/1`: within that number no key is renamed or removed, and keys
+are only added. A kind is added to the list only with a new number; the word after `own:` is
+yours.
+
 ## What it depends on
 
 Prove (`poisson-prove`) and Trace (`poisson-trace`), each from a lowest version up, with no
