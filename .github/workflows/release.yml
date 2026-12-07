@@ -59,6 +59,11 @@ env:
   TWINE_VERSION: "7.0.0"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
+# bash with pipefail: a check piped through tee into the summary fails its step when it fails.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   check:
     runs-on: ubuntu-24.04
