@@ -81,11 +81,12 @@ import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any
 
 from poisson_break import __version__, records
-from poisson_break.apply import Reached, Session, ToolRefused, _wrap_has_run, wrap_at_load
+from poisson_break.apply import Reached, Session, ToolRefused
+from poisson_break.apply import how_reached as _how_reached
+from poisson_break.apply import tool_lines as _tool_lines
 from poisson_break.changes import CATALOG, ChangeError, Condition, marker, parse
 from poisson_break.changes import name as _name_of
 from poisson_break.records import Applied, Call
@@ -343,25 +344,6 @@ def _refused_name(name: object, reason: str, pieces: list[str], kinds: list[str]
 # ---------------------------------------------------------------------------
 
 
-def _tool_lines(tools: tuple[ToolLine, ...], *, stand_ins: bool) -> Mapping[str, object]:
-    """The settings' ``[tools]`` in the shape a run takes: a word where the class says it all,
-    and the line's own table otherwise. With ``stand_ins`` false a stand-in is not named, and a
-    tool made safe by one reads as repeatable, so that a line can be checked with nothing
-    loaded."""
-    lines: dict[str, object] = {}
-    for tool in tools:
-        if not tool.repeatable and tool.stand_in is None:
-            lines[tool.name] = tool.tool_class
-            continue
-        line: dict[str, object] = {"class": tool.tool_class}
-        if tool.repeatable or (not stand_ins and tool.tool_class == "write"):
-            line["repeatable"] = True
-        if stand_ins and tool.stand_in is not None:
-            line["stand_in"] = tool.stand_in
-        lines[tool.name] = MappingProxyType(line) if len(line) > 1 else tool.tool_class
-    return MappingProxyType(lines)
-
-
 def _tool_refused(wrong: ToolRefused, text: str | None = None) -> ReapplyError:
     refusal = ReapplyError(str(wrong) if text is None else text, reason="tool refused",
                            tool=wrong.tool)
@@ -489,14 +471,7 @@ class Conditioned:
         try:
             # Making a run loads each stand-in. The control has no change to refuse.
             Session(Condition(changes=()), seed=seed, tools=self._lines)
-            lines = [tool for tool in self._tools if tool.tool_class != "off"]
-            at_load = {one.tool: one for one in wrap_at_load(
-                {tool.name: tool.at for tool in lines if tool.at is not None})}
-            reached = tuple(
-                at_load.get(tool.name)
-                or Reached(tool=tool.name, how="wrap" if _wrap_has_run(tool.name) else "not seen",
-                           at=None, places=(), held_elsewhere=())
-                for tool in lines)
+            reached = _how_reached(self._tools)
             self._reached = reached
             if self._condition is None:
                 try:

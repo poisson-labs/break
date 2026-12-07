@@ -74,9 +74,9 @@ from poisson_break.apply import (
     Session,
     ToolInfo,
     ToolRefused,
-    _wrap_has_run,
-    wrap_at_load,
 )
+from poisson_break.apply import how_reached as _how_reached
+from poisson_break.apply import tool_lines as _tool_lines
 from poisson_break.changes import (
     Change,
     ChangeError,
@@ -405,13 +405,7 @@ def load_target(settings: Settings) -> Target:
     if not callable(found):
         raise HuntError(f'the target "{entry}" is {_shown(found)}, not something that can be '
                         "called")
-    lines = [tool for tool in settings.tools if tool.tool_class != "off"]
-    at_load = {one.tool: one for one in wrap_at_load(
-        {tool.name: tool.at for tool in lines if tool.at is not None})}
-    reached = [at_load.get(tool.name)
-               or Reached(tool=tool.name, how="wrap" if _wrap_has_run(tool.name) else "not seen",
-                          at=None, places=(), held_elsewhere=())
-               for tool in lines]
+    reached = _how_reached(settings.tools)
     return RolloutTarget(found, tools=[tool.name for tool in settings.tools], reached=reached)
 
 
@@ -471,7 +465,7 @@ class Hunt:
                         else settings.confirm.candidates * 2 * search.cases_per_condition),
             "_listed": listed,
             "_capabilities": capabilities,
-            "_lines": _tool_lines(settings),
+            "_lines": _tool_lines(settings.tools),
             "_fails": _fails_table(settings),
             "_env": MappingProxyType({one.name: tuple(one.values) for one in settings.vary.env}),
             # Each arm's rows as last read, so a stage does not read the whole store again for
@@ -509,23 +503,6 @@ class Hunt:
         prefix = f"{self.name}-"
         return MappingProxyType({run_id[len(prefix):]: int(store.count(run_id))
                                  for run_id in store.runs() if run_id.startswith(prefix)})
-
-
-def _tool_lines(settings: Settings) -> Mapping[str, Any]:
-    """The settings' ``[tools]`` in the shape a run's session takes: a word where the class
-    says it all, and the line's own table otherwise."""
-    lines: dict[str, Any] = {}
-    for tool in settings.tools:
-        if not tool.repeatable and tool.stand_in is None:
-            lines[tool.name] = tool.tool_class
-            continue
-        line: dict[str, Any] = {"class": tool.tool_class}
-        if tool.repeatable:
-            line["repeatable"] = True
-        if tool.stand_in is not None:
-            line["stand_in"] = tool.stand_in
-        lines[tool.name] = MappingProxyType(line)
-    return MappingProxyType(lines)
 
 
 def _fails_table(settings: Settings) -> Mapping[str, Any]:
@@ -806,7 +783,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
                             "or none for a numbered one")
 
     listed, capabilities = _asked_of(target, settings)
-    _loads(settings, _tool_lines(settings), capabilities)
+    _loads(settings, _tool_lines(settings.tools), capabilities)
 
     if not existing:
         folder, name = _make_folder(root, name, settings)
@@ -1536,7 +1513,7 @@ def run_once(settings: Settings, *, target: Target, case: Mapping[str, Any]) -> 
     held = (case,)
     (ident,) = _case_ids(held)
     listed, capabilities = _asked_of(target, settings)
-    _loads(settings, _tool_lines(settings), capabilities)
+    _loads(settings, _tool_lines(settings.tools), capabilities)
     control_runs = settings.search.control_repeats
     plan = HuntPlan(control_runs=control_runs,
                     search_runs=max(0, settings.search.runs - control_runs),
