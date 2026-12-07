@@ -65,7 +65,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 NAME = "poisson-break"
 # The newest Prove and Trace this release was tested with, and the lowest Prove it admits.
-PROVE, TRACE, OLDEST_PROVE = "0.5.0", "0.1.0", "0.4.0"
+PROVE, TRACE, OLDEST_PROVE = "0.5.0", "0.2.0", "0.4.0"
 # What an agent's own code commonly brings into the same environment.
 BESIDE = ("mcp>=2.3,<3", "openai>=3.60", "httpx>=0.29", "requests>=2.34", "opentelemetry-api",
           "opentelemetry-sdk>=1.45")
