@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.2
+## 0.3.2 (2026-12-08)
 
 Break takes Prove's adjustment from the module Prove lists it in, and requires Prove 0.6.0 or
 later. No command, file format or printed line changed.
@@ -10,8 +10,8 @@ later. No command, file format or printed line changed.
   lists, in place of `poisson_prove.diff.bh`, which Prove keeps private. The numbers are the
   same: it is the same function.
 - **Prove 0.6.0 or later.** Break requires `poisson-prove>=0.6.0`, the first Prove whose
-  stability page promises the store names Break reads, still with no upper bound. Trace asks
-  for Prove 0.4.0 or later, so every Prove Break takes, Trace takes too.
+  stability page promises `Store` and `config_hash`, which Break reads, still with no upper
+  bound. Trace asks for Prove 0.4.0 or later, so every Prove Break takes, Trace takes too.
 
 ## 0.3.1 (2026-12-07)
 

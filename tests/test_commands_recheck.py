@@ -213,7 +213,7 @@ def test_old_runs_the_old_and_the_new_agent_side_by_side(finding: Project) -> No
     assert {r["target"] for r in finding.runs()[made:]} == {"desk", "old_desk"}
     assert "fails less" in line_of(ran)
     assert not [line for line in detail(result_of(ran, "rechecked")) if re.search(r"\bdays?\b", line)], \
-        "point 19: side by side, no gap"
+        "side by side, with no gap in days"
 
 
 def test_the_note_follows_the_plan(finding: Project) -> None:
