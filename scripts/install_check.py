@@ -13,11 +13,15 @@ needs the network and real interpreters. The release workflow (`.github/workflow
 runs it on GitHub's runners, one job for each Python: the first form on the tag's wheel once it
 is on TestPyPI, the second once the version is on PyPI.
 
-**Waiting for pip's index.** Right after an upload, PyPI's JSON can list a version a little
-before the index pip installs from does. So the second form first asks pip's index (`pip index
-versions`) until it lists the version, every 15 seconds for at most `--wait` seconds (600 by
-default; 0 does not wait), and fails if it never does. `--wait-only` does that and nothing else,
-on the index `--index-url` names (PyPI's by default), for a step that installs by itself.
+**Waiting for the index.** Right after an upload, PyPI's JSON can list a version a little
+before the index pip installs from does, and uv's view of the index can trail pip's. So the
+second form first asks pip's index (`pip index versions`) until it lists the version, every 15
+seconds for at most `--wait` seconds (600 by default; 0 does not wait), and fails if it never
+does. When a uv lane is to run, it then asks uv the same way, on the same timeout, until uv
+resolves `poisson-break==X.Y.Z` with the index read afresh (`uv pip compile --refresh` of that
+one requirement), and fails if it never does. `--wait-only` waits for pip's index and nothing
+else, on the index `--index-url` names (PyPI's by default), for a step that installs by itself
+with pip.
 
 **The lanes.** Each is one fresh environment and one install line.
 
@@ -137,6 +141,42 @@ def index_lists(version: str, *, python: str = sys.executable,
     return False
 
 
+def uv_resolves(version: str, *, uv: str = "uv", python_version: str = "3.11",
+                index_url: str | None = None) -> bool:
+    """Whether uv resolves `poisson-break==version` now, with the index read afresh: `uv pip
+    compile --refresh --no-deps` of that one requirement, for `python_version`, prints it back
+    pinned. Nothing is installed and no environment is needed."""
+    with tempfile.TemporaryDirectory(prefix="uv-resolves-") as folder:
+        asked = Path(folder) / "requirements.in"
+        asked.write_text(f"{NAME}=={version}\n", encoding="utf-8")
+        words = [uv, "pip", "compile", str(asked), "--refresh", "--no-deps", "--no-header",
+                 "--no-annotate", "--quiet", "--python-version", python_version]
+        if index_url:
+            words += ["--index-url", index_url]
+        done = run(words, timeout=120)
+    if done.returncode == 0:
+        return f"{NAME}=={version}" in [line.strip() for line in done.stdout.splitlines()]
+    if "no version of" not in done.stderr:
+        print(f"  note uv pip compile exited {done.returncode}{said(done)}", flush=True)
+    return False
+
+
+def _wait(waiting: str, ok: str, failed: str, ask: Callable[[], bool], *, seconds: float,
+          every: float, sleep: Callable[[float], None], clock: Callable[[], float]) -> bool:
+    """Ask until `ask` says yes, every `every` seconds for at most `seconds`; whether it did.
+    It is always asked once, however short the wait."""
+    print(f"waiting    for {waiting}, at most {seconds:g} s", flush=True)
+    start = clock()
+    while True:
+        if ask():
+            print(f"  ok   {ok} after {clock() - start:.0f} s", flush=True)
+            return True
+        if clock() - start + every > seconds:
+            print(f"  FAIL {failed} within {seconds:g} s", flush=True)
+            return False
+        sleep(every)
+
+
 def wait_for_index(version: str, *, seconds: float, index_url: str | None = None,
                    every: float = 15.0, asked: Callable[[], bool] | None = None,
                    sleep: Callable[[float], None] = time.sleep,
@@ -145,19 +185,23 @@ def wait_for_index(version: str, *, seconds: float, index_url: str | None = None
     whether it did. It is always asked once, however short the wait."""
     ask = asked or (lambda: index_lists(version, index_url=index_url))
     where = index_url or "PyPI"
-    print(f"waiting    for pip's index ({where}) to list {NAME} {version}, at most "
-          f"{seconds:g} s", flush=True)
-    start = clock()
-    while True:
-        if ask():
-            print(f"  ok   pip's index lists {NAME} {version} after {clock() - start:.0f} s",
-                  flush=True)
-            return True
-        if clock() - start + every > seconds:
-            print(f"  FAIL pip's index did not list {NAME} {version} within {seconds:g} s",
-                  flush=True)
-            return False
-        sleep(every)
+    return _wait(f"pip's index ({where}) to list {NAME} {version}",
+                 f"pip's index lists {NAME} {version}",
+                 f"pip's index did not list {NAME} {version}", ask, seconds=seconds,
+                 every=every, sleep=sleep, clock=clock)
+
+
+def wait_for_uv(version: str, *, seconds: float, python_version: str = "3.11",
+                every: float = 15.0, asked: Callable[[], bool] | None = None,
+                sleep: Callable[[float], None] = time.sleep,
+                clock: Callable[[], float] = time.monotonic) -> bool:
+    """Ask uv until it resolves `poisson-break==version` from PyPI, read afresh each time,
+    every `every` seconds for at most `seconds`; whether it did. It is always asked once,
+    however short the wait."""
+    ask = asked or (lambda: uv_resolves(version, python_version=python_version))
+    return _wait(f"uv to resolve {NAME}=={version} (PyPI)", f"uv resolves {NAME}=={version}",
+                 f"uv did not resolve {NAME}=={version}", ask, seconds=seconds, every=every,
+                 sleep=sleep, clock=clock)
 
 
 class Lane:
@@ -289,6 +333,13 @@ def no_trace(lane: Lane, given: dict[str, str], break_as: str, version: str) -> 
                f"(exit {done.returncode}: {' '.join(errors) or done.stderr.strip()})")
 
 
+def uv_lanes(lanes: set[str], pythons: set[str], installers: list[str]) -> bool:
+    """Whether any lane asked for installs with uv: `beside` on a Python with Trace, or
+    `no-trace` on 3.14. `oldest` runs with pip alone."""
+    return "uv" in installers and (("beside" in lanes and bool(pythons & set(WITH_TRACE)))
+                                   or ("no-trace" in lanes and WITHOUT_TRACE in pythons))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     which = ap.add_mutually_exclusive_group(required=True)
@@ -296,8 +347,8 @@ def main() -> int:
     which.add_argument("--version", help="the released version on PyPI, for after the upload")
     ap.add_argument("--work", help="a folder outside the checkout to work in")
     ap.add_argument("--wait", type=float, default=600.0, metavar="SECONDS",
-                    help="with --version, how long to wait for pip's index to list it; 0 does "
-                         "not wait (default 600)")
+                    help="with --version, how long to wait for pip's index to list it, and then "
+                         "for uv to resolve it when a uv lane runs; 0 does not wait (default 600)")
     ap.add_argument("--wait-only", action="store_true",
                     help="with --version, wait for pip's index to list it and do nothing else")
     ap.add_argument("--index-url", help="with --wait-only, the index to ask (default PyPI's)")
@@ -336,12 +387,17 @@ def main() -> int:
         break_as = f"{NAME}=={version}"
         alone = NAME if FINAL.fullmatch(version) else break_as
     print(f"checking   {Path(break_as).name if args.wheel else break_as}", flush=True)
-    if args.version and args.wait > 0 and not wait_for_index(version, seconds=args.wait):
-        return 1
-
     lanes, pythons, installers = (set(args.lane or LANES),
                                   set(args.python or (*WITH_TRACE, WITHOUT_TRACE)),
                                   [i for i in INSTALLERS if i in (args.installer or INSTALLERS)])
+    if args.version and args.wait > 0:
+        if not wait_for_index(version, seconds=args.wait):
+            return 1
+        if uv_lanes(lanes, pythons, installers) and shutil.which("uv") and not wait_for_uv(
+                version, seconds=args.wait,
+                python_version=min(pythons, key=lambda p: tuple(map(int, p.split("."))))):
+            return 1
+
     results: list[dict[str, object]] = []
     for python in WITH_TRACE:
         for installer in installers:
