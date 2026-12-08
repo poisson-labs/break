@@ -1,6 +1,6 @@
 """Questions and progress stay on stderr.
 
-Invariant pinned here (Break — Plan, the look layer):
+Invariant pinned here (the look layer):
 - BK12.7  Questions and progress stay on stderr, a live display is removed when the work ends, a non-terminal
           stdin without `--yes` refuses a question, and `--yes` answers it.
 
@@ -8,9 +8,9 @@ And the rule these rest on: a question that spends money asks with `[y/N]`, and 
 without `--yes`, refuses. `ask` is on a terminal driven by key presses, through a pseudo-terminal of its own, in
 both renderings; the menus the settings dialogue asks are questionary's in the pretty rendering.
 
-As ruled: `y`, `yes`, `n` and `no` in any case answer, anything else asks again, and a stdin that ends without an answer
-is refused; a plain menu is numbered, and takes a number or the choice's own word. What a stage's finished line leaves
-behind is the commands module's.
+The rules: `y`, `yes`, `n` and `no` in any case answer, anything else asks again, and a stdin that ends without an
+answer is refused; a plain menu is numbered, and takes a number or the choice's own word. What a stage's finished
+line leaves behind is the commands module's.
 """
 
 from __future__ import annotations
@@ -258,7 +258,7 @@ def test_progress_that_goes_past_its_total_is_no_crash() -> None:
     assert "error:" not in strip(ran.err)
 
 
-# ---------- as ruled ----------
+# ---------- the stated rules ----------
 
 
 @pytest.mark.parametrize("words", MODES)

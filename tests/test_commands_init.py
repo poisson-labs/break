@@ -1,16 +1,16 @@
 """`init`: `break.toml` written from its flags, and the one command that writes the same file.
 
-Invariants held here (Break — Plan, the commands module; spec §9.3, §9.4):
+Invariants held here (the commands module):
 - BK8.3   What `init` writes is what its flags say: the file is the settings module's `dump` of what the flags read as,
           and the equivalent command it prints writes a byte-identical file, under both progs and both renderings.
 - BK8.4   `init` never runs the agent, reads no key, and writes one file, refusing to overwrite without `--force`.
 - BK8.9   "Break calls your tools for real" is in `init`'s output.
 - BK8.2   `--json` is one strict document.
-- §9.3    Every key has a flag, and a flag is written whole: an abbreviated one is a mistake on the command line.
+- Flags   Every key has a flag, and a flag is written whole: an abbreviated one is a mistake on the command line.
 
 The dialogue itself (BK8.3's scripted answers, the questions Break cannot answer for itself and BK8.5's tool
-questions) is held in `tests/test_commands_dialogue.py`, on Taylor's yes on issue 13 and his rulings of BK8's points. Every test here answers no question:
-`--yes` takes each default, and the flags say the rest.
+questions) is held in `tests/test_commands_dialogue.py`. Every test here answers no question: `--yes` takes each
+default, and the flags say the rest.
 """
 
 from __future__ import annotations
@@ -95,7 +95,7 @@ def test_the_printed_command_is_the_settings_module_s_equivalent_command(tmp_pat
     proj = empty(tmp_path)
     ran = cli(proj, "init", "--yes", *words)
     want = equivalent_init_command(settings_from_init_args(words), prog=PROG)
-    assert printed_command(ran) in (shlex.split(want), [*shlex.split(want), "--yes"])  # point 47: one trailing --yes
+    assert printed_command(ran) in (shlex.split(want), [*shlex.split(want), "--yes"])  # one trailing --yes
     assert any(want == line.strip() or want in line for line in strip(ran.out + ran.err).splitlines()), \
         "the command is printed whole, on one line"
 
@@ -286,7 +286,7 @@ def test_the_commented_conversation_and_model_lines_say_they_need_a_way_in_this_
 
 
 # ---------------------------------------------------------------------------
-# Taylor's yes on hands-on issue 17 (2026-11-13): this version takes only the kind rollout
+# this version takes only the kind rollout
 # ---------------------------------------------------------------------------
 
 OTHER_KINDS = ("openai-agents", "langgraph", "crewai", "mcp", "command")

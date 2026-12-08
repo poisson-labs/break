@@ -1,8 +1,8 @@
 """`read_stages(hunt)`: each confirm stage as `confirm.json` holds it, with each arm's count from the store.
 
 The confirm command moved onto this public name. It used to read `confirm.json` and ask Prove's store for each arm's
-count, to plan a resumed or asked-again stage and to refuse before the plan (BK8 points 14 and 54); this name answers
-both, and runs nothing. The shape it hands back, point R1:
+count, to plan a resumed or asked-again stage and to refuse before the plan; this name answers
+both, and runs nothing. The shape it hands back, R1:
 
 - `read_stages(hunt) -> tuple[Stage, ...]`, in the stages' order, empty for a hunt with no `confirm.json`;
 - `Stage` frozen, with `number`, `repeats`, `cases` (the case ids, as written), `arms` (pairs of the arm's word and its
@@ -319,7 +319,7 @@ def test_a_confirm_json_that_cannot_be_read_is_the_runs_module_s_refusal_as_conf
 
 def test_the_runs_a_stopped_stage_has_left_by_its_counts_are_the_runs_taking_it_up_makes(
         tmp_path: Path, trace: Path) -> None:
-    """Point 54's number: every arm's cells less its count, summed over the arms, is how many rows the stage's arms
+    """The number: every arm's cells less its count, summed over the arms, is how many rows the stage's arms
     gain when it is taken up again and finished."""
     h = _stopped(tmp_path)
     (stage,) = read_stages(h)

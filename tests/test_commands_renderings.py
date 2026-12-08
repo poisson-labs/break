@@ -1,8 +1,8 @@
 """The spending verbs end to end in both renderings: `hunt --yes`, `confirm --yes` and `recheck --yes`.
 
-Plan BK8.1 and BK12.1 for the three verbs the conformance corpus cannot yet hold. Each prints its plan before its result
-and shows progress on a terminal's stderr, and two checks of the frozen conformance test cannot take either (put to
-Taylor as a ruling; `tests/look_corpus.py` says so where they would be). What this file holds of them meanwhile:
+BK8.1 and BK12.1 for the three verbs the conformance corpus cannot yet hold. Each prints its plan before its result
+and shows progress on a terminal's stderr, and two checks of the frozen conformance test cannot take either
+(`tests/look_corpus.py` says so where they would be). What this file holds of them meanwhile:
 
 - piped, the pretty build equals the plain build byte for byte: `NO_COLOR`, `TERM=dumb` and `--plain` change nothing on
   stdout or stderr;

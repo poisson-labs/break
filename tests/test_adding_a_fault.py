@@ -1,16 +1,16 @@
-"""Adding a fault: spec §11.1, the extension point. A fault written outside the core is registered,
+"""Adding a fault: the extension point. A fault written outside the core is registered,
 and from then on nothing tells it from a launch fault.
 
-Invariant pinned here (Break — Plan, the catalogue module):
+Invariant pinned here (the catalogue module):
 - BK1.8  A fault is added without editing the core. A test-only fault that implements the `Fault`
          protocol and is registered from outside the package appears in `CATALOG`, parses in a
          condition name, applies through the applying module and is recorded like a launch fault;
          registering a name already taken is refused; a fault whose `apply` returns a result of the
          wrong shape is an instrument error, never a tool fault the agent sees.
 
-And §11.1's invariants 1, 3, 5 and 7, and the version constant. The applying module does not exist
-yet: `run_fault` (ruling 16) is the part of it that §11.1 asks of the core, and that the applying
-module will call. Going all the way through `Session.call` is that module's test (ruling 17).
+And the fault interface's invariants 1, 3, 5 and 7, and the version constant. The applying module does not exist
+yet: `run_fault` is the part of it that the interface asks of the core, and that the applying
+module will call. Going all the way through `Session.call` is that module's test.
 
 Every test that registers runs on a catalogue of its own (`fresh_changes`), except the first, which
 runs a module on disk in its own interpreter, as a fault's author would.
@@ -51,7 +51,7 @@ def c() -> Iterator[ModuleType]:
 
 
 def outside(c: ModuleType, **over: Any) -> Any:
-    """A fault written with the members of §11.1 and no base class. It imports nothing from Break
+    """A fault written with the members of the fault interface and no base class. It imports nothing from Break
     but the result it returns."""
     members = {
         "name": "flip",
@@ -147,7 +147,7 @@ def test_a_module_on_disk_registers_a_fault_with_no_core_file_changed(tmp_path: 
                           env=env, stdin=subprocess.DEVNULL, cwd=tmp_path)
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
-    # §11: the core never imports an implementation it did not load by name. On the path is not loaded.
+    # The core never imports an implementation it did not load by name. On the path is not loaded.
     assert out["before"] == sorted(f"{s}:{n}" for s, n in LAUNCH)
     assert out["refused_before"] is True
     assert out["author_outside"] is True
@@ -236,7 +236,7 @@ def test_the_new_name_is_refused_on_a_surface_it_is_not_on(c: ModuleType) -> Non
 
 @pytest.mark.parametrize("position", ["#2", "#2-4", "#*", "~0.3", "~0.7"])
 def test_the_new_fault_lands_on_the_same_calls_as_a_launch_fault(c: ModuleType, position: str) -> None:
-    """Whether a change applies does not depend on the fault (§3.1), so a new fault takes over a
+    """Whether a change applies does not depend on the fault, so a new fault takes over a
     launch fault's calls exactly, seed by seed."""
     c.register(outside(c))
     new, launch = one(f"tool:a{position}=flip", c), one(f"tool:a{position}=error", c)
@@ -254,7 +254,7 @@ def test_a_near_miss_of_the_new_name_gets_a_suggestion(c: ModuleType) -> None:
 
 
 def test_the_new_fault_fills_a_stored_record_as_a_launch_fault_does(c: ModuleType) -> None:
-    """The record is the core's (§11.1 invariant 6): the fields come from the parsed change, the
+    """The record is the core's (the interface's invariant 6): the fields come from the parsed change, the
     same way whoever wrote the fault."""
     c.register(outside(c))
     def stored(text: str) -> dict[str, Any]:
@@ -268,7 +268,7 @@ def test_the_new_fault_fills_a_stored_record_as_a_launch_fault_does(c: ModuleTyp
 
 
 # ---------------------------------------------------------------------------
-# what `register` refuses (§11.1 invariant 1, and the interface's members)
+# what `register` refuses (the interface's invariant 1, and its members)
 # ---------------------------------------------------------------------------
 
 
@@ -290,7 +290,7 @@ def test_a_launch_name_is_taken(c: ModuleType, surface: str, taken: str) -> None
 
 
 def test_a_name_is_taken_within_its_surface(c: ModuleType) -> None:
-    """Ruling 4. §11.1 says unique in the catalogue, and the launch catalogue holds five names on
+    """A name is unique in the catalogue, and the launch catalogue holds five names on
     two surfaces, so unique cannot mean across them. `slow` is free on the model, and the tool's
     `slow` is unchanged."""
     c.register(outside(c, name="slow", surface="model", real_runs=False))
@@ -328,7 +328,7 @@ def test_a_good_fault_is_taken_by_register(c: ModuleType) -> None:
     {"parameters": ["times"]},
 ], ids=lambda over: "-".join(f"{k}={v!r}" for k, v in over.items()))
 def test_a_member_outside_the_interface_is_refused(c: ModuleType, over: dict[str, Any]) -> None:
-    """Ruling 16. `surface` is `tool` or `model`; a third value of `real_runs` is §11.1's own example
+    """`surface` is `tool` or `model`; a third value of `real_runs` is the interface's own example
     of a breaking change; a name has to parse; invariant 7 for the description. Refused here, once,
     and not later on some call in a hunt."""
     bad = outside(c, **over)
@@ -353,7 +353,7 @@ def test_a_refusal_is_one_line_and_not_a_repr(c: ModuleType) -> None:
 
 
 # ---------------------------------------------------------------------------
-# §11.1 invariant 3: the core counts, and a mismatch is an instrument error
+# The interface's invariant 3: the core counts, and a mismatch is an instrument error
 # ---------------------------------------------------------------------------
 
 
@@ -377,7 +377,7 @@ def test_a_fault_that_breaks_its_word_on_the_real_tool_is_an_instrument_error(c:
 
 
 # ---------------------------------------------------------------------------
-# §11.1 invariant 5: the wrong shape; §11: an exception
+# The interface's invariant 5: the wrong shape; and an exception
 # ---------------------------------------------------------------------------
 
 
@@ -404,7 +404,7 @@ def test_a_pair_of_outcomes_is_the_wrong_shape(c: ModuleType) -> None:
 @pytest.mark.parametrize("raised", [KeyError("oops"), ValueError("oops"), ZeroDivisionError()],
                          ids=["key", "value", "arithmetic"])
 def test_an_exception_in_apply_is_an_instrument_error(c: ModuleType, raised: Exception) -> None:
-    """§11: never a tool fault the agent sees, never an agent failure."""
+    """Never a tool fault the agent sees, never an agent failure."""
     with pytest.raises(c.InstrumentError):
         run(c, behaves(c, c.Result(value="x"), raises=raised))
 
@@ -417,7 +417,7 @@ def test_an_instrument_error_cannot_be_taken_for_a_refused_name_or_a_tool_error(
 
 
 def test_the_real_tools_own_exception_is_not_an_instrument_error(c: ModuleType) -> None:
-    """Ruling 18. A tool that fails is what tools do, and the agent's to handle: it goes through
+    """A tool that fails is what tools do, and the agent's to handle: it goes through
     `run_fault` untouched, with no fault's work done on top, and no run is lost from the count."""
     class ToolFailed(RuntimeError):
         pass
@@ -459,8 +459,8 @@ def test_a_launch_fault_goes_through_run_fault_like_a_new_one(c: ModuleType, fau
 
 
 def test_the_interfaces_version_is_one_and_is_the_one_declared(c: ModuleType) -> None:
-    """Spec §11: 1 at v0.1.0, and one constant, not two that can drift. A bump is a core change with
-    its own session; this fails on one made by accident, or made in only one module."""
+    """1 at v0.1.0, and one constant, not two that can drift. A bump is a core change of
+    its own; this fails on one made by accident, or made in only one module."""
     import poisson_break.interfaces as declared
 
     assert c.FAULT_INTERFACE_VERSION == 1
@@ -468,7 +468,7 @@ def test_the_interfaces_version_is_one_and_is_the_one_declared(c: ModuleType) ->
 
 
 def test_the_fault_protocol_is_the_one_declared(c: ModuleType) -> None:
-    """Ruled 2026-11-04: the interfaces live in one module, re-exported under the plan's names."""
+    """The interfaces live in one module, re-exported under their documented names."""
     import poisson_break.interfaces as declared
 
     assert c.Fault is declared.Fault
@@ -480,12 +480,12 @@ def test_the_fault_protocol_is_the_one_declared(c: ModuleType) -> None:
     # the input operators and the conversation moves
     "typos", "reordered", "padded", "cut_short", "variant",
     "repeats", "interrupts", "goes_quiet", "presses",
-    # the names the rulings add
+    # the names added besides those
     "CallContext", "Result", "ToolError", "ChangeError", "NeedsAdapter", "InstrumentError",
     "check_capabilities", "run_fault", "marker",
 ])
 def test_the_public_names_are_declared(c: ModuleType, public: str) -> None:
-    """The plan's, and what the rulings add. A later module imports these and no other: BK8.8 reads
+    """The documented names, and what is added besides. A later module imports these and no other: BK8.8 reads
     the source to check it."""
     assert public in c.__all__
     assert hasattr(c, public)

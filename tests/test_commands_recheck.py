@@ -1,13 +1,13 @@
 """`recheck`: the findings run on the agent as it is now, and Trace's answer for each, from the command.
 
-Invariants held here (Break — Plan, the commands module; spec §6.2, §6.3, §9.1):
+Invariants held here (the commands module):
 - BK8.14  `recheck --check` exits 4 when any finding fails more, and `--strict` adds too small to tell; Trace missing is
           one line before any run.
 - BK8.13  The plan is shown and asked before any run, and `--dry-run` runs nothing.
 - BK8.9   "Break calls your tools for real" after the plan, as a `note:` on stderr.
 - BK8.2   `--json` is one strict document, with the same exit code (4 included).
 - BK8.7   `recheck` works with no hunt named; the full report's command names runs, never a hash.
-- §6.2    Per finding, one of the four phrases, with the rates before and now as the look prints them, and the Trace
+- Report  Per finding, one of the four phrases, with the rates before and now as the look prints them, and the Trace
           command for its full report; `--old ENTRY` runs the old and the new agent side by side.
 
 One finding, `error` on the look-up, confirmed through the library on a desk failing a tenth of its control runs and
@@ -15,11 +15,11 @@ six tenths of its runs under `error`. The agent changed is the environment's: `B
 less), `BREAK_TEST_WEAK=1.0` makes it worse (it fails more), and nothing set leaves it as it was, where the pinned
 Trace says the first recheck is too small to tell.
 
-Taylor's rulings on BK8's open points (2026-11-07), held here: the gap is a detail line in days, to one decimal below ten
-days and whole from ten, from Trace's `gap_seconds` over 86,400, and no line under `--old` (point 19); `recheck` with no
-finding written is refused, exit 1, with the `confirm` command as its `next:` (point 20); under `--json` only the
-result's document, and the plan's when it is the result (point 6); "start?" answered no says `stopped  nothing was run`
-and exits 0 (point 9); `--dry-run` writes nothing (point 10); the schema `poisson_break.recheck-result/1` (point 11).
+Also held here: the gap is a detail line in days, to one decimal below ten days and whole from ten, from Trace's
+`gap_seconds` over 86,400, and no line under `--old`; `recheck` with no finding written is refused, exit 1, with the
+`confirm` command as its `next:`; under `--json` only the result's document, and the plan's when it is the result;
+"start?" answered no says `stopped  nothing was run` and exits 0; `--dry-run` writes nothing; the schema
+`poisson_break.recheck-result/1`.
 """
 
 from __future__ import annotations
@@ -271,7 +271,7 @@ def test_every_command_recheck_names_starts_with_the_name_it_was_run_under(findi
 
 
 # ---------------------------------------------------------------------------
-# point 19: the gap in days
+# the gap in days
 # ---------------------------------------------------------------------------
 
 
@@ -316,7 +316,7 @@ def test_a_gap_of_seconds_is_shown_as_0_0_days(finding: Project) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 20: no finding written
+# no finding written
 # ---------------------------------------------------------------------------
 
 
@@ -332,7 +332,7 @@ def test_recheck_with_no_finding_written_is_refused_naming_confirm(tmp_path: Pat
 
 
 # ---------------------------------------------------------------------------
-# points 6, 9, 10, 11 (on desk-1 by name: an earlier test makes a later hunt in the same folder)
+# on desk-1 by name: an earlier test makes a later hunt in the same folder
 # ---------------------------------------------------------------------------
 
 

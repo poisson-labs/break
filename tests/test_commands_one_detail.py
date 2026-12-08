@@ -1,11 +1,11 @@
 """S1: one is said in the singular in the detail rows and the estimate lines too.
 
-Ruled 2026-11-09 (Break — Decisions; `evidence/bk8f/README.md` S1): R4 held the verdict sentences; the rows under
-them and a plan's estimate could still say "left 1 runs" or "1 cases × 3 repeats". Held here over every line a
-command prints on stdout, and over a plan's `estimate` and `source` under `--json`, on roads where the counts those
-lines carry are one: one case, one repeat, one fault allowed, one hour, one condition tried, one run left of a hunt,
-of a confirm stage and of a recheck. A count of one is never followed by a plural noun; each test's control is that
-the row holds the count of one followed by the singular, so a row that dropped the count would not pass.
+The verdict sentences are held elsewhere; the rows under them and a plan's estimate could still say "left 1 runs"
+or "1 cases × 3 repeats". Held here over every line a command prints on stdout, and over a plan's `estimate` and
+`source` under `--json`, on roads where the counts those lines carry are one: one case, one repeat, one fault
+allowed, one hour, one condition tried, one run left of a hunt, of a confirm stage and of a recheck. A count of one is
+never followed by a plural noun; each test's control is that the row holds the count of one followed by the singular,
+so a row that dropped the count would not pass.
 """
 
 from __future__ import annotations

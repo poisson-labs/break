@@ -1,6 +1,6 @@
 """`Replayed.error`: the replayed run's one line of error when it was not counted, else `None`.
 
-A replay whose run was not counted says `stopped` with the run's one line of error as its sentence (point 18), and
+A replay whose run was not counted says `stopped` with the run's one line of error as its sentence, and
 `confirm.replay` handed back no such line: the hunt module keeps it in the row it makes, and `replay` dropped it. So
 `Replayed` has one more field, `error: str | None`, in `confirm.py`; this file holds it.
 

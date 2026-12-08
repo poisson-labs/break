@@ -1,7 +1,7 @@
 """The catalogue's labels: a checked table, and `catalog --labels`, which shows a label only where
 the table has one.
 
-Invariant held here (Break — Plan, the release pass; spec §10's labels item):
+Invariant held here (the release pass):
 - BK11.5  A label is shown only where the checked table has one; a change with no label shows
           none.
 
@@ -30,7 +30,7 @@ taxonomy and terminology). Held here as the two `scheme` texts. The OWASP row on
 `tool:planted_instruction` names the 2026 list, the current edition, where it named the 2025
 list before; its title and the NIST row are as they were.
 **The rows, as checked.** An outside reader held each drafted row against its published text
-and Taylor ruled on the reading (2026-11-10, Break — Decisions): the OWASP row on
+and the result is that the OWASP row on
 `tool:planted_instruction` stands; the NIST row on it quotes the sentence exactly as published,
 with INDIRECT PROMPT INJECTION and RESOURCE CONTROL in capitals and with its citation and its
 full stop; the OWASP row on `user:presses` is taken out, and that change carries no label. The
@@ -59,7 +59,7 @@ from tests.conftest import GUARD, REPO
 
 TABLE = REPO / "src" / "poisson_break" / "labels.toml"
 SOURCES = REPO / "tests" / "label_sources"
-#: The rows as ruled on 2026-11-10: the change, the list, and the label as the list writes it.
+#: The rows as checked: the change, the list, and the label as the list writes it.
 RULED = [("tool:planted_instruction", "OWASP Top 10 for LLM Applications 2026", "LLM01:2026", "Prompt Injection"),
          ("tool:planted_instruction", "NIST AI 100-2 E2025", "NISTAML.015", "Indirect Prompt Injection")]
 ROW_KEYS = {"change", "scheme", "id", "title", "source", "text"}
@@ -165,7 +165,7 @@ def passage_of(row: dict[str, Any]) -> dict[str, Any]:
     return found
 
 
-def test_the_table_holds_the_two_rows_ruled_and_no_other() -> None:
+def test_the_table_holds_the_two_listed_rows_and_no_other() -> None:
     assert [(r["change"], r["scheme"], r["id"], r["title"]) for r in read_table()] == RULED
 
 

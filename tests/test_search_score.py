@@ -1,5 +1,4 @@
-"""BK6.7: the score (spec §5.3, ruling 8 of `evidence/bk6/open-points.md`), and `cases_for`, which decides what a score is over
-(§5.3, rulings 11 and 30).
+"""BK6.7: the score, and `cases_for`, which decides what a score is over.
 
 The score is the failure share on the condition's cases less the control's failure share on the same cases. Every figure is
 worked by hand in the test. A condition scored on a case set aside is refused: a refusal is its type and a control beside it.
@@ -44,8 +43,8 @@ def test_only_the_condition_s_own_runs_count_on_its_side() -> None:
 
 
 def test_each_side_is_pooled_so_a_case_with_more_runs_weighs_more() -> None:
-    """Ruling 8. Under the condition 3 of 3 on c1 and 0 of 1 on c2: pooled 3/4, not the mean of shares, 1/2. Under the control
-    1 of 2 on c1 and 0 of 6 on c2: pooled 1/8, not 1/4."""
+    """Under the condition 3 of 3 on c1 and 0 of 1 on c2: pooled 3/4, not the mean of shares, 1/2. Under the
+    control 1 of 2 on c1 and 0 of 6 on c2: pooled 1/8, not 1/4."""
     runs = _rows("", "c1", 1, 2) + _rows("", "c2", 0, 6) + _rows(X, "c1", 3, 3) + _rows(X, "c2", 0, 1)
     assert _score(runs) == pytest.approx(3 / 4 - 1 / 8)
 
@@ -109,7 +108,7 @@ def test_a_condition_whose_every_run_went_uncounted_is_refused() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 11  which cases a condition runs on
+# which cases a condition runs on
 # ---------------------------------------------------------------------------
 
 CASES = {"c1": {"a": 3, "b": 1}, "c2": {"a": 1}, "c3": {"a": 2, "b": 2}, "c4": {"b": 1}, "c5": {"a": 1, "b": 1}}
@@ -160,7 +159,7 @@ def test_it_picks_as_many_as_the_stage_asks_for_or_as_fit(c: int, n: int) -> Non
 
 
 # ---------------------------------------------------------------------------
-# ruling 30  where no case fits by the map
+# where no case fits by the map
 # ---------------------------------------------------------------------------
 
 
@@ -211,13 +210,13 @@ def test_two_tools_no_case_calls_together_get_no_case() -> None:
 
 
 def test_it_draws_over_all_that_can_land_so_a_search_gets_past_the_first_cases() -> None:
-    """The other answer ruling 11 turned down: first in file order never searches past the first four."""
+    """The other answer, turned down: first in file order never searches past the first four."""
     assert _over_seeds("tool:a#1=error", c=1) == {"c1", "c2", "c3", "c5"}
     assert _over_seeds("input:typos", c=2) == {"c1", "c2", "c3", "c4", "c5"}
 
 
 def test_it_draws_each_of_them_about_as_often() -> None:
-    """Nothing in §5.3 favours a case. The band is generous: each of four at a count of 1 in 2000 draws."""
+    """Nothing favours a case. The band is generous: each of four at a count of 1 in 2000 draws."""
     counts = dict.fromkeys(("c1", "c2", "c3", "c5"), 0)
     for seed in range(2000):
         counts[_for("tool:a#1=error", generator=random.Random(seed), c=1)[0]] += 1
@@ -270,6 +269,6 @@ def test_a_control_row_is_not_needed_for_cases_for() -> None:
 
 
 def test_catalogue_is_not_consulted_for_where_a_change_can_land() -> None:
-    """A condition is checked against the settings elsewhere (ruling 19): `cases_for` reads the map."""
+    """A condition is checked against the settings elsewhere: `cases_for` reads the map."""
     start = seen(control=CASES, cat=catalogue(("timeout",)), cases_per_condition=2)
     assert set(search().cases_for(start, condition("tool:a#3=error"), rng=rng())) == {"c1"}

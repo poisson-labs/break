@@ -1,10 +1,9 @@
 """Findings: what one carries, its file, its reference run, and replaying it.
 
-Plan BK7.11 (a finding file round-trips, and holds everything `replay` and `recheck` need), BK7.12 (the reference stage
+BK7.11 (a finding file round-trips, and holds everything `replay` and `recheck` need), BK7.12 (the reference stage
 runs exactly the confirmed findings, each its own arm, over every case, on fresh seeds), BK7.13 (`replay` runs one
-finding on one case once and returns the calls in order with what was applied to each); spec §5.5, "What a finding
-carries", §6.1 and §6.2. Rulings 14 (`Finding` and its file), 15 (the reference stage) and 16 (`replay`) of
-`evidence/bk7/open-points.md`.
+finding on one case once and returns the calls in order with what was applied to each). Also `Finding` and its file, the
+reference stage and `replay`.
 """
 
 from __future__ import annotations
@@ -53,11 +52,11 @@ def _arm_names(h: Any) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# ruling 14: what a finding carries
+# what a finding carries
 # ---------------------------------------------------------------------------
 
 
-def test_a_finding_carries_what_the_spec_says_from_its_tested_candidate_and_its_arm(tmp_path: Path,
+def test_a_finding_carries_its_fields_from_its_tested_candidate_and_its_arm(tmp_path: Path,
                                                                                     trace: Path) -> None:
     h, done = _confirmed(tmp_path, PLANTED)
     (f,) = done.findings
@@ -92,7 +91,7 @@ def test_a_finding_s_kinds_and_signals_are_counted_over_its_arm(tmp_path: Path, 
 
 
 def test_a_finding_judged_by_the_user_s_check_says_so(tmp_path: Path, trace: Path) -> None:
-    """Spec §4: findings that rest on the user's own check are marked "judged by your check". The planted desk judged
+    """Findings that rest on the user's own check are marked "judged by your check". The planted desk judged
     by a check that fails the runs it reports `unresolved` fails the same runs, so Trace's answers are the same, and
     its finding says `your check`, with the check's kind."""
     h, done = _confirmed(tmp_path, PLANTED, fails={"outcomes": [], "own": "tests.confirm_targets:unresolved"})
@@ -137,7 +136,7 @@ def test_the_file_is_toml_with_its_schema_first(tmp_path: Path, trace: Path) -> 
 
 
 def test_a_value_that_is_none_is_left_out_and_read_back_as_none(tmp_path: Path, trace: Path) -> None:
-    """TOML has no null (ruling 14). A finding with no interval is written without `lo` and `hi`."""
+    """TOML has no null. A finding with no interval is written without `lo` and `hi`."""
     h, done = _confirmed(tmp_path, PLANTED)
     bare = dataclasses.replace(done.findings[0], lo=None, hi=None)
     path = confirm_module().write_finding(h, bare)
@@ -153,7 +152,7 @@ def test_a_finding_that_is_not_there_is_refused(tmp_path: Path, trace: Path) -> 
 
 
 def test_the_file_is_what_replay_runs(tmp_path: Path, trace: Path) -> None:
-    """The file is the unit of hand-off (spec §6.1): the condition written in it is what is run, not one remembered."""
+    """The file is the unit of hand-off: the condition written in it is what is run, not one remembered."""
     h, done = _confirmed(tmp_path, PLANTED)
     path = Path(h.folder) / "findings" / "1.toml"
     path.write_text(path.read_text(encoding="utf-8").replace(on("error"), on("timeout")), encoding="utf-8")
@@ -162,7 +161,7 @@ def test_the_file_is_what_replay_runs(tmp_path: Path, trace: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# BK7.12, ruling 15: the reference stage
+# BK7.12: the reference stage
 # ---------------------------------------------------------------------------
 
 
@@ -213,7 +212,7 @@ def test_a_reference_stage_stopped_short_is_finished_by_reference(tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
-# BK7.13, ruling 16: replay
+# BK7.13: replay
 # ---------------------------------------------------------------------------
 
 

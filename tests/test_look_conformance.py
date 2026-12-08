@@ -1,6 +1,6 @@
 """The conformance test, and that it can be reused and can fail.
 
-Invariants pinned here (Break — Plan, the look layer):
+Invariants pinned here (the look layer):
 - BK12.1   Piped, the pretty build equals the plain build byte for byte; on a pseudo-terminal, with
            escapes removed, the first line carries the same verdict word and sentence, and the exit code
            is the same; plain and pretty carry the same facts in the same order.
@@ -15,7 +15,7 @@ The second half runs each check against a small program, written here, that does
 rule: a check that cannot fail would hold every later verb to nothing. Those programs use no look, so that
 half is green before the look is built, and pins the checks, not the build.
 
-The last part is as ruled: the command as it stands goes through the look, and takes `--plain` and `--debug`.
+The last part: the command as it stands goes through the look, and takes `--plain` and `--debug`.
 `--help` and `--version` are held to their own shape, and not to a verdict line.
 """
 
@@ -248,7 +248,7 @@ def test_a_later_module_only_adds_to_the_corpus(tmp_path: Path) -> None:
     assert seen, "the invocation's setup did not run"
 
 
-# ---------- as ruled: the command itself goes through the look ----------
+# ---------- the command itself goes through the look ----------
 
 
 def _command(*words: str, streams: Streams = PIPED, env: dict[str, str] | None = None) -> Ran:

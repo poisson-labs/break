@@ -1,10 +1,9 @@
 """How a stage stops short, and how a stopped hunt goes on.
 
-Plan BK5.9 (the cap holds), BK5.10 (resume), BK5.11 (Ctrl-C), BK5.12 (instrument errors stop a stage), spec §3.6 (a
-tool nobody classed stops the hunt) and BK5.3's last clause (a tool that never returns), with the shapes of rulings 6,
-7, 15, 18 and 23 to 28 and 32 of 2026-11-05 (`evidence/bk5/open-points.md`, all ruled yes).
+BK5.9 (the cap holds), BK5.10 (resume), BK5.11 (Ctrl-C), BK5.12 (instrument errors stop a stage), a tool nobody
+classed stopping the hunt, and BK5.3's last clause (a tool that never returns).
 
-Ruling 33: what a command prints about a stop, its exit code and the question before spending are held by the commands
+What a command prints about a stop, its exit code and the question before spending are held by the commands
 module's tests. Here every fact those lines print is held: why the stage stopped, in which arm, what was kept, how many
 runs were not counted, and that nothing past the cap ran.
 """
@@ -80,12 +79,12 @@ def interrupting_on(run: int) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# `Budget` (ruling 6)
+# `Budget`
 # ---------------------------------------------------------------------------
 
 
 def test_a_new_hunts_budget_is_the_settings_caps_with_nothing_spent(tmp_path: Path) -> None:
-    """Ruling 6: read from what is stored. With no prices there are no dollars to count."""
+    """Read from what is stored. With no prices there are no dollars to count."""
     budget = open_new(root(tmp_path), search={"runs": 50}, limits={"hours": 3}).budget()
     assert (budget.runs, budget.runs_spent, budget.runs_left) == (50, 0, 50)
     assert (budget.dollars, budget.dollars_spent) == (None, None)
@@ -96,7 +95,7 @@ def test_a_new_hunts_budget_is_the_settings_caps_with_nothing_spent(tmp_path: Pa
 
 
 def test_the_budget_counts_the_control_the_search_and_the_shrink_and_not_a_confirm_arm(tmp_path: Path) -> None:
-    """Ruling 6, BK4.8 and BK4.9: `runs` is the hunt's budget, the control comes out of it, search and shrink use the
+    """BK4.8 and BK4.9: `runs` is the hunt's budget, the control comes out of it, search and shrink use the
     rest, and confirming has its own plan. `runs_left` is what a search's first `Seen.budget` is."""
     h = open_new(root(tmp_path), search={"runs": 50})
     hunt().control(h)
@@ -111,7 +110,7 @@ def test_the_budget_counts_the_control_the_search_and_the_shrink_and_not_a_confi
 
 
 def test_the_budget_prices_what_was_spent_and_times_it(tmp_path: Path) -> None:
-    """Ruling 6 and 24: dollars are each stored run's tokens at the two prices; seconds are the stored runs'."""
+    """Dollars are each stored run's tokens at the two prices; seconds are the stored runs'."""
     cases = [case("a", tokens=TOKENS, nap=0.05), case("b", tokens=[3000, 1500], nap=0.05)]
     h = open_new(root(tmp_path), cases=cases, limits={**PRICED, "dollars": 9.0})
     hunt().control(h)
@@ -122,7 +121,7 @@ def test_the_budget_prices_what_was_spent_and_times_it(tmp_path: Path) -> None:
 
 
 def test_the_budget_is_read_from_the_store_by_a_hunt_opened_again(tmp_path: Path) -> None:
-    """Ruling 6: nothing the caller has to carry. A hunt opened later reads the same spending."""
+    """Nothing the caller has to carry. A hunt opened later reads the same spending."""
     cases = some_cases(3, tokens=TOKENS, nap=0.02)
     h = open_new(root(tmp_path), cases=cases, name="kept", limits={**PRICED, "dollars": 9.0})
     hunt().control(h)
@@ -135,7 +134,7 @@ def test_the_budget_is_read_from_the_store_by_a_hunt_opened_again(tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
-# BK5.9: the run cap (ruling 23)
+# BK5.9: the run cap
 # ---------------------------------------------------------------------------
 
 
@@ -161,7 +160,7 @@ def test_a_search_that_fits_the_cap_exactly_is_not_stopped(tmp_path: Path) -> No
 
 
 def test_runs_not_counted_spend_the_run_cap_too(tmp_path: Path) -> None:
-    """Ruling 23: a run that was not counted still ran, so a hunt whose runs are all dead still ends."""
+    """A run that was not counted still ran, so a hunt whose runs are all dead still ends."""
     cases = [case("c1", does="instrument"), case("c2"), case("c3")]
     target = desk()
     h = open_new(root(tmp_path), target=target, cases=cases, search={"runs": 9})
@@ -204,7 +203,7 @@ def test_an_arm_of_the_confirm_stage_is_not_stopped_by_the_hunts_run_cap(tmp_pat
 
 
 # ---------------------------------------------------------------------------
-# BK5.9: the dollar cap (ruling 24)
+# BK5.9: the dollar cap
 # ---------------------------------------------------------------------------
 
 
@@ -239,7 +238,7 @@ def test_a_run_that_lands_exactly_on_the_cap_is_made(tmp_path: Path) -> None:
 
 
 def test_the_next_run_is_priced_at_the_dearest_run_stored_and_not_at_the_mean(tmp_path: Path) -> None:
-    """Ruling 24. Runs of $0.001, $0.004, $0.001, $0.001 under a cap of $0.0085: after the first two, $0.005 is spent.
+    """Runs of $0.001, $0.004, $0.001, $0.001 under a cap of $0.0085: after the first two, $0.005 is spent.
     Priced at the dearest, a third could cost $0.004 and pass the cap, so the stage stops with two. Priced at the mean
     it would have gone on."""
     cases = [case("cheap", tokens=[1000, 0]), case("dear", tokens=[4000, 0]), case("c", tokens=[1000, 0]),
@@ -252,7 +251,7 @@ def test_the_next_run_is_priced_at_the_dearest_run_stored_and_not_at_the_mean(tm
 
 
 def test_the_first_run_of_a_hunt_runs_whatever_the_cap(tmp_path: Path) -> None:
-    """Ruling 24: with nothing recorded there is nothing to price a run at, so the first run runs. It is the one way
+    """With nothing recorded there is nothing to price a run at, so the first run runs. It is the one way
     a cap can be passed, and by a single run."""
     target = desk()
     h = priced_hunt(tmp_path, some_cases(3, tokens=TOKENS), 0.001, target=target)
@@ -261,7 +260,7 @@ def test_the_first_run_of_a_hunt_runs_whatever_the_cap(tmp_path: Path) -> None:
 
 
 def test_the_dollar_cap_holds_across_a_hunt_opened_again(tmp_path: Path) -> None:
-    """Rulings 6 and 24: what was spent is read from the store, so stopping and opening the hunt again buys nothing."""
+    """What was spent is read from the store, so stopping and opening the hunt again buys nothing."""
     cases = some_cases(2, tokens=TOKENS)
     h = priced_hunt(tmp_path, cases, 0.009)
     hunt().control(h)
@@ -275,19 +274,19 @@ def test_the_dollar_cap_holds_across_a_hunt_opened_again(tmp_path: Path) -> None
 
 
 def test_with_prices_and_no_tokens_seen_the_dollar_cap_never_stops_a_stage(tmp_path: Path) -> None:
-    """Ruling 24: a run whose way in saw no tokens costs nothing, so the run cap and the time cap are what hold."""
+    """A run whose way in saw no tokens costs nothing, so the run cap and the time cap are what hold."""
     h = priced_hunt(tmp_path, some_cases(2), 0.000001)
     hunt().control(h)
     assert len(hunt().run_search(h, pairs(3))) == 6 and h.budget().dollars_spent == 0
 
 
 # ---------------------------------------------------------------------------
-# BK5.9: the time cap (ruling 25)
+# BK5.9: the time cap
 # ---------------------------------------------------------------------------
 
 
 def test_a_stage_stops_once_the_stored_runs_seconds_reach_the_time_cap(tmp_path: Path) -> None:
-    """BK5.9: "or the time cap". Ruling 25: the cap is counted as the seconds of the hunt's stored runs. Eight runs of
+    """BK5.9: "or the time cap". The cap is counted as the seconds of the hunt's stored runs. Eight runs of
     at least a tenth of a second under a cap of 0.35 seconds: by the fourth run the sum has passed it, so no fifth is
     made, and it stops only once the sum is there. On a busy machine a run takes longer and fewer are made."""
     target = desk()
@@ -300,7 +299,7 @@ def test_a_stage_stops_once_the_stored_runs_seconds_reach_the_time_cap(tmp_path:
 
 
 def test_a_resume_does_not_start_the_clock_again(tmp_path: Path) -> None:
-    """Ruling 25: the sum is the hunt's, so opening it again later does not buy more time, and the time that passed
+    """The sum is the hunt's, so opening it again later does not buy more time, and the time that passed
     between the stop and the resume is not charged."""
     cases = some_cases(4, nap=0.1)
     h = open_new(root(tmp_path), cases=cases, name="timed", limits={"hours": 0.35 / 3600})
@@ -320,7 +319,7 @@ def test_the_default_time_cap_does_not_stop_a_quick_hunt(tmp_path: Path) -> None
 
 
 # ---------------------------------------------------------------------------
-# BK5.12: a tenth not counted (ruling 26)
+# BK5.12: a tenth not counted
 # ---------------------------------------------------------------------------
 
 
@@ -335,7 +334,7 @@ def control_of(tmp_path: Path, cases: Any) -> tuple[Any, Any]:
 
 
 def test_a_stage_whose_every_run_is_not_counted_stops_at_its_tenth_run_with_the_count(tmp_path: Path) -> None:
-    """BK5.12: "instrument errors stop a stage when they pass a tenth of its runs, with the count". Ruling 26: judged
+    """BK5.12: "instrument errors stop a stage when they pass a tenth of its runs, with the count". Judged
     after every run once ten are stored, so a way in that is simply broken costs ten runs and not a whole stage."""
     h, target = control_of(tmp_path, broken(*range(1, 21)))
     stop = stopped(lambda: hunt().control(h))
@@ -347,7 +346,7 @@ def test_a_stage_whose_every_run_is_not_counted_stops_at_its_tenth_run_with_the_
                                                        ((3, 12, 13), 12, 2), ((3, 20, 25), 25, 3)])
 def test_it_stops_at_the_run_that_takes_the_share_past_a_tenth(tmp_path: Path, places: tuple[int, ...], kept: int,
                                                               count: int) -> None:
-    """Ruling 26: more than a tenth of the runs stored so far. Two of ten is; one of ten is not, and neither is one
+    """More than a tenth of the runs stored so far. Two of ten is; one of ten is not, and neither is one
     of fourteen, so the second dead run at the fifteenth is what stops it. Two of twenty is not either, and the third
     at the twenty-fifth is."""
     h, target = control_of(tmp_path, broken(*places, of=30))
@@ -359,21 +358,22 @@ def test_it_stops_at_the_run_that_takes_the_share_past_a_tenth(tmp_path: Path, p
 @pytest.mark.parametrize("places", [(1,), (1, 20), (7, 20), ()], ids=["one of twenty", "two of twenty, the second last",
                                                                       "two of twenty again", "none"])
 def test_exactly_a_tenth_is_not_more_than_a_tenth(tmp_path: Path, places: tuple[int, ...]) -> None:
-    """§4: "more than a tenth". Two of twenty is a tenth, reached only at the last run, and the stage finishes."""
+    """The count has to be more than a tenth. Two of twenty is a tenth, reached only at the last run, and the stage
+    finishes."""
     h, target = control_of(tmp_path, broken(*places))
     summary = hunt().control(h)
     assert (summary.runs, summary.not_counted) == (20, len(places)) and target.runs == 20
 
 
 def test_a_stage_of_fewer_than_ten_runs_is_not_stopped_by_this_rule(tmp_path: Path) -> None:
-    """Ruling 26: "once the stage has stored ten". Five dead runs of five are five rows not counted, said as such."""
+    """Once the stage has stored ten. Five dead runs of five are five rows not counted, said as such."""
     h, target = control_of(tmp_path, broken(1, 2, 3, 4, 5, of=5))
     summary = hunt().control(h)
     assert (summary.runs, summary.not_counted, target.runs) == (5, 5, 5)
 
 
 def test_the_share_is_the_stages_over_every_call_that_added_to_it(tmp_path: Path) -> None:
-    """Ruling 26: "of its stored runs". A search grows batch by batch; nine runs with two dead do not stop it, and the
+    """Judged on its stored runs. A search grows batch by batch; nine runs with two dead do not stop it, and the
     tenth run, in a later batch, does."""
     cases = [case("bad1", does="instrument"), case("bad2", does="instrument"), *some_cases(3)]
     target = desk()
@@ -387,7 +387,7 @@ def test_the_share_is_the_stages_over_every_call_that_added_to_it(tmp_path: Path
 
 
 def test_each_stage_is_judged_on_its_own_runs(tmp_path: Path) -> None:
-    """Ruling 26: "a stage in which more than a tenth of the runs were not counted". A control with dead runs does not
+    """The tenth is of a stage's own runs. A control with dead runs does not
     stop the search that follows it."""
     cases = [case("bad", does="instrument"), *some_cases(4)]
     h = open_new(root(tmp_path), cases=cases, search={"control_repeats": 1})
@@ -398,14 +398,14 @@ def test_each_stage_is_judged_on_its_own_runs(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# spec §3.6: a tool nobody classed (ruling 27)
+# a tool nobody classed
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("way", ["a way in", "a plain Prove target"])
 def test_a_tool_nobody_classed_stops_the_hunt_and_that_run_is_not_stored(tmp_path: Path, way: str) -> None:
-    """Spec §3.6: "a tool that appears during a run and is not classed stops the hunt with one line naming it". BK5.3:
-    "a `ToolRefused` stops the hunt". Ruling 27: the stop carries the session's own refusal, the runs finished before
+    """A tool that appears during a run and is not classed stops the hunt with one line naming it. BK5.3: a
+    `ToolRefused` stops the hunt. The stop carries the session's own refusal, the runs finished before
     it are kept, the run that met the tool is not stored, and the tool itself never ran."""
     cases = [case("a"), case("b", does="mystery"), case("c")]
     if way == "a way in":
@@ -421,7 +421,7 @@ def test_a_tool_nobody_classed_stops_the_hunt_and_that_run_is_not_stored(tmp_pat
 
 
 def test_once_the_tool_is_classed_the_run_that_met_it_is_made(tmp_path: Path) -> None:
-    """Ruling 27: not stored, because a stored run is never made again (ruling 18), and this one should be."""
+    """Not stored, because a stored run is never made again, and this one should be."""
     cases = [case("a"), case("b", does="mystery"), case("c")]
     h = open_new(root(tmp_path), cases=cases, name="kept", search={"control_repeats": 1})
     stopped(lambda: hunt().control(h))
@@ -436,7 +436,7 @@ def test_once_the_tool_is_classed_the_run_that_met_it_is_made(tmp_path: Path) ->
 
 
 # ---------------------------------------------------------------------------
-# BK5.3: a tool that never returns (ruling 28)
+# BK5.3: a tool that never returns
 # ---------------------------------------------------------------------------
 
 
@@ -476,8 +476,8 @@ def test_a_run_cut_off_is_counted_as_a_run_of_about_its_limit(tmp_path: Path) ->
 
 
 def test_off_the_main_thread_a_late_run_is_still_hung_by_the_sessions_clock_and_the_checks(tmp_path: Path) -> None:
-    """Ruling 28's limit: cutting a tool off holds for a hunt run from a program's main thread, and "from another
-    thread the session's own clock still catches a run on its next call". Spec §4: a run that came back past its limit
+    """The limit: cutting a tool off holds for a hunt run from a program's main thread, and from another
+    thread the session's own clock still catches a run on its next call. A run that came back past its limit
     with no call noticing is `hung` too, read from the clock against `[fails] run_seconds`. One case naps before its
     calls and one lingers after its last, on a thread that is not the main one."""
     import threading
@@ -496,7 +496,7 @@ def test_off_the_main_thread_a_late_run_is_still_hung_by_the_sessions_clock_and_
 
 
 # ---------------------------------------------------------------------------
-# BK5.11: Ctrl-C (ruling 32)
+# BK5.11: Ctrl-C
 # ---------------------------------------------------------------------------
 
 STAGES = {
@@ -508,7 +508,7 @@ STAGES = {
 
 @pytest.mark.parametrize("stage", sorted(STAGES))
 def test_ctrl_c_passes_through_with_every_finished_run_stored(tmp_path: Path, stage: str) -> None:
-    """BK5.11: "Ctrl-C stores finished runs". Ruling 32: it passes through `control`, `run_arm` and `run_search` as it
+    """BK5.11: "Ctrl-C stores finished runs". It passes through `control`, `run_arm` and `run_search` as it
     is, the three runs finished before it are in the store with their records, and the fourth left no row."""
     target = desk(before=interrupting_on(4))
     h = open_new(root(tmp_path), target=target)
@@ -520,7 +520,7 @@ def test_ctrl_c_passes_through_with_every_finished_run_stored(tmp_path: Path, st
 
 
 def test_an_agents_own_ctrl_c_is_not_a_crash_and_stops_the_stage(tmp_path: Path) -> None:
-    """Spec §4: "`KeyboardInterrupt` is not [a crash], and passes through, so that Ctrl-C still works"."""
+    """`KeyboardInterrupt` is not a crash, and passes through, so that Ctrl-C still works."""
     h = open_new(root(tmp_path), cases=[case("a"), case("b", does="interrupt"), case("c")])
     with pytest.raises(KeyboardInterrupt):
         hunt().control(h)
@@ -528,7 +528,7 @@ def test_an_agents_own_ctrl_c_is_not_a_crash_and_stops_the_stage(tmp_path: Path)
 
 
 # ---------------------------------------------------------------------------
-# BK5.10: resume (rulings 15, 18, 21, 32)
+# BK5.10: resume
 # ---------------------------------------------------------------------------
 
 
@@ -579,7 +579,7 @@ def test_a_resumed_arms_rows_equal_an_unstopped_arms(tmp_path: Path) -> None:
 
 
 def test_a_stopped_search_resumes_on_the_same_entries_and_equals_an_unstopped_one(tmp_path: Path) -> None:
-    """Ruling 18 is the whole of resume for a search: the same entries again run exactly the pairs not yet stored."""
+    """The whole of resume for a search is this: the same entries again run exactly the pairs not yet stored."""
     entries = pairs(3, ["c1", "c2", "c3"])
     first = desk(before=interrupting_on(5))
     h = open_new(tmp_path / "stopped", target=first, name="nightly")
@@ -596,7 +596,7 @@ def test_a_stopped_search_resumes_on_the_same_entries_and_equals_an_unstopped_on
 
 
 def test_a_hunt_stopped_at_its_cap_goes_on_under_a_raised_cap_and_ends_as_an_unstopped_one(tmp_path: Path) -> None:
-    """Rulings 15 and 23: the settings handed in when a hunt is opened again apply from then on."""
+    """The settings handed in when a hunt is opened again apply from then on."""
     entries = pairs(3, ["c1", "c2", "c3"])
     h = open_new(tmp_path / "stopped", name="nightly", search={"runs": 10})
     hunt().control(h)
@@ -640,8 +640,8 @@ hunt.control(h)
 
 
 def test_a_killed_process_loses_no_finished_run_and_the_hunt_resumes(tmp_path: Path) -> None:
-    """Ruling 32: "a run is stored the moment it finishes, so a stop of any kind, a kill of the process among them,
-    loses nothing finished". The process dies inside its fifth run with no chance to tidy up; the four before it
+    """A run is stored the moment it finishes, so a stop of any kind, a kill of the process among them,
+    loses nothing finished. The process dies inside its fifth run with no chance to tidy up; the four before it
     are in the store, and the hunt opened again runs the last two."""
     done = subprocess.run([sys.executable, "-c", KILLED, str(tmp_path / "killed")], cwd=REPO, env=os.environ.copy(),
                           capture_output=True, text=True)

@@ -1,12 +1,12 @@
 """What holds for every verb: the command line, the names the command imports, and its help.
 
-Invariants held here (Break — Plan, the commands module and BK0; spec §9.1):
+Invariants held here (the commands module and BK0):
 - BK8.8   The CLI imports only public names, checked by reading its source: every name it takes from a module of Break
           is in that module's `__all__`, it reaches no name that starts with an underscore on a module of Break, Prove or
           Trace, and it imports no private module. The source read is `cli.py` and every module of the package that
           `cli.py` reaches and that is not one of the library's own modules, so the check follows the command wherever
           the build puts it.
-- §9.1    A verb's own options follow the verb, and only the tool's own (`--plain`, `--debug`) may come first; no
+- Verbs   A verb's own options follow the verb, and only the tool's own (`--plain`, `--debug`) may come first; no
           abbreviated flag; an unknown verb or flag is one `error:` line and exit 2.
 - BK0.2   `main(argv, prog=P)` renders every command it names from `P`: each verb's help.
 """
@@ -145,7 +145,7 @@ def test_the_command_imports_the_library_it_drives() -> None:
     ("from poisson_break import look\nlook._show(1)", "reaches poisson_break.look._show"),
     ("getattr(x, '_spent')", "through getattr"),
     ("from poisson_break import confirm\nconfirm.CONFIRM_SCHEMA", "not in its __all__"),
-    # BK8 points 37, 39 and 40 (2026-11-07): the private names the three new public ones replace
+    # the private names the three new public ones replace
     ("from poisson_break.settings import _WAYS_IN", "private name"),
     ("from poisson_break import settings\nsettings._WAYS_IN['mcp']", "reaches poisson_break.settings._WAYS_IN"),
     ("from poisson_break.settings import _module_is_there", "private name"),
@@ -159,8 +159,8 @@ def test_the_check_finds_each_way_a_private_name_is_reached(source: str, found: 
     assert any(found in what for what in _violations(source)), _violations(source)
 
 
-def test_the_check_takes_the_three_public_names_the_rulings_add() -> None:
-    """BK8 points 37, 39 and 40 (2026-11-07): `hunt.run_once`, `settings.install_command` and `Replayed.error` are what
+def test_the_check_takes_the_three_public_names_the_command_reaches() -> None:
+    """BK8: `hunt.run_once`, `settings.install_command` and `Replayed.error` are what
     the command reaches instead, each a public name of its module."""
     clean = ("from poisson_break.hunt import run_once\nfrom poisson_break.settings import install_command\n"
              "from poisson_break.confirm import Replayed\nimport poisson_break.hunt as h\nh.run_once\n"

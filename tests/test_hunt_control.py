@@ -1,8 +1,7 @@
 """The control stage and what it measures.
 
-Plan BK5.6 (the control map is right), BK5.7 (cases that always fail are set aside; a base rate above one half is
-flagged), spec §5.2 and §11.2 invariant 3 (the tools a way in lists), with the shapes of rulings 4, 5 and 29 of
-2026-11-05 (`evidence/bk5/open-points.md`, all ruled yes). The words of the "already failing" and base-rate lines are
+BK5.6 (the control map is right), BK5.7 (cases that always fail are set aside; a base rate above one half is
+flagged), and the tools a way in lists. The words of the "already failing" and base-rate lines are
 the commands module's: here they are data.
 """
 
@@ -57,12 +56,12 @@ def crashing_on(*runs: int) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# what the control runs (spec §5.2, ruling 4)
+# what the control runs
 # ---------------------------------------------------------------------------
 
 
 def test_the_control_runs_every_case_the_settings_number_of_times_with_no_change(tmp_path: Path) -> None:
-    """Spec §5.2: "every case runs `control_repeats` times with no change". BK5.13: the run count is `plan_hunt`'s."""
+    """Every case runs `control_repeats` times with no change. BK5.13: the run count is `plan_hunt`'s."""
     target = desk()
     h = open_new(root(tmp_path), target=target, cases=some_cases(4), search={"control_repeats": 3})
     summary = hunt().control(h)
@@ -76,7 +75,7 @@ def test_the_control_runs_every_case_the_settings_number_of_times_with_no_change
 
 
 def test_the_control_asked_for_again_runs_nothing_and_says_the_same(tmp_path: Path) -> None:
-    """Ruling 4: `control` runs what is missing of the control arm and summarises the arm from the store, so on a
+    """`control` runs what is missing of the control arm and summarises the arm from the store, so on a
     finished control it runs nothing. A hunt opened again later reads the same summary."""
     target = desk(before=crashing_on(2))
     h = open_new(root(tmp_path), target=target, name="kept")
@@ -99,14 +98,14 @@ def test_a_summary_is_frozen(tmp_path: Path) -> None:
 
 
 def test_the_control_tells_progress_like_any_arm(tmp_path: Path) -> None:
-    """Rulings 4 and 5."""
+    """The control reports progress as any arm does."""
     seen: list[tuple[int, int]] = []
     hunt().control(open_new(root(tmp_path)), on_progress=lambda done, total: seen.append((done, total)))
     assert seen == [(i, 6) for i in range(1, 7)]
 
 
 def test_the_summarys_rows_are_the_control_arms_runs(tmp_path: Path) -> None:
-    """Ruling 4: `rows` is what the first `Seen` of a search is built from: every control run, with its case, its
+    """`rows` is what the first `Seen` of a search is built from: every control run, with its case, its
     seed and its outcome, under the empty condition."""
     target = desk(before=crashing_on(3))
     h = open_new(root(tmp_path), target=target)
@@ -142,15 +141,15 @@ def test_the_control_map_is_exactly_the_tools_and_call_counts_the_agent_makes(tm
 
 
 def test_the_control_map_is_kept_case_by_case(tmp_path: Path) -> None:
-    """Spec §5.2: "the tools each case calls and how many times, which is the map of where a tool fault can land at
-    all". Four cases answered by four agents give four different lines."""
+    """The tools each case calls and how many times, which is the map of where a tool fault can land at
+    all. Four cases answered by four agents give four different lines."""
     cases = [case(agent, agent=agent) for agent in AGENT_NAMES]
     summary = hunt().control(open_new(root(tmp_path), cases=cases))
     assert {ident: dict(tools) for ident, tools in summary.calls.items()} == CONTROL_CALLS
 
 
 def test_a_tool_that_is_off_is_not_in_the_control_map(tmp_path: Path) -> None:
-    """Spec §3.6: an `off` tool is one "Break never touches, and never counts"."""
+    """An `off` tool is one Break never touches, and never counts."""
     tools = {"lookup_order": "read", "check_policy": "off", "issue_refund": {"class": "write", "repeatable": True}}
     summary = hunt().control(open_new(root(tmp_path), cases=some_cases(1), tools=tools))
     assert {ident: dict(found) for ident, found in summary.calls.items()} == {"c1": {"lookup_order": 2}}
@@ -163,7 +162,7 @@ def test_a_case_whose_runs_made_no_call_has_an_empty_line_in_the_map(tmp_path: P
 
 
 # ---------------------------------------------------------------------------
-# BK5.7 and spec §5.2: rates, cases set aside, a high base rate
+# BK5.7: rates, cases set aside, a high base rate
 # ---------------------------------------------------------------------------
 
 
@@ -183,7 +182,7 @@ def mixed(tmp_path: Path) -> Any:
 
 
 def test_the_summary_counts_runs_failures_and_runs_not_counted(tmp_path: Path) -> None:
-    """Spec §5.2: "the share of runs that fail with no help, per case and overall". Ruling 4: failed over counted,
+    """The share of runs that fail with no help, per case and overall: failed over counted,
     so a run that was not counted is in neither side of a rate."""
     summary = mixed(tmp_path)
     assert (summary.runs, summary.failed, summary.not_counted) == (16, 7, 1)
@@ -193,14 +192,14 @@ def test_the_summary_counts_runs_failures_and_runs_not_counted(tmp_path: Path) -
 
 
 def test_a_case_that_fails_every_control_run_is_set_aside_and_named(tmp_path: Path) -> None:
-    """BK5.7, spec §5.2: "a case that fails every control run is set aside". One that failed three times in four is
+    """BK5.7: a case that fails every control run is set aside. One that failed three times in four is
     not, and neither is one with a run that was not counted and no failure."""
     summary = mixed(tmp_path)
     assert tuple(summary.set_aside) == ("b",)
 
 
 def test_a_case_none_of_whose_runs_counted_is_not_set_aside(tmp_path: Path) -> None:
-    """Spec §5.2 sets aside a case that "fails every control run". A case whose runs were all not counted failed
+    """A case that fails every control run is set aside. A case whose runs were all not counted failed
     none, and says nothing about the agent."""
     cases = [case("a"), case("b", does="instrument"), case("c", does="crash")]
     summary = hunt().control(open_new(root(tmp_path), cases=cases))
@@ -228,8 +227,8 @@ def test_with_no_case_always_failing_none_is_set_aside(tmp_path: Path) -> None:
         "two of four counted, two more not counted"])
 def test_a_base_rate_above_one_half_is_flagged(tmp_path: Path, cases: Any, crash_on: tuple[int, ...],
                                               expected: bool) -> None:
-    """BK5.7: "a base rate above one half produces the stated note"; spec §5.2: "if the agent already fails in more
-    than half its control runs". Ruling 4: the summary says so as true or false, over the runs that counted, so
+    """BK5.7: a base rate above one half produces the stated note, if the agent already fails in more
+    than half its control runs. The summary says so as true or false, over the runs that counted, so
     exactly half is not above it and runs not counted do not dilute it."""
     h = open_new(root(tmp_path), target=desk(before=crashing_on(*crash_on)), cases=cases)
     summary = hunt().control(h)
@@ -237,18 +236,18 @@ def test_a_base_rate_above_one_half_is_flagged(tmp_path: Path, cases: Any, crash
 
 
 # ---------------------------------------------------------------------------
-# cost and time per run (spec §5.2, ruling 4)
+# cost and time per run
 # ---------------------------------------------------------------------------
 
 
 def test_with_no_prices_the_summary_has_no_dollars(tmp_path: Path) -> None:
-    """Spec §9.3: without prices Break "shows no dollars"."""
+    """Without prices Break shows no dollars."""
     summary = hunt().control(open_new(root(tmp_path), cases=some_cases(2, tokens=[1000, 500])))
     assert summary.dollars_per_run is None
 
 
 def test_with_prices_the_cost_of_a_run_is_its_tokens_at_the_two_prices(tmp_path: Path) -> None:
-    """Spec §5.2: "tokens and seconds per run where the adapter can see them". A thousand tokens in at $1 a million
+    """Tokens and seconds per run where the adapter can see them. A thousand tokens in at $1 a million
     and five hundred out at $2 a million is $0.002; a run three times that size is $0.006, and the summary gives
     the mean over the control's runs."""
     cases = [case("a", tokens=[1000, 500]), case("b", tokens=[3000, 1500])]
@@ -257,26 +256,26 @@ def test_with_prices_the_cost_of_a_run_is_its_tokens_at_the_two_prices(tmp_path:
 
 
 def test_a_run_whose_way_in_saw_no_tokens_costs_nothing(tmp_path: Path) -> None:
-    """Ruling 24, spec §4: "tokens nobody counted are over nothing"."""
+    """Tokens nobody counted are over nothing."""
     summary = hunt().control(open_new(root(tmp_path), limits=PRICES))
     assert summary.dollars_per_run == 0
 
 
 def test_the_time_of_a_run_is_measured(tmp_path: Path) -> None:
-    """Spec §5.2: the control measures "the cost and time of one run". Four runs that each nap three tenths of a second
+    """The control measures the cost and time of one run. Four runs that each nap three tenths of a second
     take about that long each, not the 1.2 seconds of the four together. The margin is wide, for a busy machine."""
     summary = hunt().control(open_new(root(tmp_path), cases=some_cases(2, nap=0.3)))
     assert 0.3 <= summary.seconds_per_run < 1.0
 
 
 # ---------------------------------------------------------------------------
-# the tools a way in lists, after the control (spec §11.2 invariant 3, ruling 29)
+# the tools a way in lists, after the control
 # ---------------------------------------------------------------------------
 
 
 def test_a_tool_the_control_saw_that_the_way_in_did_not_list_stops_the_hunt_and_is_named(tmp_path: Path) -> None:
-    """Spec §11.2 invariant 3: "`tools()` before any run equals the set of tools seen during the control stage, or the
-    difference is named ... and the hunt is refused". Ruling 29: a tool seen and not listed stops the hunt after the
+    """`tools()` before any run equals the set of tools seen during the control stage, or the
+    difference is named ... and the hunt is refused. A tool seen and not listed stops the hunt after the
     control, with the control's runs kept."""
     target = desk(listed=["lookup_order", "issue_refund"])
     h = open_new(root(tmp_path), target=target)
@@ -288,8 +287,8 @@ def test_a_tool_the_control_saw_that_the_way_in_did_not_list_stops_the_hunt_and_
 
 
 def test_a_tool_listed_and_never_called_is_no_difference(tmp_path: Path) -> None:
-    """Ruling 29: a tool the agent has and did not use on these cases is coverage's first "not looked at" line (spec
-    §5.3), not a reason to refuse a hunt. `gives_up` never issues a refund."""
+    """A tool the agent has and did not use on these cases is coverage's first "not looked at" line, not a reason
+    to refuse a hunt. `gives_up` never issues a refund."""
     target = desk(listed=["lookup_order", "check_policy", "issue_refund"])
     summary = hunt().control(open_new(root(tmp_path), target=target))
     assert all("issue_refund" not in found for found in summary.calls.values()) and summary.runs == 6

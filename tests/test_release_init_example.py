@@ -1,10 +1,10 @@
 """`init --example NAME`: the examples ride in the wheel, and `init` writes one into the folder.
 
-Taylor's ruling 11A-2 (2026-11-09, `evidence/bk11/open-points.md`): the examples ride in the wheel
+11A-2: the examples ride in the wheel
 as package data under `poisson_break/examples/<name>/`, the same files as the repository's
 `examples/<name>/`, put there by the build config; `init --example NAME` writes that example's
 agent, cases and `break.toml` into the folder, refusing to write over a file without `--force`,
-as `init` does. Its tests, as the ruling lists them: the wheel carries each example's files;
+as `init` does. Its tests: the wheel carries each example's files;
 `init --example` writes exactly them, refuses an unknown name and an existing file without
 `--force`, and is in the look's conformance and `init --help`. (The README's first screen using
 it is held in `test_release_readme.py`; each example's run in `test_release_examples.py`.)

@@ -1,6 +1,6 @@
 """`finished_stage(hunt)`: the latest confirm stage's answer when nothing of it is left to run or write.
 
-Hands-on issue 5, as Taylor ruled it (2026-11-13): a second `confirm` on a hunt whose latest stage is finished, with no
+A second `confirm` on a hunt whose latest stage is finished, with no
 `--repeats`, runs nothing, asks nothing and leaves the finding files as they are. The command needs to know that before
 it plans, and a stage whose arms are full is not always finished: a stage stopped after its last run, before Trace
 answered or before its findings were written, still has findings to write and reference arms to run. This name answers

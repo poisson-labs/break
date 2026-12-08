@@ -1,9 +1,8 @@
 """The candidates handed to confirm, and the design: fixed before the first run, every case, the cost as planned.
 
-Plan BK7.1 (fresh seeds), BK7.2 (the design is fixed before the first run and written to the hunt), BK7.3 (cases are not
-chosen by outcome), BK7.4 (the cost in the plan is the cost); spec §5.5, "Who is tested", "The design" and "The cost".
-Ruling 7 of `evidence/bk7/open-points.md` (`write_candidates`, `read_candidates`, `candidates.json`) and ruling 8
-(`design`, `Design`, `confirm.json`).
+BK7.1 (fresh seeds), BK7.2 (the design is fixed before the first run and written to the hunt), BK7.3 (cases are not
+chosen by outcome), BK7.4 (the cost in the plan is the cost). Also the candidates on disk (`write_candidates`,
+`read_candidates`, `candidates.json`) and the design (`design`, `Design`, `confirm.json`).
 """
 
 from __future__ import annotations
@@ -58,7 +57,7 @@ def _settings(tmp_path: Path, **confirm: Any) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# ruling 7: the candidates, on disk
+# the candidates, on disk
 # ---------------------------------------------------------------------------
 
 
@@ -134,7 +133,7 @@ def _arms(h: Any) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# ruling 8: `design`, pure
+# `design`, pure
 # ---------------------------------------------------------------------------
 
 
@@ -233,7 +232,7 @@ def _priced() -> Scenario:
 
 
 def test_the_design_is_on_disk_before_the_first_run(tmp_path: Path, trace: Path) -> None:
-    """BK7.2, ruling 8: `confirm.json` holds the whole design when the stage stops after its first run."""
+    """BK7.2: `confirm.json` holds the whole design when the stage stops after its first run."""
     priced = _priced()
     h = open_scenario(tmp_path, priced)
     hunt_module().control(h)

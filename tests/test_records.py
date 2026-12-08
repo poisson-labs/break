@@ -1,12 +1,12 @@
-"""The record types of `poisson_break.records`: the shape of spec §6.4, fixed as data.
+"""The record types of `poisson_break.records`: the shape of the record, fixed as data.
 
-Invariant pinned here (Break — Plan, the repo module):
+Invariant pinned here (the repo module):
 - BK0.6  The record types round-trip: every type in `poisson_break.records` serialises to JSON
          and back equal, carries `schema = "poisson_break.run/1"` at the top of a `RunRecord`,
-         and refuses construction with a field the spec does not name.
+         and refuses construction with a field the record does not name.
 
-And the binding facts of spec §6.4 the four side-by-side modules build against: the key, the
-schema string, every field name in the spec's order, and the closed sets of `stage`, `kind`
+And the binding facts of the record the four side-by-side modules build against: the key, the
+schema string, every field name in order, and the closed sets of `stage`, `kind`
 and the signals.
 """
 
@@ -85,15 +85,15 @@ def test_key_and_schema_are_the_published_ones() -> None:
     assert records.SCHEMA == "poisson_break.run/1"
 
 
-def test_run_record_fields_are_the_spec_table_in_its_order() -> None:
-    """Spec §6.4, top level, in order. A field added here is a new field in the spec; a field
+def test_run_record_fields_are_the_published_table_in_its_order() -> None:
+    """The record's top level, in order. A field added here is a new field in the record; a field
     removed or renamed is `poisson_break.run/2`."""
     names = [f.name for f in dataclasses.fields(RunRecord)]
     assert names == ["schema", "hunt", "stage", "arm", "case", "condition", "failure",
                      "selection", "calls", "judged_by", "target_outcome"]
 
 
-def test_nested_fields_are_the_spec_table() -> None:
+def test_nested_fields_are_the_published_table() -> None:
     names = lambda t: [f.name for f in dataclasses.fields(t)]
     assert names(Condition) == ["name", "changes"]
     assert names(Applied) == ["surface", "tool", "fault", "call", "applied", "applied_call"]
@@ -103,9 +103,9 @@ def test_nested_fields_are_the_spec_table() -> None:
     assert names(Call) == ["tool", "call", "change", "real_ran"]
 
 
-def test_closed_sets_are_the_spec_lists() -> None:
-    """Spec §6.4's binding closed sets: the stages, §4's failure kinds (with `own:<name>` as the
-    open-ended one), the three signals, §3.1's surfaces and the two judges."""
+def test_closed_sets_are_the_published_lists() -> None:
+    """The binding closed sets: the stages, the failure kinds (with `own:<name>` as the
+    open-ended one), the three signals, the surfaces and the two judges."""
     assert records.STAGES == ("control", "search", "shrink", "confirm", "reference", "recheck")
     assert records.KINDS == ("crashed", "hung", "ran_out", "forbidden_call", "followed_plant",
                              "duplicate_write", "failed", "wrong")
@@ -147,7 +147,7 @@ def test_schema_is_the_first_key_at_the_top() -> None:
     assert record.to_json().startswith('{"schema": "poisson_break.run/1"')
 
 
-def test_to_dict_keeps_the_spec_order_everywhere() -> None:
+def test_to_dict_keeps_the_published_order_everywhere() -> None:
     d = full_record().to_dict()
     assert list(d) == ["schema", "hunt", "stage", "arm", "case", "condition", "failure",
                        "selection", "calls", "judged_by", "target_outcome"]
@@ -182,7 +182,7 @@ def test_json_is_strict() -> None:
 
 
 # ---------------------------------------------------------------------------
-# BK0.6  refusing a field the spec does not name
+# BK0.6  refusing a field the record does not name
 # ---------------------------------------------------------------------------
 
 
@@ -274,7 +274,7 @@ def test_a_kind_outside_the_set_is_refused(kind: str) -> None:
 
 @pytest.mark.parametrize("kind", [*records.KINDS, *records.SIGNALS, "own:refund_ok", None])
 def test_every_kind_in_the_set_and_the_users_own_are_accepted(kind: str | None) -> None:
-    """A signal's own word among them, for one the user promoted (Taylor, 2026-11-04, the failure check's ruling 14)."""
+    """A signal's own word among them, for one the user promoted."""
     failure = Failure(kind=kind, signals=Signals(gave_up=0, retry_storm=0, over_budget=0))
     assert failure.kind == kind
 
@@ -320,7 +320,7 @@ def test_a_call_number_counts_from_one(call: Any) -> None:
 
 
 def test_the_control_is_the_empty_name_with_no_changes() -> None:
-    """Spec §6.4: the condition's name is the empty string for the control, and only then."""
+    """The condition's name is the empty string for the control, and only then."""
     with pytest.raises(RecordError):
         Condition(name="", changes=(Applied(surface="input", tool=None, fault="typos", call=None,
                                             applied=True, applied_call=None),))

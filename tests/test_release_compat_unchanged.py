@@ -1,6 +1,6 @@
 """What Prove and Trace as floors must leave as it was.
 
-Invariant held here (Break — Plan, release compatibility):
+Invariant held here (release compatibility):
 - BK17.17  Everything else is as it was: no public name is removed from any module; the confirm module's refusal
            reasons, the schema it reads from Trace and the command's exit codes are what they were; and the probe is
            the same call of Trace's command on two runs of one row each, `ok` then `failed`. Every other test of the

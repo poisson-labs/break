@@ -1,9 +1,8 @@
-"""The strategy interface (spec §11.3): the module's names, the version constant, `Proposal`, `Seen`, and no adaptive search.
+"""The strategy interface: the module's names, the version constant, `Proposal`, `Seen`, and no adaptive search.
 
 - BK6.12  `Seen` is read-only and sufficient.
 - BK6.6   a bad probability or reason is refused when a `Proposal` is made, as a record refuses one (the stage checks again,
   in `test_search_stage.py`, since a strategy can return anything).
-- Rulings 1, 2, 7, 27 and 28 of `evidence/bk6/open-points.md`.
 
 No refusal test here reads a message's words: a refusal is its type, with a control beside it that is accepted.
 """
@@ -53,14 +52,14 @@ def test_the_public_names_are_declared(name: str) -> None:
 
 
 def test_the_interface_version_is_one_and_is_the_one_the_interfaces_module_declares() -> None:
-    """Ruling 27: pinned here, and a strategy declares nothing. One that cares compares this constant on import."""
+    """Pinned here, and a strategy declares nothing. One that cares compares this constant on import."""
     assert type(search().STRATEGY_INTERFACE_VERSION) is int
     assert search().STRATEGY_INTERFACE_VERSION == 1
     assert search().STRATEGY_INTERFACE_VERSION == interfaces().STRATEGY_INTERFACE_VERSION
 
 
 def test_a_strategy_that_declares_a_version_is_not_asked_about_it() -> None:
-    """Nothing else about a strategy is known to the core (§11.3): an attribute of that name changes nothing."""
+    """Nothing else about a strategy is known to the core: an attribute of that name changes nothing."""
     class Says(Fixed):
         interface_version = 999
 
@@ -82,7 +81,7 @@ def test_a_built_in_is_made_with_no_arguments_and_has_the_interface_shape(built_
 
 
 def test_propose_returns_a_list_of_proposals() -> None:
-    """§11.3's forcing clause: `propose` is asked for a list of proposals, and each built-in hands back exactly that."""
+    """`propose` is asked for a list of proposals, and each built-in hands back exactly that."""
     for strategy in (search().Screen(), search().Random()):
         got = strategy.propose(seen(), 400, rng=rng())
         assert isinstance(got, list) and got
@@ -112,8 +111,8 @@ def test_the_core_has_no_adaptive_module_and_knows_only_the_two_built_ins() -> N
 
 
 def test_loading_the_module_and_searching_imports_neither_prove_nor_the_runs_module_nor_monte_nor_any_implementation() -> None:
-    """§11.5 and MT6.6: open-source Break runs with Monte absent. The core never imports an implementation it did not load by
-    name (§11): `tests.strategies` is not loaded until a path names it. `search` is written against `Seen`, and the runs go
+    """MT6.6: open-source Break runs with Monte absent. The core never imports an implementation it did not load by
+    name: `tests.strategies` is not loaded until a path names it. `search` is written against `Seen`, and the runs go
     behind a callable, so nothing of the runs module or Prove comes in with it."""
     ran = run_python(
         "import random, sys\n"
@@ -141,7 +140,7 @@ def test_loading_the_module_and_searching_imports_neither_prove_nor_the_runs_mod
 
 
 def test_a_proposal_holds_its_three_fields_and_only_those() -> None:
-    """Ruling 28: no fourth field. Monte's score goes in its reason or its own log."""
+    """No fourth field. Monte's score goes in its reason or its own log."""
     made = search().Proposal(condition=condition("tool:a#1=error"), reason="the first call", probability=0.25)
     assert made.condition == condition("tool:a#1=error")
     assert made.reason == "the first call"
@@ -188,7 +187,7 @@ def test_a_probability_up_to_and_including_one_is_taken(good: float) -> None:
 
 @pytest.mark.parametrize("bad", ["", None, 7, "two\nlines", "two\rlines", "ends\n", b"bytes"], ids=repr)
 def test_a_reason_that_is_empty_not_text_or_more_than_one_line_is_refused_when_made(bad: Any) -> None:
-    """Ruling 21."""
+    """A reason that is empty, not text or more than one line is refused when made."""
     with pytest.raises(search().SearchError):
         search().Proposal(condition=condition("tool:a#1=error"), reason=bad, probability=0.5)
 
@@ -200,13 +199,13 @@ def test_a_reason_of_one_line_is_taken(reason: str) -> None:
 
 @pytest.mark.parametrize("bad", ["tool:a#1=error", None, 7, ("tool:a#1=error",)], ids=repr)
 def test_a_condition_that_is_not_a_condition_is_refused_when_made(bad: Any) -> None:
-    """Ruling 1: a condition, not its name."""
+    """A condition, not its name."""
     with pytest.raises(search().SearchError):
         search().Proposal(condition=bad, reason="why", probability=0.5)
 
 
 def test_the_control_can_be_made_as_a_proposal_and_is_dropped_by_the_stage() -> None:
-    """Ruling 20: the empty condition is a condition. It is the stage, knowing the control ran, that drops it."""
+    """The empty condition is a condition. It is the stage, knowing the control ran, that drops it."""
     made = search().Proposal(condition=changes().parse(""), reason="why", probability=0.5)
     result = stage(Fixed([made]))
     assert [(text_of(e.condition), e.state) for e in result.log] == [("", "dropped")]
@@ -219,7 +218,7 @@ def test_the_control_can_be_made_as_a_proposal_and_is_dropped_by_the_stage() -> 
 
 def test_seen_holds_what_it_was_given() -> None:
     """The control map, every run with its condition, case, seed and outcome, every proposal, the budget left, the catalogue,
-    and the two ruling 2 adds."""
+    `set_aside` and `cases_per_condition`."""
     cat = catalogue()
     first = stage(Fixed([proposal("tool:a#1=error", probability=0.25)])).log[0]
     runs = (row("", "c1", "ok", seed=7), row("tool:a#1=error", "c2", "failed", seed=8))
@@ -278,7 +277,7 @@ def test_seen_holds_copies_of_what_it_was_given() -> None:
 
 @pytest.mark.parametrize("field", ["runs", "proposals"])
 def test_what_seen_lists_is_a_tuple_even_if_a_list_is_handed_in(field: str) -> None:
-    """Ruling 2. A list could be appended to by a strategy. One handed in may be refused or turned into a tuple."""
+    """A list could be appended to by a strategy. One handed in may be refused or turned into a tuple."""
     try:
         made = search().Seen(control=CONTROL, runs=[], proposals=[], budget=4, catalogue=catalogue(), set_aside=(), cases_per_condition=4)
     except (search().SearchError, TypeError):
@@ -309,7 +308,7 @@ def test_a_seen_run_takes_the_three_outcomes(outcome: str) -> None:
 
 @pytest.mark.parametrize("outcome", ["passed", "FAILED", "Ok", "not_counted", "", " ok", None, 1, True])
 def test_a_seen_run_with_any_other_outcome_is_refused_when_made(outcome: Any) -> None:
-    """Ruling 32: or a misspelt word from the runs module would silently score as not failed."""
+    """Otherwise a misspelt word from the runs module would silently score as not failed."""
     with pytest.raises(search().SearchError):
         row("", "c1", outcome)
 
@@ -353,7 +352,7 @@ def test_each_built_in_needs_nothing_but_the_public_fields_of_seen(built_in: Any
 
 
 def test_each_built_in_keeps_nothing_on_itself(built_in: Any) -> None:
-    """§11.3 invariant 4: the same strategy object shown the same `Seen` answers the same, whatever it answered between."""
+    """The same strategy object shown the same `Seen` answers the same, whatever it answered between."""
     start = seen()
     other = seen(control={"c9": {"b": 1}})
     one = built_in()
@@ -387,8 +386,9 @@ def test_each_built_in_answers_from_this_seen_and_not_a_module_level_one(built_i
 
 
 def test_a_strategy_from_outside_can_read_every_field_it_is_promised() -> None:
-    """§11.3: what `Seen` promises is there for a strategy, shown from inside a stage. A later batch sees the earlier one's runs
-    with their condition, case, seed and outcome, and its proposals with their probability, and the budget has moved."""
+    """What `Seen` promises is there for a strategy, shown from inside a stage. A later batch sees the earlier one's
+    runs with their condition, case, seed and outcome, and its proposals with their probability, and the budget has
+    moved."""
     def second(shown: Any) -> list[Any]:
         return []
 
@@ -434,7 +434,7 @@ def test_what_a_strategy_was_shown_earlier_does_not_change_under_it() -> None:
 
 
 def test_the_seed_a_strategy_is_given_is_one_generator_the_whole_stage() -> None:
-    """§11.3: `rng` is the search seed's generator, one for the stage, and it is passed as given."""
+    """`rng` is the search seed's generator, one for the stage, and it is passed as given."""
     generator = random.Random(5)
     strategy = Fixed([proposal("tool:a#1=error")], [proposal("tool:a#2=error")])
     stage(strategy, seen(), generator=generator)

@@ -1,6 +1,6 @@
 """What Break depends on, and at what version.
 
-Invariants pinned here (Break — Plan, release compatibility):
+Invariants pinned here (release compatibility):
 - BK17.1  Prove and Trace are floors, not pins. In `pyproject.toml` and in the built wheel's and
           sdist's `Requires-Dist`, the requirement on Prove is exactly `poisson-prove>=0.4.0` and on
           Trace exactly `poisson-trace>=0.1.0; python_version < "3.14"`: no `==` and no upper bound

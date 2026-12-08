@@ -1,9 +1,9 @@
 """BK6.13, the stored record: each search run's `RunRecord.selection` equals the proposal that produced it, strategy and
-probability (spec §6.4, §11.3 invariant 2; ruling 29 of `evidence/bk6/open-points.md`).
+probability.
 
 `test_search_stage.py` holds what `run` is handed. This is the other half, end to end: a search stage whose `run` is the runs
 module's `run_search`, a real way in, and the rows read back from the hunt's own Prove store. It stands on the two shapes the
-runs module's tests froze for it (`evidence/bk5/interfaces-for-bk6.md`) and on nothing else of that module: `open_hunt` with
+runs module's tests froze for it and on nothing else of that module: `open_hunt` with
 the hunt's `name`, `store` and `proposals`, and what `run_search` takes and returns.
 
 The runs module and Prove are imported inside the test, so on a tree without the runs module this one test fails on its own

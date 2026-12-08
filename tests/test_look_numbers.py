@@ -1,13 +1,13 @@
 """Numbers read the same everywhere, and commands read back.
 
-Invariant pinned here (Break — Plan, the look layer):
+Invariant pinned here (the look layer):
 - BK12.8  Rates and p-values to three decimals (`2.3e-08` below 0.001), dollars as `$1.00` or two significant
           digits below $0.10, counts with thousands separators, durations as `1 min 40 s`, times in UTC with `Z`,
           hashes at 12 characters in text and in full in JSON.
 
-Every expected value is the standard's own example, what follows from it with no further choice, or as ruled: the
-edges of a duration, no dollars at all, `$0.0040`, a difference signed to three decimals, a value that is no rate, and
-a time with no zone.
+Every expected value is the standard's own example, what follows from it with no further choice, or a choice made here:
+the edges of a duration, no dollars at all, `$0.0040`, a difference signed to three decimals, a value that is no rate,
+and a time with no zone.
 
 And `word` and `command`: a word as a shell reads it back, and a command line that pastes as one.
 """
@@ -123,7 +123,7 @@ def test_a_command_can_stand_wherever_text_can() -> None:
     assert f"{made}" == "tool again"
 
 
-# ---------- as ruled ----------
+# ---------- chosen formats ----------
 
 
 @pytest.mark.parametrize("value, text", [(0.004, "$0.0040"), (0.0999, "$0.10"), (0, "$0.00")])

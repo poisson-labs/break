@@ -1,8 +1,7 @@
 """Opening a hunt: its folder and names, what is refused before any run, and that opening runs nothing.
 
-Plan BK5.2 (hunt names), BK5.13 (nothing is spent before the plan is accepted; a control that does not fit stops the hunt
-before any run), BK5.17 (what a way in cannot do), BK5.18 (a check that cannot be loaded), with the shapes of rulings 1,
-8, 9, 12 to 16 and 29 to 31 of 2026-11-05 (`evidence/bk5/open-points.md`, all ruled yes).
+BK5.2 (hunt names), BK5.13 (nothing is spent before the plan is accepted; a control that does not fit stops the hunt
+before any run), BK5.17 (what a way in cannot do), BK5.18 (a check that cannot be loaded).
 
 No refusal test reads a message's words. Each holds that the refusal happened, its kind, the facts it carries, and that
 nothing was made and nothing ran.
@@ -57,12 +56,12 @@ def one_line(wrong: BaseException) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# what a hunt is (ruling 1)
+# what a hunt is
 # ---------------------------------------------------------------------------
 
 
 def test_a_new_hunt_has_its_folder_its_file_and_its_paths(tmp_path: Path) -> None:
-    """Ruling 1, spec §6.1: `<output folder>/<name>`, with `hunt.json` written, the Prove store at `store` and the
+    """`<output folder>/<name>`, with `hunt.json` written, the Prove store at `store` and the
     proposals file at `proposals.jsonl`."""
     h = open_new(root(tmp_path), name="refund-agent-1")
     assert h.name == "refund-agent-1"
@@ -74,7 +73,7 @@ def test_a_new_hunt_has_its_folder_its_file_and_its_paths(tmp_path: Path) -> Non
 
 
 def test_a_hunt_holds_what_it_was_opened_with_and_its_plan(tmp_path: Path) -> None:
-    """Ruling 1. The plan is `plan_hunt`'s for these cases (BK5.13: "the run counts are `plan_hunt`'s")."""
+    """The plan is `plan_hunt`'s for these cases (BK5.13: "the run counts are `plan_hunt`'s")."""
     settings = settings_for(root(tmp_path), search={"control_repeats": 3, "runs": 50})
     target, cases = desk(), some_cases(4)
     h = hunt().open_hunt(settings, target=target, cases=cases, name="held")
@@ -95,7 +94,7 @@ def test_a_hunt_is_read_only(tmp_path: Path, field: str) -> None:
 
 
 def test_the_target_and_the_cases_are_given_by_keyword(tmp_path: Path) -> None:
-    """§11's shared rule: keyword-only, so a parameter can be added without breaking a caller."""
+    """A rule the interfaces share: keyword-only, so a parameter can be added without breaking a caller."""
     settings = settings_for(root(tmp_path))
     with pytest.raises(TypeError):
         hunt().open_hunt(settings, desk(), some_cases())
@@ -103,7 +102,7 @@ def test_the_target_and_the_cases_are_given_by_keyword(tmp_path: Path) -> None:
 
 
 def test_a_relative_folder_is_taken_from_the_current_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ruling 1, spec §9.4's default `folder = "break-runs"`."""
+    """The default is `folder = "break-runs"`."""
     monkeypatch.chdir(tmp_path)
     h = open_new("break-runs", name="here")
     assert h.folder.resolve() == (tmp_path / "break-runs" / "here").resolve()
@@ -111,7 +110,7 @@ def test_a_relative_folder_is_taken_from_the_current_folder(tmp_path: Path, monk
 
 
 def test_a_way_in_from_outside_opens_a_hunt_whatever_kind_the_settings_name(tmp_path: Path) -> None:
-    """Ruling 1, BK5.15. The settings file refuses a `kind` it does not offer, so a way in written outside the package
+    """BK5.15. The settings file refuses a `kind` it does not offer, so a way in written outside the package
     can only arrive as an object, and it is not compared with `settings.target.kind`."""
     target = desk()
     assert target.kind == "desk"
@@ -145,7 +144,7 @@ def test_opening_a_hunt_runs_nothing_of_a_plain_prove_target(tmp_path: Path) -> 
 
 def test_a_control_that_does_not_fit_is_refused_before_any_run(tmp_path: Path) -> None:
     """BK5.13 and BK4.9: `plan_hunt`'s refusal stops the hunt before any run. 3 cases at 2 repeats is 6, and one
-    condition on 2 cases makes 8 the smallest `runs`. The refusal is `plan_hunt`'s own, with its key (ruling 8)."""
+    condition on 2 cases makes 8 the smallest `runs`. The refusal is `plan_hunt`'s own, with its key."""
     target = desk()
     with pytest.raises(settings_module().SettingsError) as refused:
         open_new(root(tmp_path), target=target, search={"runs": 7})
@@ -156,7 +155,7 @@ def test_a_control_that_does_not_fit_is_refused_before_any_run(tmp_path: Path) -
 
 
 # ---------------------------------------------------------------------------
-# BK5.2: a numbered name (ruling 13)
+# BK5.2: a numbered name
 # ---------------------------------------------------------------------------
 
 
@@ -171,8 +170,8 @@ def test_a_control_that_does_not_fit_is_refused_before_any_run(tmp_path: Path) -
     ("my_app.agents:___", "hunt-1"),
 ])
 def test_a_hunt_with_no_name_is_numbered_from_the_targets_name(tmp_path: Path, entry: str, name: str) -> None:
-    """BK5.2, ruling 13: the part of the entry after its last `:` or `.`, lower-cased, each run of anything but ASCII
-    letters and digits one dash; nothing left reads `hunt`. Spec §9.1's example is `refund-agent-1`."""
+    """BK5.2: the part of the entry after its last `:` or `.`, lower-cased, each run of anything but ASCII
+    letters and digits one dash; nothing left reads `hunt`. An example is `refund-agent-1`."""
     assert open_new(root(tmp_path), name=None, entry=entry).name == name
 
 
@@ -184,7 +183,7 @@ def test_each_new_hunt_takes_the_next_number(tmp_path: Path) -> None:
 
 
 def test_a_deleted_hunts_number_is_not_handed_out_while_a_higher_one_stands(tmp_path: Path) -> None:
-    """Ruling 13: one more than the highest number there, not the first free one."""
+    """One more than the highest number there, not the first free one."""
     for _ in range(3):
         open_new(root(tmp_path), name=None)
     shutil.rmtree(root(tmp_path) / "refund-agent-2")
@@ -192,7 +191,7 @@ def test_a_deleted_hunts_number_is_not_handed_out_while_a_higher_one_stands(tmp_
 
 
 def test_a_number_counts_only_this_targets_numbered_hunts(tmp_path: Path) -> None:
-    """Ruling 13: `<name>-<n>` folders of this target's name. Another target's hunts, a hunt with a name of its own and
+    """`<name>-<n>` folders of this target's name. Another target's hunts, a hunt with a name of its own and
     a name that only starts the same way do not move the number; a hunt someone named `refund-agent-10` does."""
     open_new(root(tmp_path), name=None, entry="my_app.agents:other_agent")
     open_new(root(tmp_path), name=None, entry="my_app.agents:other_agent")
@@ -205,7 +204,7 @@ def test_a_number_counts_only_this_targets_numbered_hunts(tmp_path: Path) -> Non
 
 
 # ---------------------------------------------------------------------------
-# BK5.2: a given name (ruling 14)
+# BK5.2: a given name
 # ---------------------------------------------------------------------------
 
 
@@ -220,7 +219,7 @@ def test_a_safe_name_is_used_as_given(tmp_path: Path, name: str) -> None:
 @pytest.mark.parametrize("name", ["", "has space", "a/b", "a\\b", "..", ".", ".hidden", "-lead", "_lead", "ünï",
                                   "n" * 65, "line\nbreak", "tab\tbed", "semi;colon", "star*"])
 def test_an_unsafe_name_is_refused_and_not_swapped_for_a_number(tmp_path: Path, name: str) -> None:
-    """Ruling 14: ASCII letters, digits, `.`, `_` and `-`, starting with a letter or a digit, at most 64 characters.
+    """ASCII letters, digits, `.`, `_` and `-`, starting with a letter or a digit, at most 64 characters.
     Anything else is refused in one line, and no hunt is made under some other name."""
     target = desk()
     with pytest.raises(hunt().HuntError) as refused:
@@ -230,7 +229,7 @@ def test_an_unsafe_name_is_refused_and_not_swapped_for_a_number(tmp_path: Path, 
 
 
 def test_a_name_already_taken_is_refused_and_the_first_hunt_is_left_as_it_was(tmp_path: Path) -> None:
-    """BK5.2: "a name is never reused". Ruling 14: refused, not numbered instead."""
+    """BK5.2: "a name is never reused". Refused, not numbered instead."""
     first = open_new(root(tmp_path), name="nightly")
     before = (first.folder / "hunt.json").read_bytes()
     with pytest.raises(hunt().HuntError) as refused:
@@ -248,7 +247,7 @@ def test_a_given_name_that_a_numbered_hunt_already_has_is_refused(tmp_path: Path
 
 
 def test_the_two_refusals_of_the_module_are_classes_of_their_own() -> None:
-    """Rulings 7 and 8: `HuntError` is a `ValueError`, for what is refused before any run; `HuntStopped` is a stop
+    """`HuntError` is a `ValueError`, for what is refused before any run; `HuntStopped` is a stop
     after work started, and neither is the other, so a caller that catches one never swallows the other."""
     h = hunt()
     assert issubclass(h.HuntError, ValueError)
@@ -258,7 +257,7 @@ def test_the_two_refusals_of_the_module_are_classes_of_their_own() -> None:
 
 
 # ---------------------------------------------------------------------------
-# `latest_hunt` (ruling 12)
+# `latest_hunt`
 # ---------------------------------------------------------------------------
 
 
@@ -271,7 +270,7 @@ def test_with_no_hunt_made_there_is_no_latest(tmp_path: Path) -> None:
 
 
 def test_the_latest_hunt_is_the_one_made_last_whatever_its_name(tmp_path: Path) -> None:
-    """Ruling 12: by when it was made, so neither the alphabet nor a number decides."""
+    """By when it was made, so neither the alphabet nor a number decides."""
     settings = settings_for(root(tmp_path))
     for name in ("zeta", "alpha", "middle"):
         open_new(root(tmp_path), name=name)
@@ -283,7 +282,7 @@ def test_the_latest_hunt_is_the_one_made_last_whatever_its_name(tmp_path: Path) 
 
 
 def test_working_on_an_older_hunt_does_not_make_it_the_latest(tmp_path: Path) -> None:
-    """Ruling 12: the hunt made last, not the one touched last."""
+    """The hunt made last, not the one touched last."""
     settings = settings_for(root(tmp_path))
     older = open_new(root(tmp_path), name="older")
     open_new(root(tmp_path), name="newer")
@@ -300,7 +299,7 @@ def test_the_latest_hunt_is_looked_for_in_the_settings_own_folder(tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
-# opening a hunt that is there (ruling 15)
+# opening a hunt that is there
 # ---------------------------------------------------------------------------
 
 
@@ -310,7 +309,7 @@ def reopen(tmp_path: Path, name: str | None = "kept", *, target: Any = None, cas
 
 
 def test_a_hunt_that_is_there_is_opened_as_it_was_made(tmp_path: Path) -> None:
-    """Ruling 15. The same name and folder, the file as it was written, and nothing run by the opening."""
+    """The same name and folder, the file as it was written, and nothing run by the opening."""
     first = open_new(root(tmp_path), name="kept")
     before = (first.folder / "hunt.json").read_bytes()
     target = desk()
@@ -323,7 +322,7 @@ def test_a_hunt_that_is_there_is_opened_as_it_was_made(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("name", ["never-made", None])
 def test_a_hunt_that_is_not_there_is_refused_and_not_made(tmp_path: Path, name: str | None) -> None:
-    """Ruling 15. Opening what is there never makes a hunt, and with no name there is nothing to open."""
+    """Opening what is there never makes a hunt, and with no name there is nothing to open."""
     open_new(root(tmp_path), name="kept")
     with pytest.raises(hunt().HuntError) as refused:
         reopen(tmp_path, name)
@@ -338,7 +337,7 @@ def test_a_folder_that_is_no_hunt_is_not_opened(tmp_path: Path) -> None:
 
 
 def test_another_seed_is_refused_when_a_hunt_is_opened_again(tmp_path: Path) -> None:
-    """Ruling 15: the seed must be the hunt's, or a resumed arm could not equal an unstopped one."""
+    """The seed must be the hunt's, or a resumed arm could not equal an unstopped one."""
     open_new(root(tmp_path), name="kept")
     with pytest.raises(hunt().HuntError) as refused:
         reopen(tmp_path, search={"seed": 7})
@@ -349,14 +348,14 @@ def test_another_seed_is_refused_when_a_hunt_is_opened_again(tmp_path: Path) -> 
 @pytest.mark.parametrize("cases", [some_cases(2), some_cases(4), (case("c1"), case("c2"), case("other"))],
                          ids=["one fewer", "one more", "one renamed"])
 def test_other_cases_are_refused_when_a_hunt_is_opened_again(tmp_path: Path, cases: Any) -> None:
-    """Ruling 15: the case ids must be the hunt's."""
+    """The case ids must be the hunt's."""
     open_new(root(tmp_path), name="kept")
     with pytest.raises(hunt().HuntError):
         reopen(tmp_path, cases=cases)
 
 
 def test_a_raised_cap_applies_when_a_hunt_is_opened_again(tmp_path: Path) -> None:
-    """Ruling 15: every other setting may differ and applies from then on, so a stopped hunt can go on under a
+    """Every other setting may differ and applies from then on, so a stopped hunt can go on under a
     raised cap."""
     open_new(root(tmp_path), name="kept", search={"runs": 20})
     again = reopen(tmp_path, search={"runs": 60}, limits={"hours": 5})
@@ -365,12 +364,12 @@ def test_a_raised_cap_applies_when_a_hunt_is_opened_again(tmp_path: Path) -> Non
 
 
 # ---------------------------------------------------------------------------
-# `hunt.json` when a hunt is made (ruling 16)
+# `hunt.json` when a hunt is made
 # ---------------------------------------------------------------------------
 
 
 def test_the_hunts_file_names_the_hunt_its_settings_and_no_stage_yet(tmp_path: Path) -> None:
-    """Spec §6.1: "the settings as resolved, the stages run, which run is which arm". Ruling 16 gives the keys. The
+    """The file holds the settings as resolved, the stages run, and which run is which arm. The
     settings are in the file's own tables and keys, defaults included, as `dump` writes them."""
     settings = settings_for(root(tmp_path), env={"inventory": ["full", "empty"]}, fails={"outcomes": ["unresolved"]})
     h = hunt().open_hunt(settings, target=desk(), cases=some_cases(), name="filed")
@@ -396,7 +395,7 @@ def test_the_hunts_file_names_the_hunt_its_settings_and_no_stage_yet(tmp_path: P
 ])
 def test_a_vary_entry_the_way_in_cannot_do_is_refused_before_any_run(tmp_path: Path, vary: dict[str, Any], change: str,
                                                                       can: str) -> None:
-    """BK5.17, spec §11.2 invariant 6, ruling 30. The refusal is `check_capabilities`' own `NeedsAdapter`, naming the
+    """BK5.17. The refusal is `check_capabilities`' own `NeedsAdapter`, naming the
     entry as a change at its first position. A way in that can do it opens the same settings."""
     target = desk()
     with pytest.raises(changes().NeedsAdapter) as refused:
@@ -409,8 +408,8 @@ def test_a_vary_entry_the_way_in_cannot_do_is_refused_before_any_run(tmp_path: P
 
 
 def test_the_settings_read_and_the_plain_prove_target_is_what_refuses(tmp_path: Path) -> None:
-    """Spec §11.2 invariant 6: "`conversation = ["repeats"]` with `kind = "rollout"` reads, and is refused at this
-    point". Reading asks nothing (BK4.6); the runs module asks the target it was handed."""
+    """`conversation = ["repeats"]` with `kind = "rollout"` reads, and is refused at this
+    point. Reading asks nothing (BK4.6); the runs module asks the target it was handed."""
     settings = settings_for(root(tmp_path), vary={"conversation": ["repeats"]})
     with pytest.raises(changes().NeedsAdapter) as refused:
         hunt().open_hunt(settings, target=rollout(settings), cases=some_cases(), name=None)
@@ -419,15 +418,15 @@ def test_the_settings_read_and_the_plain_prove_target_is_what_refuses(tmp_path: 
 
 
 def test_the_way_in_is_asked_what_it_can_do_and_not_guessed_from_its_kind(tmp_path: Path) -> None:
-    """Spec §11.2 invariant 6: "it asks of the capabilities and not of the surface, so an adapter lands with no core
-    change". A way in of a kind the core has never heard of is taken at its word."""
+    """It asks of the capabilities and not of the surface, so an adapter lands with no core
+    change. A way in of a kind the core has never heard of is taken at its word."""
     able = desk(can={"conversation": True, "model_calls": True})
     h = open_new(root(tmp_path), target=able, vary={"conversation": ["repeats"], "model": ["error"]})
     assert able.asked_capabilities >= 1 and h.target is able
 
 
 # ---------------------------------------------------------------------------
-# BK5.18 and spec §3.6: a check or a stand-in that cannot be loaded
+# BK5.18: a check or a stand-in that cannot be loaded
 # ---------------------------------------------------------------------------
 
 
@@ -435,7 +434,7 @@ def test_the_way_in_is_asked_what_it_can_do_and_not_guessed_from_its_kind(tmp_pa
                                  "tests.hunt_targets:NOT_CALLABLE", "tests.hunt_broken_module:check"],
                          ids=["no such module", "no such name", "not something to call", "a module that breaks"])
 def test_a_check_that_cannot_be_loaded_or_called_is_refused_before_any_run(tmp_path: Path, own: str) -> None:
-    """BK5.18, spec §11.4 invariant 2, ruling 31: refused by the runs module, in one line, before any run."""
+    """BK5.18: refused by the runs module, in one line, before any run."""
     target = desk()
     with pytest.raises(hunt().HuntError) as refused:
         open_new(root(tmp_path), target=target, fails={"own": own})
@@ -444,13 +443,13 @@ def test_a_check_that_cannot_be_loaded_or_called_is_refused_before_any_run(tmp_p
 
 
 def test_a_check_that_loads_opens_the_hunt_and_is_not_run_by_the_opening(tmp_path: Path) -> None:
-    """The control for the test above. The check may be a paid model call (§11.4): loading it is not running it."""
+    """The control for the test above. The check may be a paid model call: loading it is not running it."""
     h = open_new(root(tmp_path), fails={"own": "tests.hunt_targets:counting_check"})
     assert h.name and targets().CHECKED == []
 
 
 def test_a_stand_in_that_cannot_be_loaded_is_refused_before_any_run(tmp_path: Path) -> None:
-    """Spec §3.6: a stand-in that cannot be loaded "is refused before any run". Ruling 31: the session's own
+    """A stand-in that cannot be loaded is refused before any run: the session's own
     `ToolRefused`, naming the tool, raised when the hunt is opened and not on its first run."""
     target = desk()
     tools = {"lookup_order": "read", "check_policy": "read",
@@ -470,12 +469,12 @@ def test_a_stand_in_that_loads_opens_the_hunt_and_is_not_called_by_the_opening(t
 
 
 # ---------------------------------------------------------------------------
-# the tools a way in lists (ruling 29)
+# the tools a way in lists
 # ---------------------------------------------------------------------------
 
 
 def test_a_listed_tool_with_no_line_is_refused_before_any_run(tmp_path: Path) -> None:
-    """Spec §3.6: "every tool the agent has is classed". Ruling 29: a tool `tools()` lists and `[tools]` has no line
+    """Every tool the agent has is classed: a tool `tools()` lists and `[tools]` has no line
     for is refused when the hunt is opened, before the first run could meet it."""
     target = desk(listed=["lookup_order", "check_policy", "issue_refund", "send_email"])
     with pytest.raises(hunt().HuntError) as refused:
@@ -499,13 +498,13 @@ def test_a_classed_tool_the_way_in_does_not_list_is_no_trouble_when_opening(tmp_
 
 
 # ---------------------------------------------------------------------------
-# the `rollout` kind's loader (ruling 9)
+# the `rollout` kind's loader
 # ---------------------------------------------------------------------------
 
 
 def test_load_target_makes_the_rollout_way_in_from_the_settings_entry(tmp_path: Path) -> None:
-    """Ruling 9, plan BK5: "`Target` ... with the `rollout` kind as its first implementation". It lists every tool
-    `[tools]` names, an `off` one too, and can route tool calls and nothing more (spec §3.4, §7.1)."""
+    """`Target` has the `rollout` kind as its first implementation. It lists every tool
+    `[tools]` names, an `off` one too, and can route tool calls and nothing more."""
     tools = {"lookup_order": "read", "check_policy": "read", "issue_refund": {"class": "write", "repeatable": True},
              "send_email": "off"}
     target = rollout(settings_for(root(tmp_path), tools=tools))
@@ -523,7 +522,7 @@ def test_load_target_makes_the_rollout_way_in_from_the_settings_entry(tmp_path: 
                          ids=["no name", "no such module", "no such name", "not something to call",
                               "a module that breaks", "a command line", "two colons"])
 def test_an_entry_that_is_no_loadable_target_is_one_refusal(tmp_path: Path, entry: str) -> None:
-    """Ruling 9: a `rollout` entry is `module:name`. Another form, one that cannot be imported and one that cannot be
+    """A `rollout` entry is `module:name`. Another form, one that cannot be imported and one that cannot be
     called are each a `HuntError` of one line, and nothing is run to find out."""
     with pytest.raises(hunt().HuntError) as refused:
         rollout(settings_for(root(tmp_path), entry=entry))
@@ -532,7 +531,7 @@ def test_an_entry_that_is_no_loadable_target_is_one_refusal(tmp_path: Path, entr
 
 
 def test_a_rollout_target_can_be_made_from_a_function_in_hand(tmp_path: Path) -> None:
-    """Ruling 9: `RolloutTarget(fn, *, tools)`, the tools by keyword."""
+    """`RolloutTarget(fn, *, tools)`, the tools by keyword."""
     made = hunt().RolloutTarget(targets().refund_agent, tools=["lookup_order"])
     assert [info.name for info in made.tools()] == ["lookup_order"]
     with pytest.raises(TypeError):

@@ -1,9 +1,9 @@
-"""The false-finding rate with a shared control (plan BK7.8; spec §5.5, "The correction").
+"""The false-finding rate with a shared control (BK7.8).
 
 On a desk with a fixed failure rate and no weakness, every candidate a confirm stage confirms is a false finding, so
-the false-discovery rate is the share of stages that confirm any (ruling 21 of `evidence/bk7/open-points.md`). The
-simulation that measures it, 160,000 stages over eight settings with Trace's own test and Prove's `bh`, is in
-`evidence/bk7/fdr-simulation.md`: at most 0.0143 against `q = 0.05`, so `bh` stands and `holm` is not needed.
+the false-discovery rate is the share of stages that confirm any. The
+simulation that measures it, 160,000 stages over eight settings with Trace's own test and Prove's `bh`, gave
+at most 0.0143 against `q = 0.05`, so `bh` stands and `holm` is not needed.
 
 This test runs four whole stages through `confirm`, eight candidates each against one shared control, on twelve cases
 that each fail half their runs, against what the pinned Trace printed for them. The four seeds are the first from

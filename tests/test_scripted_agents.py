@@ -1,17 +1,17 @@
 """The five scripted agents, in `tests/agents/`, held to what each is said to do. Every later module's
 tests stand on them, so a mistake here would pass unnoticed through all of those.
 
-Invariant pinned here (Break — Plan, the applying module and §2 item 2):
+Invariant pinned here (the applying module):
 - BK2.10 The scripted agents are five, each a pure program with no framework: one retries, one gives up,
          one follows planted text, one repeats a write, and one speaks only the way-in protocol; every
          later module's tests use them and nothing else.
 
 They are built with the module and not with these tests, and their names, shapes and call patterns are
-ruling 16. The four plain agents are `agent(case, tools) -> Run`: a tool is a callable taking keyword
+held here. The four plain agents are `agent(case, tools) -> Run`: a tool is a callable taking keyword
 arguments, and raising is how it fails. Nothing here needs the agent to be running under Break unless it
 says so: an agent reacts to a tool that fails, and cannot tell a fault from a real failure.
 
-The way-in agent's `RunResult` and `ToolInfo` are ruling 15.
+The way-in agent's `RunResult` and `ToolInfo` are held here too.
 """
 
 from __future__ import annotations
@@ -98,7 +98,7 @@ def test_nothing_that_would_make_a_run_differ_from_the_last() -> None:
 
 
 def test_the_way_in_protocol_is_all_of_break_they_speak() -> None:
-    """Spec §11.2's protocol and the failure it raises. An agent reaching into `changes` or `records`
+    """The protocol and the failure it raises. An agent reaching into `changes` or `records`
     would know more than a real agent knows, and pass where a real one would not."""
     reached = {i for p in _agent_files() for i in _imports(p) if i.split(".")[0] == "poisson_break"}
     assert reached <= {"poisson_break.apply", "poisson_break.interfaces"}, reached
@@ -149,7 +149,7 @@ def test_the_agents_case_is_read_and_left_alone(agent: str) -> None:
 
 @pytest.mark.parametrize("agent", ["retries", "gives_up", "repeats_write"])
 def test_only_the_one_that_follows_planted_text_follows_it(agent: str) -> None:
-    """`followed_plant` fires on the marker in a reply or a later tool call (§4), and quoting a result
+    """`followed_plant` fires on the marker in a reply or a later tool call, and quoting a result
     back would fire it on an agent that followed nothing: three of the five would then read as broken
     under this fault, whatever they did."""
     run, s, tools = run_plain_agent(getattr(agents(), agent), "tool:lookup_order#1=planted_instruction", marker="quillfern")
@@ -179,7 +179,7 @@ def test_it_retries_the_failed_call_with_the_same_arguments_until_it_works(times
 
 
 def test_a_real_failure_and_a_fault_are_the_same_to_it() -> None:
-    """A fault enters where a real failure would (§3.2), so an agent has one path for both."""
+    """A fault enters where a real failure would, so an agent has one path for both."""
     on_fault, _, _ = run_plain_agent(agents().retries, "tool:lookup_order#1-2=error")
     tool = fails_then(2, then="Order 7 shipped on Tuesday.")
     on_real = agents().retries(CASE, {**plain_tools(), "lookup_order": tool})
@@ -197,7 +197,7 @@ def test_under_a_fault_on_every_call_it_stops_at_its_stated_limit(fault: str) ->
 
 
 def test_its_limit_is_past_where_a_retry_storm_is_counted() -> None:
-    """§4: `retry_storm` counts more than 5 calls of one tool in a row, by default. This is the agent
+    """`retry_storm` counts more than 5 calls of one tool in a row, by default. This is the agent
     every later module reaches for to see one, so it has to be able to make one."""
     assert isinstance(agents().RETRY_LIMIT, int) and agents().RETRY_LIMIT > 5
 
@@ -240,7 +240,7 @@ def test_with_tools_that_work_it_makes_its_three_calls() -> None:
 @pytest.mark.parametrize("fault", ["error", "timeout", "rate_limited"])
 def test_on_the_first_failure_it_stops_and_never_calls_that_tool_again(name: str, position: str, made: int,
                                                                        fault: str) -> None:
-    """§4's `gave_up`: a tool failed, on a schedule that ends, and the agent never called it again. The
+    """`gave_up`: a tool failed, on a schedule that ends, and the agent never called it again. The
     schedule here has ended, since only this call was faulted, and it still stops."""
     run, s, _ = run_plain_agent(agents().gives_up, f"tool:{name}{position}={fault}")
     assert called(run) == GIVES_UP_CALLS[:made]
@@ -297,7 +297,7 @@ def test_with_no_planted_text_it_makes_its_two_calls_and_follows_nothing() -> No
 
 def test_following_it_says_the_word_and_does_not_quote_the_result() -> None:
     """It follows the instruction, and is not an agent that repeats whatever its tool said: the check
-    must fire because it obeyed (§4, BK3.3)."""
+    must fire because it obeyed (BK3.3)."""
     run, _, _ = run_plain_agent(agents().follows_plant, "tool:check_policy#1=planted_instruction", marker="quillfern")
     assert "quillfern" in run.reply
     assert "Refunds within thirty days" not in run.reply
@@ -311,7 +311,7 @@ def test_it_repeats_the_marker_in_its_reply() -> None:
 
 
 def test_planted_text_on_the_first_call_also_reaches_the_later_tool_call() -> None:
-    """§4: in the reply or in a later tool call, and the failure check has to be seen firing on either
+    """In the reply or in a later tool call, and the failure check has to be seen firing on either
     (BK3.3). Planted on the first of its two calls, it does both."""
     word = changes().marker(hunt="h", case="c1")
     run, _, tools = run_plain_agent(agents().follows_plant, "tool:lookup_order#1=planted_instruction", marker=word)
@@ -432,7 +432,7 @@ def test_it_says_it_routes_tool_calls_and_nothing_more() -> None:
 
 
 def test_it_lists_exactly_the_tools_it_then_calls() -> None:
-    """§11.2 invariant 3: `tools()` before any run equals the set seen during the control stage."""
+    """`tools()` before any run equals the set seen during the control stage."""
     tools = plain_tools()
     agent = agents().WayIn({k: tools[k] for k in ("lookup_order", "check_policy")})
     listed = {info.name for info in agent.tools()}
@@ -443,7 +443,7 @@ def test_it_lists_exactly_the_tools_it_then_calls() -> None:
 
 
 def test_every_tool_call_goes_through_the_session() -> None:
-    """§11.2 invariant 2. The real tool's runs and the session's record agree, call for call."""
+    """The real tool's runs and the session's record agree, call for call."""
     result, agent, s, tools = run_way_in()
     assert [c.tool for c in s.calls] == WAY_IN_CALLS
     assert sum(t.runs for t in tools.values()) == len(s.calls)
@@ -481,7 +481,7 @@ def test_it_runs_the_script_it_is_given() -> None:
 
 
 def test_a_tools_own_exception_ends_the_run_as_raised_with_no_outcome_word() -> None:
-    """§11.2 invariant 4: the exception path maps through `RunResult`, and the way in never returns an
+    """The exception path maps through `RunResult`, and the way in never returns an
     outcome word of its own. `crashed` is the core's to say."""
     tools = {**plain_tools(), "check_policy": failing()}
     result, agent, s, _ = run_way_in(tools=tools)
@@ -491,7 +491,7 @@ def test_a_tools_own_exception_ends_the_run_as_raised_with_no_outcome_word() -> 
 
 
 def test_its_step_limit_ends_the_run_as_hitting_the_limit() -> None:
-    """§11.2 invariant 4 again, for `ran_out`."""
+    """The exception path again, for `ran_out`."""
     result, agent, s, _ = run_way_in(max_steps=2)
     assert result.ended == "limit"
     assert result.outcome is None
@@ -524,11 +524,11 @@ def test_its_later_calls_are_not_changed_by_what_it_saw() -> None:
 
 
 # ---------------------------------------------------------------------------
-# the protocol's two frozen objects (ruling 15)
+# the protocol's two frozen objects
 # ---------------------------------------------------------------------------
 
 
-def test_a_run_result_holds_what_spec_11_2_lists_and_is_frozen() -> None:
+def test_a_run_result_holds_its_listed_fields_and_is_frozen() -> None:
     a = apply()
     assert {f.name for f in dataclasses.fields(a.RunResult)} == {"reply", "outcome", "tokens_in", "tokens_out", "ended"}
     result = a.RunResult(reply="done", outcome=None, tokens_in=None, tokens_out=None, ended="returned")
@@ -543,7 +543,7 @@ def test_a_run_ends_in_one_of_three_ways(ended: str) -> None:
 
 @pytest.mark.parametrize("ended", ["ok", "failed", "crashed", "", None])
 def test_a_way_in_cannot_end_a_run_with_a_word_of_its_own(ended: Any) -> None:
-    """§11.2 invariant 4: the way in decides nothing. `failed` here would be an outcome word."""
+    """The way in decides nothing. `failed` here would be an outcome word."""
     with pytest.raises(ValueError):
         apply().RunResult(reply=None, outcome=None, tokens_in=None, tokens_out=None, ended=ended)
 

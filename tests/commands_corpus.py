@@ -1,5 +1,5 @@
 """The eight verbs' part of the look's conformance corpus (`tests/look_corpus.py`): each verb's help, each documented
-example and the bad inputs, run every way the conformance test runs an invocation (plan BK8.1, BK12.11).
+example and the bad inputs, run every way the conformance test runs an invocation (BK8.1, BK12.11).
 
 **Setups.** Each invocation runs in a folder of its own, which its setup fills once: a project as `init` leaves it, a
 hunt with its candidates written, or one with a finding confirmed. The hunts are made once per process, through the

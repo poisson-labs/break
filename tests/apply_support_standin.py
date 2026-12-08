@@ -1,4 +1,4 @@
-"""A user's stand-ins, for the tests of spec §3.6. They live in their own module because a stand-in is
+"""A user's stand-ins, for the tests of how stand-ins are applied. They live in their own module because a stand-in is
 named by an import path (`tests.apply_support_standin:refund`) and loaded by that name."""
 
 from __future__ import annotations

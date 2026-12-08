@@ -1,4 +1,4 @@
-"""BK6.8: shrink ends, and only removes (spec §5.4; rulings 9, 22, 23 and 25 of `evidence/bk6/open-points.md`).
+"""BK6.8: shrink ends, and only removes.
 
 `failures(condition)` is handed in, so a table stands in for the runs, and real runs of a scripted agent show the invariant's
 last clause: on an agent broken by one of two changes, it returns that one.
@@ -77,7 +77,7 @@ def test_a_candidate_that_never_failed_shrinks_as_far_as_it_can() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 22  against the original, not the last kept
+# against the original, not the last kept
 # ---------------------------------------------------------------------------
 
 
@@ -103,7 +103,7 @@ def test_a_kept_step_that_failed_more_does_not_raise_the_line() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 9  the order, and repeating until no removal survives
+# the order, and repeating until no removal survives
 # ---------------------------------------------------------------------------
 
 
@@ -179,7 +179,7 @@ def test_it_is_never_asked_about_the_control_and_never_returns_it() -> None:
 
 @pytest.mark.parametrize("text", [A, B, "tool:a#2-3=error", "tool:a~0.3=error"])
 def test_a_candidate_of_one_change_is_returned_as_it_is_with_no_run_spent(text: str) -> None:
-    """§5.4: "For each candidate with more than one change". The one exception is a `#*`, below."""
+    """Shrink is for each candidate with more than one change. The one exception is a `#*`, below."""
     table = Table({}, other=4)
     assert _shrink(text, table, calls={"a": 3}) == text
     assert table.asked == []
@@ -227,7 +227,7 @@ def test_the_candidate_is_left_as_it_was() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 9  `tries`
+# `tries`
 # ---------------------------------------------------------------------------
 
 
@@ -256,7 +256,7 @@ def test_enough_tries_is_the_same_as_none() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 23  `#*` is tried as each single call
+# `#*` is tried as each single call
 # ---------------------------------------------------------------------------
 
 EVERY = "tool:a#*=error"
@@ -316,14 +316,14 @@ def test_a_single_call_put_in_place_of_every_call_sorts_canonically() -> None:
 
 
 def test_the_result_holds_at_most_one_single_call_in_place_of_every_call() -> None:
-    """Ruling 23: "at most one replacing it"."""
+    """At most one replacing it."""
     table = Table({}, other=4)
     result = _shrink(EVERY, table, calls={"a": 3})
     assert result.count("tool:a#") == 1
 
 
 def test_only_every_call_is_tried_as_single_calls() -> None:
-    """§5.4 says `#*`. A range is one change: removed, or not."""
+    """Only `#*` is tried as single calls. A range is one change: removed, or not."""
     pair = _join("tool:a#1-3=error", A)
     table = Table({pair: 4, A: 0, "tool:a#1-3=error": 0})
     assert _shrink(pair, table, calls={"a": 3}) == pair
@@ -373,7 +373,7 @@ def test_on_a_scripted_agent_a_single_call_is_enough_for_every_call_it_narrows()
 
 
 # ---------------------------------------------------------------------------
-# ruling 25  no-repeats does not bind shrink
+# no-repeats does not bind shrink
 # ---------------------------------------------------------------------------
 
 

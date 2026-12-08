@@ -1,6 +1,6 @@
 """`python -m poisson_trace`, as the stand-in answers it: `--version`, and `fix-check` from recorded documents.
 
-Only the call Break is ruled to make is taken (ruling 4 of `evidence/bk7/open-points.md`):
+Only the call Break makes is taken:
 
     fix-check OLD NEW --store STORE --event failed --inputs all --max-mde X --json
 
@@ -8,7 +8,7 @@ each flag once, in any order, and nothing else; anything else is an exit of 2 an
 command line refuses a word it does not know. The answer is the document the pinned Trace printed for two runs with
 the same counts: for each case, its failed runs, its runs with an outcome and its runs with none, in each run. Counts
 with no recorded document are an exit of 99, so a wrong design fails loudly. Two runs of at most two rows each, which
-no scenario has, are Break's probe of the schema (ruling 5), and get the recorded probe's document.
+no scenario has, are Break's probe of the schema, and get the recorded probe's document.
 
 The environment says the rest, each set by `tests/confirm_support.py`:
 

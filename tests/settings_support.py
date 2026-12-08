@@ -1,4 +1,4 @@
-"""What the settings module's tests share: the spec's settings file, written out once, how a file is put
+"""What the settings module's tests share: the standard settings file, written out once, how a file is put
 together, and the lazy import of `poisson_break.settings`.
 
 The module is imported lazily, by `settings()`, so on a tree without it each test fails on its own and the
@@ -24,8 +24,8 @@ import pytest
 
 from tests.changes_support import PLAN_WORDS
 
-# The settings file as spec §9.4 prints it, comments and all. Its target is an on-demand kind, which is the point
-# of plan BK4.7: this file parses today.
+# The settings file as it is printed, comments and all. Its target is an on-demand kind, which is the point
+# of BK4.7: this file parses today.
 SAMPLE = '''\
 # Poisson Break: what to hunt, what may change, and when to stop.
 # Written by `poisson-break init`. Edit it freely; `poisson-break doctor` checks it.
@@ -88,15 +88,14 @@ hours = 2
 folder = "break-runs"
 '''
 
-# The kinds, and which the core ships (spec §7.1).
+# The kinds, and which the core ships.
 SHIPPED_KIND = "rollout"
 ON_DEMAND_KINDS = ("openai-agents", "langgraph", "crewai", "mcp", "command")
 
-# What each key defaults to, where §9.4 prints it on an uncommented line, as (table, key, the default as TOML,
+# What each key defaults to, where the file prints it on an uncommented line, as (table, key, the default as TOML,
 # another value as TOML, the other value as read back).
 #
-# 400, 5, 4, 8, 5, 0.20, 0.05 and 3 are plan ruling 19. 120 is spec §4 and `screen` is §5.3. `retry_storm_after` is §4's 5,
-# printed commented out because no line means that (the failure check's ruling 6). The rest are §9.4's.
+# `retry_storm_after` defaults to 5, printed commented out because no line means that.
 FAULTS_TOML = ('["error", "timeout", "slow", "rate_limited", "empty", "cut_off", "malformed", "stale", '
                '"lost_reply", "planted_instruction"]')
 OPERATORS_TOML = '["typos", "reordered", "padded", "cut_short", "variant"]'
@@ -121,8 +120,8 @@ DEFAULTS = (
     ("output", "folder", '"break-runs"', '"elsewhere"', "elsewhere"),
 )
 
-# Keys §9.4 prints commented out, each with a value to set it to. They default to nothing being on. The cap and the
-# two prices are set together (yes/no 6), and are in `PRICES`.
+# Keys the file prints commented out, each with a value to set it to. They default to nothing being on. The cap and the
+# two prices are set together, and are in `PRICES`.
 OPTIONAL = (
     ("fails", "outcomes", '["unresolved"]', ["unresolved"]),
     ("fails", "own", '"my_app.checks:refund_ok"', "my_app.checks:refund_ok"),
@@ -146,7 +145,7 @@ def settings() -> ModuleType:
 
 def doc(*, kind: str = SHIPPED_KIND, tools: str = TOOL_LINES, head: str = "version = 1", **tables: str) -> str:
     """A settings file. `tables` holds any other table's lines by name, a double underscore standing for a dot
-    (`vary__env` is `[vary.env]`). What it holds without being asked is what §9.4 gives no default for."""
+    (`vary__env` is `[vary.env]`). What it holds without being asked is what the file gives no default for."""
     parts = [head, "", "[target]", f'kind = "{kind}"', 'entry = "my_app.agents:refund_agent"', 'cases = "cases.jsonl"',
              "", "[tools]", tools]
     for name, lines in tables.items():
@@ -170,8 +169,8 @@ def line_of(text: str, needle: str) -> int:
 
 
 def assert_one_line(error: BaseException) -> None:
-    """An error is one line and says nothing of the plan's machinery (spec §9.2, plan §2 item 7). What it says
-    beyond that is not read: no refusal test matches a message's words (plan §2 item 3)."""
+    """An error is one line and says nothing of Break's internal machinery. What it says
+    beyond that is not read: no refusal test matches a message's words."""
     message = str(error)
     assert message.strip(), "the error says nothing"
     assert "\n" not in message and "\r" not in message, f"more than one line: {message!r}"
@@ -198,7 +197,7 @@ def refused_at(text: str, key: str, needle: str | None = None) -> Any:
 
 
 def suggests(error: Any, *path: str) -> None:
-    """The suggestion is the known key asked for: written whole or by its last part, which the spec leaves open."""
+    """The suggestion is the known key asked for: written whole or by its last part, which is left open."""
     assert error.suggestion in (".".join(path), path[-1]), f"suggested {error.suggestion!r}, not {path}"
 
 

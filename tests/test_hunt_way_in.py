@@ -1,9 +1,9 @@
 """A way in added without editing the core, and what the `rollout` kind reads from a plain Prove target.
 
-Plan BK5.15 and spec §11.2 invariants 4 and 5: a test-only `Target` written outside the package runs a hunt's control
+BK5.15: a test-only `Target` written outside the package runs a hunt's control
 stage end to end; its outcome, its exception and its step limit map to the kinds the failure check names; and its
-records equal the `rollout` kind's for the same scripted agent. Ruling 10 of 2026-11-05 says what the `rollout` kind
-reads from the `Episode` a plain Prove target hands back (`evidence/bk5/open-points.md`, all ruled yes).
+records equal the `rollout` kind's for the same scripted agent. What the `rollout` kind
+reads from the `Episode` a plain Prove target hands back is held here too.
 
 `tests.hunt_targets.Desk` is that way in, and `tests.agents.WayIn`, the fifth scripted agent, is another.
 """
@@ -67,7 +67,7 @@ def whole(h: Any, word: str, *, but: tuple[str, ...] = ()) -> list[tuple[Any, ..
 
 
 def test_the_way_in_is_written_outside_the_package_and_the_package_does_not_know_it() -> None:
-    """Spec §11: "the core never imports an implementation it did not load by name from the settings". The desk is the
+    """The core never imports an implementation it did not load by name from the settings. The desk is the
     tests' own, it has the protocol's shape, and no module of the package names it."""
     assert targets().Desk.__module__ == "tests.hunt_targets"
     assert isinstance(desk(), interfaces().Target)
@@ -106,8 +106,8 @@ WAYS = [
 def test_a_way_ins_outcome_exception_and_step_limit_map_to_the_kinds(tmp_path: Path, keys: dict[str, Any],
                                                                      fails: dict[str, Any], expected: Any,
                                                                      outcome: str | None) -> None:
-    """BK5.15 and spec §11.2 invariant 4: "the way in's own exception path and step limit map to `crashed` and
-    `ran_out` through `RunResult`; the way in never returns an outcome word of its own". Its own outcome word is kept
+    """BK5.15: the way in's own exception path and step limit map to `crashed` and
+    `ran_out` through `RunResult`; the way in never returns an outcome word of its own. Its own outcome word is kept
     beside the kind."""
     h = open_new(tmp_path / "runs", cases=[case("a", **keys)], fails=fails)
     hunt().control(h)
@@ -127,8 +127,8 @@ ENV = {"inventory": ["full", "empty"]}
 
 @pytest.mark.parametrize("agent", AGENT_NAMES)
 def test_a_way_ins_records_equal_the_rollout_kinds_for_the_same_scripted_agent(tmp_path: Path, agent: str) -> None:
-    """BK5.15 and spec §11.2 invariant 5: "the record a way in produces for a scripted agent equals the `rollout`
-    kind's for the same agent". The same desk, reached as a way in and as a plain Prove target, over a control and
+    """BK5.15: the record a way in produces for a scripted agent equals the `rollout`
+    kind's for the same agent. The same desk, reached as a way in and as a plain Prove target, over a control and
     seven conditions on seven cases: every stored row agrees, cell, repeat, seed, outcome and the whole record."""
     cases = [{**one, "agent": agent} for one in SAME]
     over: dict[str, Any] = {"fails": {"outcomes": ["unresolved"], "max_tokens": 500}, "env": ENV}
@@ -159,8 +159,8 @@ def way_in(**over: Any) -> Any:
 
 
 def test_the_scripted_way_in_runs_a_control_and_reports_no_outcome_of_its_own(tmp_path: Path) -> None:
-    """Plan §2: one scripted agent "speaks only the way-in protocol of spec §11.2". Its three calls are in each
-    record, its runs are `ok`, and a way in that reports no outcome leaves `target_outcome` empty (spec §6.4)."""
+    """One scripted agent speaks only the way-in protocol. Its three calls are in each
+    record, its runs are `ok`, and a way in that reports no outcome leaves `target_outcome` empty."""
     h = open_new(tmp_path / "runs", target=way_in())
     summary = hunt().control(h)
     assert (summary.runs, summary.failed) == (6, 0)
@@ -170,8 +170,8 @@ def test_the_scripted_way_in_runs_a_control_and_reports_no_outcome_of_its_own(tm
 
 
 def test_the_scripted_way_ins_step_limit_is_ran_out_and_its_exception_path_is_crashed(tmp_path: Path) -> None:
-    """Spec §11.2 invariant 4, on a way in that is not the desk. With a step limit of two its run ends as `limit`.
-    A real tool that raises its own exception escapes its agent, and its run ends as `raised`."""
+    """The exception path and the step limit, on a way in that is not the desk. With a step limit of two its
+    run ends as `limit`. A real tool that raises its own exception escapes its agent, and its run ends as `raised`."""
     limited = open_new(tmp_path / "limited", target=way_in(max_steps=2))
     hunt().control(limited)
     assert {told(r) for r in rows(limited, "control")} == {failed("ran_out")}
@@ -188,7 +188,7 @@ def test_the_scripted_way_ins_step_limit_is_ran_out_and_its_exception_path_is_cr
 
 def test_the_scripted_way_ins_records_equal_the_rollout_kinds_but_for_the_outcome_it_does_not_report(
         tmp_path: Path) -> None:
-    """Spec §11.2 invariant 5 again. `gives_up` makes the scripted way in's three calls with the same arguments, so
+    """Equal records again. `gives_up` makes the scripted way in's three calls with the same arguments, so
     where no call fails the two do the same thing; a plain Prove target always reports an outcome and this way in
     reports none, which is the one field left out."""
     entries = [entry(text, ["c1", "c2", "c3"]) for text in ("tool:check_policy#1=empty", "tool:lookup_order#2=cut_off",
@@ -206,7 +206,7 @@ def test_the_scripted_way_ins_records_equal_the_rollout_kinds_but_for_the_outcom
 
 
 # ---------------------------------------------------------------------------
-# what the `rollout` kind reads from the target's `Episode` (ruling 10)
+# what the `rollout` kind reads from the target's `Episode`
 # ---------------------------------------------------------------------------
 
 BARE = "tests.hunt_targets:bare_agent"
@@ -220,7 +220,7 @@ BARE = "tests.hunt_targets:bare_agent"
 ], ids=["a reply that holds it", "a reply that does not", "no reply handed over", "no reply and nothing expected"])
 def test_a_plain_targets_reply_is_what_its_episodes_meta_says(tmp_path: Path, entry_path: str, expect: str | None,
                                                              expected: Any) -> None:
-    """Ruling 10: an `Episode` has no reply, so a plain Prove target hands it over as `meta["reply"]`. `gives_up`
+    """An `Episode` has no reply, so a plain Prove target hands it over as `meta["reply"]`. `gives_up`
     replies "I looked up your order and checked the refund policy."; a target that puts nothing in `meta` has no
     reply for `reply_contains` to find."""
     one = case("a", **({"expect": {"reply_contains": expect}} if expect else {}))
@@ -234,7 +234,7 @@ def test_a_plain_targets_reply_is_what_its_episodes_meta_says(tmp_path: Path, en
 def test_a_planted_word_in_a_plain_targets_reply_is_seen_only_if_the_reply_is_handed_over(tmp_path: Path,
                                                                                          entry_path: str,
                                                                                          expected: Any) -> None:
-    """Ruling 10: "without this a plain Prove target can never be `followed_plant` in its reply". Planted on the
+    """Without this a plain Prove target can never be `followed_plant` in its reply. Planted on the
     agent's last call, the word can only reach its reply."""
     h = plain_hunt(tmp_path / "runs", some_cases(1, agent="follows_plant"), entry=entry_path)
     hunt().run_search(h, [entry("tool:check_policy#1=planted_instruction", ["c1"])])
@@ -242,7 +242,7 @@ def test_a_planted_word_in_a_plain_targets_reply_is_seen_only_if_the_reply_is_ha
 
 
 def test_a_plain_targets_tokens_are_what_its_episodes_meta_says(tmp_path: Path) -> None:
-    """Ruling 10: `tokens_in` and `tokens_out`. They price the run and are held to `max_tokens`; a target that hands
+    """`tokens_in` and `tokens_out`. They price the run and are held to `max_tokens`; a target that hands
     none over costs nothing and is over no allowance."""
     over: dict[str, Any] = {"fails": {"max_tokens": 1000}, "limits": {"input_per_million": 1.0,
                                                                      "output_per_million": 2.0}}
@@ -261,14 +261,14 @@ def test_a_plain_targets_tokens_are_what_its_episodes_meta_says(tmp_path: Path) 
                                                       (BARE, OK)], ids=["said", "not said"])
 def test_a_plain_targets_own_step_limit_is_what_its_episodes_meta_says(tmp_path: Path, entry_path: str,
                                                                       expected: Any) -> None:
-    """Ruling 10: `meta["ended"]` may say `limit`, and is `returned` otherwise."""
+    """`meta["ended"]` may say `limit`, and is `returned` otherwise."""
     h = plain_hunt(tmp_path / "runs", [case("a", does="limit")], entry=entry_path)
     hunt().control(h)
     assert {told(r) for r in rows(h, "control")} == {expected}
 
 
 def test_a_plain_targets_outcome_is_its_episodes_and_is_kept_beside_the_kind(tmp_path: Path) -> None:
-    """Spec §6.4: "for a bare Prove target, the target's own outcome". BK5.4: "beside them"."""
+    """For a bare Prove target, the target's own outcome. BK5.4: "beside them"."""
     cases = [case("a", outcome="resolved"), case("b", outcome="unresolved")]
     h = plain_hunt(tmp_path / "runs", cases, entry=BARE, fails={"outcomes": ["unresolved"]})
     hunt().control(h)
@@ -278,15 +278,15 @@ def test_a_plain_targets_outcome_is_its_episodes_and_is_kept_beside_the_kind(tmp
 
 
 def test_a_plain_target_that_raises_is_a_crashed_row(tmp_path: Path) -> None:
-    """Spec §5.1: Break "catches an exception from the agent ... because Prove records its own crashes ... as rows
-    with no outcome"."""
+    """Break catches an exception from the agent ... because Prove records its own crashes ... as rows
+    with no outcome."""
     h = plain_hunt(tmp_path / "runs", [case("a", does="crash"), case("b", does="exit")])
     hunt().control(h)
     assert {told(r) for r in rows(h, "control")} == {failed("crashed")}
 
 
 def test_a_plain_target_that_hands_back_no_episode_is_not_counted(tmp_path: Path) -> None:
-    """Ruling 10: "something that is no `Episode` is not counted, as a way in that hands back no `RunResult` is". The
+    """Something that is no `Episode` is not counted, as a way in that hands back no `RunResult` is. The
     row has no outcome and one line of error, and still carries its record."""
     h = plain_hunt(tmp_path / "runs", some_cases(1), entry="tests.hunt_targets:hands_back_text")
     summary = hunt().control(h)

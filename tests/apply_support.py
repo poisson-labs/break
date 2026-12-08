@@ -4,10 +4,10 @@ agent saw, and the lazy imports of `poisson_break.apply` and the scripted agents
 Both are imported lazily, so on a tree without them each test fails on its own and the rest of the
 suite still runs.
 
-`session(...)` is the one place a test builds a `Session` (rulings 1 and 5). A different answer to
-those rulings changes this file and not the tests that use it.
+`session(...)` is the one place a test builds a `Session`. A different way of building one changes this file
+and not the tests that use it.
 
-Tool names are the spec's own, from §9.4: `lookup_order` and `check_policy` read, `issue_refund`
+Tool names are the documented ones: `lookup_order` and `check_policy` read, `issue_refund`
 writes. `a` and `b` are read tools for the tests that care about nothing but the call numbers.
 """
 

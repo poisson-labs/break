@@ -1,7 +1,7 @@
 """`catalog`: every change Break knows, one line each.
 
-Invariants held here (Break — Plan, the commands module and BK1.6; spec §9.1, §3):
-- §9.1    `catalog` lists every change Break knows, with one line each; verdict `ok`; spends nothing.
+Invariants held here (the commands module and BK1.6):
+- `catalog` lists every change Break knows, with one line each; verdict `ok`; spends nothing.
 - BK1.6   The conversation moves and the model faults are names the core does not apply: `catalog` says so on their
           lines, and on no other.
 - BK8.2   `--json` is one strict document.
@@ -9,8 +9,8 @@ Invariants held here (Break — Plan, the commands module and BK1.6; spec §9.1,
 What is pinned is the catalogue's own data, read through `poisson_break.changes.CATALOG`: each line's surface and name,
 and its description. How a line is laid out is not.
 
-Taylor's rulings on BK8's open points (2026-11-07), held here: `catalog` needs no `break.toml`, and lists in the
-catalogue's order (point 25); the schema `poisson_break.catalog-result/1` (point 11).
+Also held here: `catalog` needs no `break.toml`, and lists in the catalogue's order; the schema
+`poisson_break.catalog-result/1`.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """`poisson_break.hunt.run_once`: one case run once, with no change, stored nowhere.
 
-`doctor --run` runs the first case once with no change and stores nothing
-(point 23), and the only door that did that was the hunt module's private `_run_unstored`, which needs a hunt and an
+`doctor --run` runs the first case once with no change and stores nothing,
+and the only door that did that was the hunt module's private `_run_unstored`, which needs a hunt and an
 arm and which BK8.8 does not let the command reach. So the hunt module has one public name,
 `run_once(settings, *, target, case) -> RunRow`: no hunt, no store, no cap, and the same applier and failure check as a
 stored run. This file holds what it does.
@@ -125,12 +125,12 @@ def test_the_settings_own_rollout_target_runs_once(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 41: the case as `read_cases` hands it
+# the case as `read_cases` hands it
 # ---------------------------------------------------------------------------
 
 
 def test_run_once_takes_the_case_mapping_as_read_cases_hands_it(tmp_path: Path) -> None:
-    """Point 41: what the settings' case reader hands back for a line of the case file goes to `run_once` as it is.
+    """What the settings' case reader hands back for a line of the case file goes to `run_once` as it is.
     The target is handed that mapping, its own keys with it, and the row names the case by its `id`."""
     path = tmp_path / "cases.jsonl"
     path.write_text('{"id": "c1", "input": "Where is my order?", "note": "kept as written"}\n'
@@ -144,14 +144,14 @@ def test_run_once_takes_the_case_mapping_as_read_cases_hands_it(tmp_path: Path) 
 
 
 # ---------------------------------------------------------------------------
-# point 42: a tool nobody classed
+# a tool nobody classed
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("way", ["a way in", "a plain Prove target"])
 def test_a_tool_nobody_classed_raises_tool_refused_naming_it_and_stores_nothing(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, way: str) -> None:
-    """Point 42: the agent calls `mystery`, which the settings do not class. `run_once` raises the applier's
+    """The agent calls `mystery`, which the settings do not class. `run_once` raises the applier's
     `ToolRefused` naming it, the tool never ran, nothing is left in the output folder or the temporary folder, and the
     next call runs its case as if nothing had happened."""
     scratch, hunts = tmp_path / "tmp", tmp_path / "hunts"

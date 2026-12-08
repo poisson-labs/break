@@ -1,7 +1,7 @@
 """What "the previous result of the same tool" is, once an earlier call was faulted.
 
-Invariant pinned here (Break — Plan, the applying module):
-- BK2.13, the half left open until Taylor ruled, 2026-11-04: `previous` is what the real tool returned, the
+Invariant pinned here (the applying module):
+- BK2.13: `previous` is what the real tool returned, the
          most recent result it handed back on an earlier call. A call on which it did not run, or raised,
          leaves `previous` as it was.
 
@@ -179,7 +179,7 @@ def test_for_a_stand_in_it_is_what_the_stand_in_returned(stand_in: Any) -> None:
 
 
 def test_under_a_fault_too_an_agents_edit_does_not_reach_it() -> None:
-    """Ruling 14 on a faulted call: a short result under `cut_off` reaches the agent as the tool's own
+    """On a faulted call: a short result under `cut_off` reaches the agent as the tool's own
     object, and what the agent then does to it is not what the tool returned."""
     tool = Tool({"order": 7, "status": "shipped"}, "fresh")
     s = session("tool:a#1=cut_off + tool:a#2=stale")

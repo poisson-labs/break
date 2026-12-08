@@ -1,6 +1,6 @@
 """Problems go to stderr, one line each, and the exit codes.
 
-Invariants pinned here (Break — Plan, the look layer):
+Invariants pinned here (the look layer):
 - BK12.5  Problems go to stderr, one line each: `error:` with optional `next:` lines indented two spaces, or
           `note:`; never a traceback, a Python repr, a hash that another command takes, or a module id; an
           unexpected failure is one line and a log path.
@@ -414,7 +414,7 @@ def test_the_runner_leaves_the_process_as_it_found_it(capsys: pytest.CaptureFixt
     assert _no_escape(err)
 
 
-# ---------- as ruled: --debug, and a log that cannot be written ----------
+# ---------- --debug, and a log that cannot be written ----------
 
 
 @pytest.mark.parametrize("streams", [PIPED, TERMINALS], ids=["piped", "terminal"])

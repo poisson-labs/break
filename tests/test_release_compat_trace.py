@@ -1,6 +1,6 @@
 """The Trace check before any run of `confirm` or `recheck`: Trace 0.1.0 and later is taken, and its schema is read.
 
-Invariants held here (Break — Plan, release compatibility):
+Invariants held here (release compatibility):
 - BK17.4  A Trace at or above the floor is taken: with the stand-in answering `--version` as each of `0.1.0`, `0.1`,
           `0.1.0.post1`, `0.1.1`, `0.2.0rc1` and `1.0.0`, and the probe as `poisson-trace.fix-check/2`, the check
           passes and the stage starts.

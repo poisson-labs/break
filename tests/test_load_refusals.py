@@ -1,16 +1,16 @@
-"""The ways loading can fail, through the library: each refused before any run, with nothing replaced (spec §12.7, ways 1
+"""The ways loading can fail, through the library: each refused before any run, with nothing replaced (ways 1
 to 7).
 
-Invariants held here (Break — Plan, the module that wraps tools at load; spec §12.8):
+Invariants held here (the module that wraps tools at load):
 - BK15.13 All or nothing: with two `at` lines of which the second is refused, for each of ways 1 to 7, no name anywhere
           is replaced.
 - BK15.17, the library's half: ways 1 to 7 raise `ToolRefused` whose `.tool` is the tool (the second line's, for way
           4), from `load_target` and from `wrap_at_load`. Ways 8 and 9 are the settings file's (`tests/test_load_settings.py`),
           and what each command prints is `tests/test_commands_load.py`'s.
 
-Each case is spec §12.7's own example: the same tools, the same modules, the same names. A test pins the refusal's kind,
-the tool and the facts the spec's line carries (the place, the module, the nearest name, the other tool, what the place
-holds), never its words, so the wording can improve without moving a test.
+Each case is the documented example of its way: the same tools, the same modules, the same names. A test pins the
+refusal's kind, the tool and the facts the refusal's line carries (the place, the module, the nearest name, the other
+tool, what the place holds), never its words, so the wording can improve without moving a test.
 """
 
 from __future__ import annotations
@@ -53,8 +53,8 @@ def at(place: str) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class Way:
-    """One of spec §12.7's ways: the project's files that differ from the spec's, the `[tools]` lines (a good one first,
-    the refused one second), the tool the refusal names, and the facts its line carries."""
+    """One of the refusal ways: the project's files that differ from the standard `my_app`'s, the `[tools]` lines (a
+    good one first, the refused one second), the tool the refusal names, and the facts its line carries."""
 
     files: dict[str, str | None]
     lines: dict[str, Any]
@@ -158,8 +158,8 @@ def refused(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFac
 
 @pytest.mark.parametrize("refused", list(WAYS), indirect=True)
 def test_each_way_is_tool_refused_naming_the_tool(refused: Any) -> None:
-    """Spec §12.7: ways 1 to 7 are `ToolRefused` naming the tool, raised while the agent is loaded, and `wrap_at_load`
-    raises the same (§12.4). For way 4 the tool is the second line's."""
+    """Ways 1 to 7 are `ToolRefused` naming the tool, raised while the agent is loaded, and `wrap_at_load`
+    raises the same. For way 4 the tool is the second line's."""
     way, said = refused
     for how in ("load", "call"):
         got = said[how]

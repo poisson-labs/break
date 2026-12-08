@@ -1,8 +1,8 @@
 """The confirm command on `confirm.read_stages`: it reads no `confirm.json` and no arm of Prove's store for itself.
 
 The confirm command reads its stages through the public `confirm.read_stages(hunt)`. Before it did, the command read
-the hunt's `confirm.json` and asked Prove's `Store` for each arm's count, to plan a resumed or asked-again stage (point
-54) and to refuse before any plan (point 14). Held here three ways:
+the hunt's `confirm.json` and asked Prove's `Store` for each arm's count, to plan a resumed or asked-again stage
+and to refuse before any plan. Held here three ways:
 
 - **BK8.8's check, widened**: no module of the command holds the file's name or reaches Prove's
   store, read from its source. The modules read are those `test_commands_cli.py` reads: `cli.py` and whatever of the
@@ -11,10 +11,10 @@ the hunt's `confirm.json` and asked Prove's `Store` for each arm's count, to pla
   `confirm.json` or anything in the store folder of a confirm arm, in each of five states, while the confirm module's
   own frames do (the hook's control).
 - **A stand-in for `read_stages`** in the command's child, giving an answer no file and no store could: its stage
-  reaches the plan before a resumed stage and before asking again (point 54), and its stages decide the refusals
-  known before the plan (point 14).
+  reaches the plan before a resumed stage and before asking again, and its stages decide the refusals
+  known before the plan.
 
-The shape `read_stages` hands back is point R1 (`tests/test_confirm_read_stages.py`). The hunts are
+The shape `read_stages` hands back is R1 (`tests/test_confirm_read_stages.py`). The hunts are
 made through the library, as `hunt` and a stopped `confirm` leave them; every answer is the pinned Trace's own.
 """
 
@@ -369,7 +369,7 @@ def _asked(env: dict[str, str]) -> None:
 
 def test_the_control_without_a_stand_in_plans_no_finished_stage_and_plans_asking_again(finished: Project) -> None:
     """What the stand-ins below change: on the finished stage `confirm --dry-run` plans nothing and says the stage is
-    already finished (hands-on issue 5, as Taylor ruled it), not a resume, and `--repeats 6` plans asking again over
+    already finished, not a resume, and `--repeats 6` plans asking again over
     the eleven cases, 132 runs."""
     first = cli(finished, "confirm", "--dry-run")
     assert first.exit == CODES["done"], first
@@ -380,7 +380,7 @@ def test_the_control_without_a_stand_in_plans_no_finished_stage_and_plans_asking
     assert holds_number(plan_text(again), "132") and not holds_number(plan_text(again), "60")
 
 
-def test_point_54_the_plan_before_a_resumed_stage_is_the_latest_stage_read_stages_gives(finished: Project,
+def test_the_plan_before_a_resumed_stage_is_the_latest_stage_read_stages_gives(finished: Project,
                                                                                          tmp_path: Path) -> None:
     """The stand-in's latest stage, a second one of seven cases at 9 repeats, has runs missing where the file and the
     store say none: the plan is that stage's, taken up as written, its 7 cases, its 9 repeats and its 76 runs left."""
@@ -396,7 +396,7 @@ def test_point_54_the_plan_before_a_resumed_stage_is_the_latest_stage_read_stage
     assert _unspent(finished) == before
 
 
-def test_point_54_the_plan_before_asking_again_is_over_the_cases_read_stages_gives(finished: Project,
+def test_the_plan_before_asking_again_is_over_the_cases_read_stages_gives(finished: Project,
                                                                                     tmp_path: Path) -> None:
     """Asking again about the one candidate too small to tell, over the stand-in's five cases: two arms of five cases
     six times, 60 runs, where the file's eleven make 132."""
@@ -412,7 +412,7 @@ def test_point_54_the_plan_before_asking_again_is_over_the_cases_read_stages_giv
 
 
 @pytest.mark.parametrize("body", [NO_STAGE, ONE_SHORT], ids=["no stage", "a stage one run short"])
-def test_point_14_asking_again_is_refused_before_any_plan_when_read_stages_says_so(finished: Project, tmp_path: Path,
+def test_asking_again_is_refused_before_any_plan_when_read_stages_says_so(finished: Project, tmp_path: Path,
                                                                                     body: str) -> None:
     """Where the file and the store would plan asking again (the control above), the stand-in's answer, no stage or a
     latest stage with a run missing, is a refusal known before the plan: one `error:` line, nothing on stdout."""

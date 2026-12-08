@@ -1,10 +1,10 @@
-"""Reading `break.toml`: every setting, its default as ruled, and the file coming back as it went out.
+"""Reading `break.toml`: every setting, its default, and the file coming back as it went out.
 
-Invariants pinned here (Break — Plan, the settings module):
-- BK4.1 Round trip over every key: `loads(dump(s)) == s`, for every key of spec §9.4. The half of BK4.1 that goes
-        through `init`'s flags, and BK4.4, are in `test_settings_init.py`.
+Invariants pinned here (the settings module):
+- BK4.1 Round trip over every key: `loads(dump(s)) == s`, for every key of the settings file. The half of BK4.1
+        that goes through `init`'s flags, and BK4.4, are in `test_settings_init.py`.
 
-And the defaults of plan ruling 19 and spec §9.4, and "the frozen settings types".
+And the defaults, and "the frozen settings types".
 
 A value is read through the file, never through a field (`tests/settings_support.py`).
 """
@@ -27,7 +27,7 @@ STAND_IN = "tests.apply_support_standin:refund"
 
 
 # ---------------------------------------------------------------------------
-# the defaults as ruled
+# the defaults
 # ---------------------------------------------------------------------------
 
 
@@ -44,8 +44,8 @@ def test_a_value_set_in_a_key_comes_back_under_that_key(table: str, key: str, de
     assert written(doc(**{table: f"{key} = {other}"}))[table][key] == other_read
 
 
-def test_leaving_every_table_out_reads_as_the_file_the_spec_prints() -> None:
-    """§9.4 printed whole, its target and tools given, and the same with the rest left out."""
+def test_leaving_every_table_out_reads_as_the_documented_file() -> None:
+    """The settings file printed whole, its target and tools given, and the same with the rest left out."""
     s = settings()
     tools = 'lookup_order = "read"\ncheck_policy = "read"\nissue_refund = { class = "write", stand_in = "my_app.fakes:refund" }'
     assert s.loads(SAMPLE) == s.loads(doc(kind="openai-agents", tools=tools))
@@ -66,7 +66,7 @@ def test_what_the_target_table_holds_counts_in_the_settings_value() -> None:
 
 @pytest.mark.parametrize("key", ["tools", "inputs"])
 def test_an_empty_list_turns_the_list_off_and_does_not_read_as_the_default(key: str) -> None:
-    """§5.3 counts "faults turned off", and §9.3 question 6 lets the user say no to inputs. `x or default` would hand
+    """Coverage counts "faults turned off", and the user can say no to inputs. `x or default` would hand
     the whole list back to someone who had just turned it off."""
     s = settings()
     text = doc(vary=f"{key} = []")
@@ -78,8 +78,8 @@ def test_an_empty_list_turns_the_list_off_and_does_not_read_as_the_default(key: 
                                         ("fails", "max_tool_calls"), ("fails", "max_tokens"),
                                         ("vary", "conversation"), ("vary", "model"), ("limits", "dollars"),
                                         ("limits", "input_per_million"), ("limits", "output_per_million")])
-def test_what_the_spec_prints_commented_out_is_off_unless_asked_for(table: str, key: str) -> None:
-    """§9.3 question 6 says model calls no and the conversation only if asked; §9.3 question 8 says without prices
+def test_what_the_documented_file_comments_out_is_off_unless_asked_for(table: str, key: str) -> None:
+    """Model calls are off and the conversation is on only if asked; without prices
     Break shows no dollars. How `dump` writes "nothing" is its own."""
     assert not written(doc()).get(table, {}).get(key)
 
@@ -100,7 +100,7 @@ def test_the_prices_and_the_cap_come_back_each_under_its_own_key() -> None:
 
 
 def test_two_prices_with_no_cap_read_as_a_cap_of_five_dollars() -> None:
-    """Yes/no 6, from §9.3 question 9's default: a cap exists whenever prices do."""
+    """A cap exists whenever prices do."""
     s = settings()
     prices = "input_per_million = 0.125\noutput_per_million = 0.5"
     assert written(doc(limits=prices))["limits"]["dollars"] == 5.0
@@ -153,12 +153,12 @@ def test_every_key_set_at_once_comes_back_under_its_own_key() -> None:
 
 
 def tool_class(line: Any) -> Any:
-    """A tool's line says its class as a word or as `class` in a table; §9.4 writes both."""
+    """A tool's line says its class as a word or as `class` in a table; the settings file writes both."""
     return line if isinstance(line, str) else line["class"]
 
 
-def test_every_key_the_spec_prints_comes_back() -> None:
-    """Reads the file printed in the spec with its commented lines put back, so that a key in §9.4 that `EVERYTHING`
+def test_every_documented_key_comes_back() -> None:
+    """Reads the documented file with its commented lines put back, so that a key in it that `EVERYTHING`
     forgot, or one `dump` lost, shows here by name."""
     uncommented = "\n".join(line[2:] if line.startswith("# ") and "=" in line.split("#")[1] else line for line in SAMPLE.splitlines())
     printed = tomllib.loads(uncommented.replace("# [vary.env]", "[vary.env]"))
@@ -289,14 +289,14 @@ def test_load_reads_a_file_as_loads_reads_its_text(tmp_path: Path) -> None:
     ('lookup_order = "off"\nother = "read"', "tool:other#1=error"),
 ])
 def test_a_tools_line_as_written_is_one_a_session_takes(line: str, condition: str) -> None:
-    """Plan BK2.5: a session is given each tool's line as `[tools]` writes it. A line renamed on its way through
+    """BK2.5: a session is given each tool's line as `[tools]` writes it. A line renamed on its way through
     this module would be refused there, on the first run of a hunt."""
     tools = written(doc(tools=line))["tools"]
     apply().Session(changes().parse(condition), seed=1, tools=tools)
 
 
 def test_a_setting_of_ones_own_as_written_is_what_a_condition_reads() -> None:
-    """The catalogue's ruling 5: `parse` takes the `[vary.env]` table, a listed number matched by its text."""
+    """`parse` takes the `[vary.env]` table, a listed number matched by its text."""
     env = written(doc(vary__env='inventory = ["full", "empty"]\nretries = [3, 5]'))["vary"]["env"]
     for name in ("env:inventory=empty", "env:retries=5"):
         assert changes().name(changes().parse(name, env=env)) == name

@@ -1,9 +1,8 @@
 """The plan shown before spending: the run counts it states.
 
-Owned by the settings module (Break — Plan, BK4: "the plan a spending command shows"). Its shape is yes/no 4 (Taylor, 2026-11-04,
-`evidence/bk4/open-points.md`): `plan_hunt(settings, *, cases)` and `plan_confirm(settings, *, cases, candidates=None)`, each giving a
-frozen result. Yes/no 5 is what happens when the control stage does not fit. Every figure here is worked by hand from spec §5.2, §5.5 and
-§9.2, and from plan ruling 19, and none is read from the module.
+Owned by the settings module (BK4: "the plan a spending command shows"). Its shape is `plan_hunt(settings, *, cases)`
+and `plan_confirm(settings, *, cases, candidates=None)`, each giving a frozen result. What happens when the control
+stage does not fit is held here too. Every figure here is worked by hand, and none is read from the module.
 
 Words on screen are the commands module's, and dollars need a control stage's measured cost, so neither is here. That nothing is
 spent until the plan has been shown and accepted is an order of events, and stays BK5.13's and BK8's: this module has nothing that runs.
@@ -29,31 +28,32 @@ def plan_confirm(*, cases: int = 12, candidates: int | None = None, **tables: st
 
 
 # ---------------------------------------------------------------------------
-# the defaults, as ruled, on 12 cases
+# the defaults, on 12 cases
 # ---------------------------------------------------------------------------
 
 
 def test_a_hunt_on_12_cases_with_the_defaults() -> None:
-    """§9.2's first example: control 60 runs, search and shrink up to 340, at most 400."""
+    """First example: control 60 runs, search and shrink up to 340, at most 400."""
     plan = plan_hunt()
     assert (plan.control_runs, plan.search_runs, plan.runs) == (60, 340, 400)
 
 
 def test_confirming_on_12_cases_with_the_defaults() -> None:
-    """Ruling 19 and §5.5: 540 runs, and up to 480 for reference, 60 for each finding."""
+    """540 runs, and up to 480 for reference, 60 for each finding."""
     plan = plan_confirm()
     assert (plan.confirm_runs, plan.reference_runs, plan.reference_per_finding, plan.runs) == (540, 480, 60, 1020)
 
 
 def test_confirming_plus_reference_costs_more_than_the_hunt() -> None:
-    """The thing Taylor accepted knowingly in ruling 19, and the reason the plan has to say it: 540 alone is more than the 400 of the hunt."""
+    """Confirming costs more than the hunt, which is why the plan has to say so: 540 alone is more than the 400 of the
+    hunt."""
     hunt, confirm = plan_hunt(), plan_confirm()
     assert confirm.confirm_runs > hunt.runs
     assert confirm.runs == 1020 and hunt.runs == 400
 
 
-def test_the_second_example_the_spec_prints() -> None:
-    """§9.2: 4 candidates on 11 cases, 275 runs, up to 220 more, 55 for each candidate confirmed."""
+def test_the_second_documented_example() -> None:
+    """4 candidates on 11 cases, 275 runs, up to 220 more, 55 for each candidate confirmed."""
     plan = plan_confirm(cases=11, candidates=4)
     assert (plan.confirm_runs, plan.reference_runs, plan.reference_per_finding, plan.runs) == (275, 220, 55, 495)
 
@@ -85,7 +85,8 @@ def test_a_hunts_figures_follow_its_own_settings_and_no_others(tables: dict[str,
     ({"search": "control_repeats = 9\nruns = 900\ncases_per_condition = 2"}, 12, 540, 480, 60, 1020),
 ])
 def test_confirmings_figures_follow_its_own_settings_and_no_others(tables: dict[str, str], cases: int, confirm: int, reference: int, per: int, runs: int) -> None:
-    """(1 + candidates) × cases × repeats, and cases × repeats per finding (§5.5). The two kinds of repeats are not one number."""
+    """(1 + candidates) × cases × repeats, and cases × repeats per finding. The two kinds of repeats are not one
+    number."""
     plan = plan_confirm(cases=cases, **tables)
     assert (plan.confirm_runs, plan.reference_runs, plan.reference_per_finding, plan.runs) == (confirm, reference, per, runs)
 
@@ -110,7 +111,7 @@ def test_no_candidates_found_is_not_read_as_the_settings_number() -> None:
 
 
 # ---------------------------------------------------------------------------
-# a control stage that does not fit (yes/no 5)
+# a control stage that does not fit
 # ---------------------------------------------------------------------------
 
 
@@ -144,7 +145,7 @@ def test_the_number_it_names_is_the_smallest_that_works(cases: int, control_repe
 
 
 def test_confirming_has_no_such_limit() -> None:
-    """`runs` is the hunt's budget, and §5.5's cost is shown and not capped by it."""
+    """`runs` is the hunt's budget, and the confirm cost is shown and not capped by it."""
     assert plan_confirm(cases=100).confirm_runs == 4500
 
 

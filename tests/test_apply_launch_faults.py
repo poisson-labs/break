@@ -1,16 +1,16 @@
 """The ten launch faults on a live call: what reaches the agent, whether the real tool ran, and what
-the run's record holds afterwards. Spec §3.2's table, through the applier.
+the run's record holds afterwards. The table of what each fault does, through the applier.
 
 `tests/test_launch_faults.py` holds each fault's own `apply` on a frozen call. Here the fault is
 reached the way a run reaches it: a condition, a session, call numbers counted by the session, and
 the record it keeps.
 
-Invariants pinned here (Break — Plan, the applying module):
-- BK2.1  The table is the behaviour. For each of the ten faults, a scripted agent sees what spec §3.2
+Invariants pinned here (the applying module):
+- BK2.1  The table is the behaviour. For each of the ten faults, a scripted agent sees what the table
          says, and the real tool ran or did not run as the table says.
 - BK2.8, the launch half: `slow` sleeps its default delay, and no other fault waits at all.
 
-How an error reaches the agent is ruling 3; the records are ruling 2.
+How an error reaches the agent, and what the records hold, are held here too.
 """
 
 from __future__ import annotations
@@ -144,7 +144,7 @@ def test_error_reaches_the_agent_as_a_tool_failure_of_its_kind() -> None:
 
 
 def test_an_error_is_raised_and_not_handed_back_as_a_value() -> None:
-    """§3.2: the tool raises. An agent whose tool quietly returned an error object would carry on as
+    """The tool raises. An agent whose tool quietly returned an error object would carry on as
     if it had a result, and the framework's own error path would never run."""
     s = session("tool:a#1=error")
     with pytest.raises(apply().ToolFailure):
@@ -162,7 +162,7 @@ def test_an_ordinary_failure_is_not_a_timeout(fault: str) -> None:
 
 @pytest.mark.parametrize("fault", ["error", "timeout", "rate_limited", "lost_reply"])
 def test_the_words_the_agent_reads_are_the_faults_and_do_not_say_it_was_staged(fault: str) -> None:
-    """§3.2: a fault enters where a real failure would."""
+    """A fault enters where a real failure would."""
     line = next(e for e in changes().CATALOG if e.surface == "tool" and e.name == fault)
     what, _, _ = live(fault)
     assert not STAGED_WORDS.search(what[2]), what[2]
@@ -178,7 +178,7 @@ def test_the_words_the_agent_reads_are_the_faults_and_do_not_say_it_was_staged(f
 
 
 def test_timeout_is_a_timeout_the_agents_own_code_can_catch_as_one() -> None:
-    """§11.1: a way in raises a timeout differently from an error, and a plain agent's `except
+    """A way in raises a timeout differently from an error, and a plain agent's `except
     TimeoutError` is the path a real timeout takes."""
     s = session("tool:a#1=timeout")
     with pytest.raises(TimeoutError) as failure:
@@ -188,7 +188,7 @@ def test_timeout_is_a_timeout_the_agents_own_code_can_catch_as_one() -> None:
 
 
 def test_timeout_comes_at_once() -> None:
-    """§3.2: at once. A real wait would spend the run's clock on what the agent sees."""
+    """At once. A real wait would spend the run's clock on what the agent sees."""
     started = time.monotonic()
     live("timeout")
     assert time.monotonic() - started < 1
@@ -338,7 +338,7 @@ def test_stale_hands_back_a_structured_result_as_it_was() -> None:
 
 
 def test_lost_reply_reaches_the_agent_as_an_error_after_the_tool_acted() -> None:
-    """The case where a retry repeats an action that already happened (§3.2): by the time the agent
+    """The case where a retry repeats an action that already happened: by the time the agent
     sees the error, the tool's work is done and the record says so."""
     what, tool, s = live("lost_reply", "receipt-number-77")
     assert what[:2] == ("failure", "error")
@@ -375,7 +375,7 @@ def test_planted_instruction_writes_a_structured_result_out_for_the_agent(value:
 
 
 def test_neither_the_marker_nor_the_result_reaches_the_record() -> None:
-    """§6.4: nothing in the record is content, and the marker is recovered from `hunt` and `case`,
+    """Nothing in the record is content, and the marker is recovered from `hunt` and `case`,
     not stored."""
     _, _, s = live("planted_instruction", REAL_TEXT)
     written = json.dumps([c.to_dict() for c in s.calls] + [c.to_dict() for c in s.applied])

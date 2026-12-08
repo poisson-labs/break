@@ -1,14 +1,11 @@
 """`q` and `max_difference` in each stage of `confirm.json`, and a stage read under what it was run under.
 
-Ruled 2026-11-06 and given its test 2026-11-07 (`evidence/bk7/rulings-build.md`, yes/no B, nine points); spec §5.5,
-"Asking again", "*Ruled 2026-11-06 and not yet built, its test first*". It takes back the first sentence of the build's
-choice 15 ("a finished stage asked again is read under the settings as they are now"). Each test names the point it
-holds.
+A stage asked again is read under what it was run under, not under the settings as they are now.
 
 On the stand-in for Trace. Its recorded documents were made at `--max-mde 0.2`, and it looks a document up by the
 counts *and* that value, so a call made at any other value finds no document and exits 99: a stage asked with the
 settings' value as they are now, not its own, fails loudly here. `recheck` and the probe of Trace's schema still read
-the settings as they are now, on purpose (the ruling's last paragraph); the probe's document answers at any value.
+the settings as they are now, on purpose; the probe's document answers at any value.
 """
 
 from __future__ import annotations
@@ -66,7 +63,7 @@ def _priced(scenario: Any = PLANTED, name: str = "priced") -> Any:
 
 
 # ---------------------------------------------------------------------------
-# point 1: on disk, with the rest of the design, before the first run
+# on disk, with the rest of the design, before the first run
 # ---------------------------------------------------------------------------
 
 
@@ -100,7 +97,7 @@ def test_the_values_written_are_the_settings_not_a_default(tmp_path: Path, trace
 
 
 # ---------------------------------------------------------------------------
-# point 2: the schema name stays
+# the schema name stays
 # ---------------------------------------------------------------------------
 
 
@@ -111,7 +108,7 @@ def test_the_schema_name_stays_confirm_1(tmp_path: Path, trace: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 3: a looser q does not confirm what the stage's q did not
+# a looser q does not confirm what the stage's q did not
 # ---------------------------------------------------------------------------
 
 
@@ -134,7 +131,7 @@ def test_a_finished_stage_asked_again_under_a_looser_q_gives_the_same_confirmati
 
 
 # ---------------------------------------------------------------------------
-# point 4: a stricter q does not take back what the stage's q confirmed
+# a stricter q does not take back what the stage's q confirmed
 # ---------------------------------------------------------------------------
 
 
@@ -152,7 +149,7 @@ def test_a_finding_confirmed_at_the_stage_s_q_stays_under_a_stricter_one(tmp_pat
 
 
 # ---------------------------------------------------------------------------
-# point 5: asked again, Trace is asked with the stage's own max_difference
+# asked again, Trace is asked with the stage's own max_difference
 # ---------------------------------------------------------------------------
 
 
@@ -172,7 +169,7 @@ def test_a_finished_stage_asked_again_asks_trace_with_its_own_max_difference(tmp
 
 
 # ---------------------------------------------------------------------------
-# point 6: a stopped stage taken up under other settings
+# a stopped stage taken up under other settings
 # ---------------------------------------------------------------------------
 
 
@@ -199,7 +196,7 @@ def test_a_stopped_stage_taken_up_under_other_settings_is_read_under_its_written
 
 
 # ---------------------------------------------------------------------------
-# point 7: a finding first written when its stage is asked again carries the stage's q
+# a finding first written when its stage is asked again carries the stage's q
 # ---------------------------------------------------------------------------
 
 
@@ -219,7 +216,7 @@ def test_a_finding_first_written_when_its_stage_is_asked_again_carries_the_stage
 
 
 # ---------------------------------------------------------------------------
-# point 8: asking again with repeats under other settings
+# asking again with repeats under other settings
 # ---------------------------------------------------------------------------
 
 
@@ -250,7 +247,7 @@ def test_asking_again_judges_the_latest_stage_under_its_values_and_writes_the_ne
 
 
 # ---------------------------------------------------------------------------
-# point 9: a stage without the two is a hunt file Break can no longer read
+# a stage without the two is a hunt file Break can no longer read
 # ---------------------------------------------------------------------------
 
 

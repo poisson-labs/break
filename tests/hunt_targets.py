@@ -1,12 +1,12 @@
 """The targets the runs module's tests hunt: one scripted desk, reached two ways.
 
-`Desk` is a way in written outside the package (plan BK5.15): a `Target` that routes every tool call through
+`Desk` is a way in written outside the package (BK5.15): a `Target` that routes every tool call through
 `session.call` and reports how the run ended. `refund_agent` and the functions beside it are plain Prove targets,
-`(cfg, seed) -> Episode`, whose tools are wrapped with `wrap`, one function call each (spec §7.1). Both run the same
+`(cfg, seed) -> Episode`, whose tools are wrapped with `wrap`, one function call each. Both run the same
 `act`, so what a run did does not depend on how Break reached it, and a record made one way can be held to the other.
 
 No model, no framework, nothing random: what a run does is decided by the case it is handed. Besides `id` and `input`,
-which every case has, a case may carry keys only this desk reads, which the case reader keeps and hands over (spec §9.4):
+which every case has, a case may carry keys only this desk reads, which the case reader keeps and hands over:
 
 - `agent`: which of the four plain scripted agents answers (`retries`, `gives_up`, `follows_plant`, `repeats_write`);
 - `does`: something else to do instead or as well: `crash`, `exit`, `limit`, `instrument`, `mystery`, `interrupt`;

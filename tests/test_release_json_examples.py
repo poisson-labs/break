@@ -1,21 +1,19 @@
-"""The `--json` documents the README and the docs show hold the ruled fields, so no example goes
+"""The `--json` documents the README and the docs show hold the documented fields, so no example goes
 stale.
 
-Taylor's ruling 11A-18 (2026-11-09, `evidence/bk11/open-points.md`): every `json` block whose
-`schema` is `poisson_break.*` holds exactly the keys `evidence/bk8f/field-tables.md` gives its
-document, as ruled 2026-11-08 (F1 to F14; F6 taken back). Read here:
+11A-18: every `json` block whose `schema` is `poisson_break.*` holds exactly the keys its document has
+(F1 to F14; F6 not changed). Read here:
 
 - Every block tagged `json` in the README or a page under `docs/` or `examples/` parses: as one
   JSON document, or as JSON Lines, a document a line (a case file). A block that cannot be read
   cannot be checked, so a shortened example (`...`) is refused.
-- A document whose `schema` starts `poisson_break.` names one of the ruled documents; its first
+- A document whose `schema` starts `poisson_break.` names one of the documents; its first
   keys are `schema`, `verdict`, `sentence` (a plan's then `estimate`, `source`); `next`, when it is
   there, is last; every other key is one the table gives that document, under one verdict or
   another; and every item of the lists the tables spell out holds exactly the table's fields.
 
 `doctor`'s document gains `reached`, one object a tool with `tool`, `how`, `at`, `places` and
-`held_elsewhere`, by Taylor's yes to question 11 of the wrapping at load spec (spec §12.5 and
-§12.11, 2026-11-19). It also gains `trace`, the version of Trace installed beside Break, or null.
+`held_elsewhere`. It also gains `trace`, the version of Trace installed beside Break, or null.
 """
 
 from __future__ import annotations
@@ -31,7 +29,7 @@ from tests.release_docs import blocks
 
 STOP = {"reason", "arm", "kept", "unclassed"}
 
-#: Each ruled document: the keys it may hold beside the first ones and `next`.
+#: Each document: the keys it may hold beside the first ones and `next`.
 DOCUMENTS: dict[str, set[str]] = {
     "poisson_break.init-result/1": {"file", "kind", "entry", "cases_file", "tools", "install"},
     "poisson_break.doctor-result/1": {"settings", "target", "kind", "tools", "cases", "run", "key",
@@ -148,7 +146,7 @@ def problems(document: dict[str, Any]) -> list[str]:
     return wrong
 
 
-def test_every_document_shown_holds_the_ruled_fields() -> None:
+def test_every_document_shown_holds_its_schema_s_fields() -> None:
     found = {f"{rel}:{line}": problems(d) for rel, line, d in ours() if problems(d)}
     assert found == {}
 
@@ -174,6 +172,6 @@ STALE = [
 
 @pytest.mark.parametrize("what, document", STALE, ids=[w for w, _ in STALE])
 def test_a_stale_document_is_found(what: str, document: dict[str, Any]) -> None:
-    """The check is a real one: a document written to the fields as they were before the ruling
+    """The check is a real one: a document written to the fields as they were before the change
     is caught."""
     assert problems(document), what

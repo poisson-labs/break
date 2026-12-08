@@ -1,7 +1,7 @@
 """What the release says about Prove and Trace, what the lab reads from a finding file, the release's own check of
 the requirements, and CI's lanes.
 
-Invariants held here (Break — Plan, release compatibility):
+Invariants held here (release compatibility):
 - BK17.3   It runs at the floors and at the newest: CI keeps the suite on 3.11, 3.12 and 3.13 at the newest Prove and
            Trace the resolver takes, and adds one lane on 3.11 at `poisson-prove==0.4.0` and `poisson-trace==0.1.0`,
            inside the existing `ci.yml`; no workflow is added. (Whether the suite passes there is CI's to say.)
@@ -17,8 +17,9 @@ Invariants held here (Break — Plan, release compatibility):
 - BK17.16  The release check reads floors: `release_check.py dist` refuses a `pyproject.toml` that pins Prove or Trace
            with `==`, caps either, or leaves the marker off Trace, naming the requirement, and passes the floors.
 - BK17.18  The copy holds: the files the release changes outside the pages (the project file, the release check,
-           the clean-install script, CI's workflow, and the modules that print the new lines) name no ruling, no
-           session, no module id and no person. The pages are read by the words test (`test_release_words.py`).
+           the clean-install script, CI's workflow, and the modules that print the new lines) name no decision
+           number, no session, no module id and no person. The pages are read by the words test
+           (`test_release_words.py`).
 """
 
 from __future__ import annotations
@@ -293,7 +294,7 @@ CHANGED = ("pyproject.toml", ".github/release/release_check.py", "scripts/clean_
 
 
 @pytest.mark.parametrize("name", CHANGED)
-def test_the_files_the_release_changes_name_no_ruling_session_module_or_person(name: str) -> None:
+def test_the_files_the_release_changes_carry_no_internal_process_words(name: str) -> None:
     lines = (REPO / name).read_text(encoding="utf-8").splitlines()
     found = [f"{name}:{n}: {line.strip()}" for n, line in enumerate(lines, 1) if PROCESS.search(line)]
     assert found == [], found

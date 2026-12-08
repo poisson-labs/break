@@ -1,8 +1,8 @@
 """A fault of the user's own is named in `[vary] tools`, hunted and confirmed.
 
-Taylor's ruling (2026-11-09, `evidence/bk11/open-points.md` 11A-22): reading the settings takes a tool fault's name
+11A-22: reading the settings takes a tool fault's name
 the catalogue lacks and leaves it to the load step. When `doctor` or `hunt` has imported the target, whose module
-registers the fault (spec §11.1), a name still unknown is refused there, before any run, naming it. Reading still
+registers the fault, a name still unknown is refused there, before any run, naming it. Reading still
 imports no target (BK4.6). And the release carries the example: `init --example own-fault`, offline, with no key,
 found and confirmed, a confirmed finding naming the user's fault.
 

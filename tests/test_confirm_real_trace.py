@@ -1,8 +1,8 @@
-"""One confirm and one recheck end to end on the installed Trace itself, with no stand-in (plan BK7.14's "one
+"""One confirm and one recheck end to end on the installed Trace itself, with no stand-in (BK7.14's "one
 end-to-end case with Trace installed": the one test here that calls the installed Trace for real).
 
 Like BK0's tests that read Trace, it is red while no Trace is installed: Break pins Trace at a commit on GitHub until
-Trace is on PyPI (ruling 1 of `evidence/bk7/open-points.md`). Break's numbers are held to a direct call of the installed
+Trace is on PyPI. Break's numbers are held to a direct call of the installed
 Trace on the same two stored arms, on the same machine, which is exact (BK7.5). It also holds the recorded documents
 the other tests read to what Trace prints today: the same runs give the same verdicts, and the same p-values to within
 a relative 1e-9, since Trace's last digits differ between the machine the documents were recorded on and another

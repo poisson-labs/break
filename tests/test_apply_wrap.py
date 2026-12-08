@@ -1,13 +1,13 @@
-"""`wrap(tool_name, fn)`: the one function call a `rollout` target adds per tool (spec §7.1, plan
-yes/no 1), and how a wrapped tool finds its run.
+"""`wrap(tool_name, fn)`: the one function call a `rollout` target adds per tool, and how a wrapped tool
+finds its run.
 
-Invariants pinned here (Break — Plan, the applying module):
+Invariants pinned here (the applying module):
 - BK2.1 to BK2.4 hold through `wrap` as they do through `Session.call`.
 - BK2.2 through `wrap`: a target with its tools wrapped runs the same under the control, and the same
   with no Break at all, so a user can leave the wrapping in.
 
-How a wrapped tool finds its session is ruling 11; what happens to a tool that is `async def` is
-ruling 12. How the agent's arguments reach a stand-in is ruling 4.
+How a wrapped tool finds its session, what happens to a tool that is `async def`, and how the agent's
+arguments reach a stand-in are held here.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def lookup(order: int, carrier: str = "usual") -> dict[str, Any]:
 
 
 def test_a_wrapped_tool_with_no_run_open_is_the_tool() -> None:
-    """Ruling 11. A target's tools are wrapped where it defines them, which may be at import, and the
+    """A target's tools are wrapped where it defines them, which may be at import, and the
     target is still an ordinary program when Break is not running it."""
     tool = Tool("answer")
     assert apply().wrap("a", tool)(query="x") == "answer"
@@ -118,7 +118,7 @@ def test_a_tool_with_arguments_that_cannot_be_named_is_called_as_the_agent_calle
 
 
 def test_positional_arguments_reach_a_fault_by_their_names(with_a_watching_fault: Any) -> None:
-    """Ruling 11. `CallContext.args` is a mapping, `duplicate_write` compares arguments, and `f(7)` and
+    """`CallContext.args` is a mapping, `duplicate_write` compares arguments, and `f(7)` and
     `f(order=7)` are the same call."""
     c, a, watched = with_a_watching_fault
     s = a.Session(c.parse("tool:lookup#*=watch"), seed=1, tools={"lookup": "read"})
@@ -205,7 +205,7 @@ def test_two_runs_on_two_threads_keep_their_own_calls() -> None:
 
 
 def test_a_call_from_a_thread_the_agent_started_reaches_its_run() -> None:
-    """Ruling 11. An agent that calls tools in parallel starts threads of its own, and a call there that
+    """An agent that calls tools in parallel starts threads of its own, and a call there that
     missed its session would run the real tool with no fault and no record: the hunt would report a
     condition as not failing when it was never applied."""
     tool = Tool("answer")
@@ -219,7 +219,7 @@ def test_a_call_from_a_thread_the_agent_started_reaches_its_run() -> None:
 
 
 def test_a_call_that_cannot_be_told_from_two_open_runs_is_an_instrument_error() -> None:
-    """Ruling 11, and §11.2 invariant 2: a call that may have bypassed its session is reported, not
+    """A call that may have bypassed its session is reported, not
     run. This takes two runs open at once and a thread neither of them started."""
     tool = Tool("answer")
     wrapped = apply().wrap("stray_tool", tool)
@@ -268,7 +268,7 @@ def test_parallel_calls_number_every_call_once() -> None:
 
 
 # ---------------------------------------------------------------------------
-# a tool that is async def (ruling 12)
+# a tool that is async def
 # ---------------------------------------------------------------------------
 
 

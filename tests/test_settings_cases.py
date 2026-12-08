@@ -1,12 +1,12 @@
 """Reading the case file, and what it hands over.
 
-Invariant pinned here (Break — Plan, the settings module):
+Invariant pinned here (the settings module):
 - BK4.5 Cases: a line without `input` is refused with its line number; ids are unique, and a case without one is
         numbered; an `expect` key not offered is refused. `read_cases` hands a case over as a mapping, which is all
-        `Session.case` takes (BK2.13). The catalogue's ruling 9 left this open; plan BK4.5 closed it.
+        `Session.case` takes (BK2.13).
 
-And yes/nos 8, 9 and 10 (Taylor, 2026-11-04, `evidence/bk4/open-points.md`): a case's other keys are kept; a number is the case's place,
-as text; a blank line is skipped and counted; an empty file and an `input` that is not non-empty text are refused.
+And: a case's other keys are kept; a number is the case's place, as text; a blank line is skipped and counted; an
+empty file and an `input` that is not non-empty text are refused.
 """
 
 from __future__ import annotations
@@ -69,16 +69,17 @@ def test_a_case_is_handed_over_as_a_mapping(tmp_path: Path) -> None:
     ("variants", ["Where is it?", "Order 7, where?"]),
     ("turns", ["Hi", "Where is order 7?", "Thanks"]),
 ])
-def test_every_field_the_spec_lists_comes_through_as_written(tmp_path: Path, field: str, value: Any) -> None:
+def test_every_documented_field_comes_through_as_written(tmp_path: Path, field: str, value: Any) -> None:
     [case] = read(tmp_path, [json.dumps({"input": "x", field: value})])
     assert case[field] == value
     assert case["input"] == "x"
 
 
 @pytest.mark.parametrize("key, value", [("customer_tier", "gold"), ("expct", {"calls": ["a"]}), ("nested", {"a": [1, {"b": None}]}), ("count", 3)])
-def test_a_key_the_spec_does_not_list_is_kept_and_handed_over(tmp_path: Path, key: str, value: Any) -> None:
-    """Yes/no 8: §7.1 gives a `rollout` target "the case's own mapping as `cfg`", so a target's own keys have to get through, and
-    through the applier too. Only inside `expect` are unknown keys refused. A misspelt `expect` is such a key: nothing here can tell."""
+def test_an_undocumented_key_is_kept_and_handed_over(tmp_path: Path, key: str, value: Any) -> None:
+    """A `rollout` target is given the case's own mapping as `cfg`, so a target's own keys have to get through, and
+    through the applier too. Only inside `expect` are unknown keys refused. A misspelt `expect` is such a key: nothing
+    here can tell."""
     [case] = read(tmp_path, [json.dumps({"input": "x", key: value})])
     assert case[key] == value
     assert session().case(case)[key] == value
@@ -120,7 +121,7 @@ def test_a_scripted_conversation_comes_from_the_cases_own_turns(tmp_path: Path) 
 
 
 def test_the_catalogues_own_functions_take_a_case_as_it_comes(tmp_path: Path) -> None:
-    """The catalogue's ruling 9: operators and moves take the mapping of the JSON line."""
+    """Operators and moves take the mapping of the JSON line."""
     [case] = read(tmp_path, [json.dumps({"input": "One sentence here. Another sentence there.", "turns": ["a", "b"]})])
     c = changes()
     assert sorted(c.reordered(case, seed=1).replace(".", "").split(" ")) == sorted(case["input"].replace(".", "").split(" "))
@@ -128,7 +129,7 @@ def test_the_catalogues_own_functions_take_a_case_as_it_comes(tmp_path: Path) ->
 
 
 def test_a_cases_id_is_what_the_record_and_the_marker_can_take(tmp_path: Path) -> None:
-    """Spec §6.4: the case's id is written into the record, and the marker comes from the hunt and the case."""
+    """The case's id is written into the record, and the marker comes from the hunt and the case."""
     for case in read(tmp_path, [GOOD, json.dumps({"input": "x", "id": "named"})]):
         assert isinstance(case["id"], str) and case["id"]
         assert changes().marker(hunt="h", case=case["id"])
@@ -227,7 +228,7 @@ def test_cases_without_ids_are_numbered_so_that_every_id_differs(tmp_path: Path)
 
 
 def test_the_numbering_is_the_same_on_every_read(tmp_path: Path) -> None:
-    """Arms line up by case (plan BK5.5): an id that moved between two reads would line up nothing."""
+    """Arms line up by case (BK5.5): an id that moved between two reads would line up nothing."""
     lines = [GOOD, '{"input": "x", "id": "named"}', GOOD]
     assert [c["id"] for c in read(tmp_path, lines)] == [c["id"] for c in read(tmp_path, lines)]
 
@@ -310,13 +311,13 @@ def test_an_expect_that_is_no_table_is_refused_with_its_line_number(tmp_path: Pa
 @pytest.mark.parametrize("field", ["calls", "never_calls"])
 @pytest.mark.parametrize("value", ['"a"', "7", "true", "null", '{"a": 1}', "[1]", '["a", 1]', '[["a"]]', "[null]"])
 def test_expected_calls_that_are_no_list_of_text_are_refused_with_the_line_number(tmp_path: Path, field: str, value: str) -> None:
-    """The failure check's ruling 34: cheaper refused here, by line, than met by `judge` as an instrument error on every run."""
+    """Cheaper refused here, by line, than met by `judge` as an instrument error on every run."""
     refused_line(tmp_path, [GOOD, f'{{"input": "x", "expect": {{"{field}": {value}}}}}'], 2)
 
 
 @pytest.mark.parametrize("value", ["7", "true", "null", '["a"]', '{"a": 1}'])
 def test_a_reply_contains_that_is_not_one_string_is_refused_with_the_line_number(tmp_path: Path, value: str) -> None:
-    """The failure check's ruling 34, and its 21: one string, so a list of them is refused too."""
+    """One string, so a list of them is refused too."""
     refused_line(tmp_path, [GOOD, f'{{"input": "x", "expect": {{"reply_contains": {value}}}}}'], 2)
 
 
@@ -327,7 +328,7 @@ def test_one_bad_expectation_beside_good_ones_is_refused(tmp_path: Path) -> None
 @pytest.mark.parametrize("field", ["variants", "turns"])
 @pytest.mark.parametrize("value", ['"not a list"', "7", '{"a": 1}', "[1, 2]", "true"])
 def test_variants_or_turns_that_are_no_list_of_text_are_refused_with_the_line_number(tmp_path: Path, field: str, value: str) -> None:
-    """§9.4: "a `variants` list, and `turns` for a scripted conversation". The operators read them as text, so any
+    """A `variants` list, and `turns` for a scripted conversation. The operators read them as text, so any
     other shape would first be seen by a run."""
     refused_line(tmp_path, [GOOD, f'{{"input": "x", "{field}": {value}}}'], 2)
 

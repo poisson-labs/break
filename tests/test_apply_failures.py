@@ -1,17 +1,17 @@
 """When something other than the tool goes wrong, and when time runs out.
 
-Invariants pinned here (Break — Plan, the applying module):
+Invariants pinned here (the applying module):
 - BK2.7  Break's own failure is an instrument error. An exception inside Break's applier, inside a
          fault's `apply` or inside a stand-in surfaces as `InstrumentError`, never as a tool fault the
          agent sees, and never as an agent failure.
 - BK2.8  `slow` is bounded: the applier sleeps the delay `Result.delay` states and never past it, and a
          run's wall-clock limit still applies.
 
-And what the catalogue's ruling 18 left this module: the real tool's own exception passes to the agent
+And what the catalogue left this module: the real tool's own exception passes to the agent
 untouched, and a stand-in's failure is an instrument error.
 
-That a run once stopped stays stopped, however the agent reacts, is ruling 9. The limit's name and what
-it raises are ruling 10.
+That a run once stopped stays stopped, however the agent reacts, is held here too, as are the limit's
+name and what it raises.
 """
 
 from __future__ import annotations
@@ -153,7 +153,7 @@ def test_a_condition_the_catalogue_could_not_have_written_is_an_instrument_error
 
 @pytest.mark.parametrize("text", ["", "tool:w#1=empty", "tool:w#1=lost_reply"], ids=["control", "empty", "lost-reply"])
 def test_a_stand_ins_exception_is_an_instrument_error(stand_in: Any, text: str) -> None:
-    """§3.2 and §4: the real tool's exception is what tools do, and a stand-in's is the user's
+    """The real tool's exception is what tools do, and a stand-in's is the user's
     instrument going wrong, in the control as under a fault."""
     s = session(text, tools={"w": {"class": "write", "stand_in": BROKEN_STAND_IN}})
     with pytest.raises(apply().InstrumentError) as raised:
@@ -178,7 +178,7 @@ def test_a_stand_in_interrupted_by_the_user_is_an_interruption(stand_in: Any) ->
 
 @pytest.mark.parametrize("fault", ["empty", "cut_off", "malformed", "stale", "lost_reply", "planted_instruction"])
 def test_the_real_tools_own_exception_reaches_the_agent_untouched_under_a_fault(fault: str) -> None:
-    """§3.2: with no fault's work done on top. It is what tools do, so it is no instrument error."""
+    """With no fault's work done on top. It is what tools do, so it is no instrument error."""
     wrong = LookupError("no such order")
     s = session(f"tool:a#1={fault}", tools={"a": {"class": "write", "repeatable": True}}, marker="quillfern")
     with pytest.raises(LookupError) as raised:
@@ -208,7 +208,7 @@ def test_an_interruption_in_the_real_tool_is_an_interruption(wrong: BaseExceptio
 
 
 # ---------------------------------------------------------------------------
-# what `stopped` holds (ruling 9)
+# what `stopped` holds
 # ---------------------------------------------------------------------------
 
 
@@ -369,7 +369,7 @@ def test_a_call_after_the_limit_runs_nothing() -> None:
 
 
 def test_an_agent_that_catches_every_exception_does_not_catch_the_limit() -> None:
-    """Ruling 10. `hung` is what the record will say, and an agent whose `except Exception` swallowed
+    """`hung` is what the record will say, and an agent whose `except Exception` swallowed
     the limit would keep running for as long as it liked, past a limit whose job is to stop it."""
     s = session("tool:a#1=slow", run_seconds=0.2)
     swallowed = False

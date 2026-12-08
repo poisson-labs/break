@@ -1,8 +1,8 @@
 """The confirm module's names, and what its source may and may not do.
 
-Plan §2 item 5 and spec §5.5: Break computes no statistic. Any test, interval, detection limit or adjustment comes
-from Trace's command or from a function of Prove. Plan BK7's public names, with what rulings 5 to 9, 14, 16 and 17
-of `evidence/bk7/open-points.md` add. Ruling 4: Trace is a command, run as `python -m poisson_trace`, never imported.
+Break computes no statistic. Any test, interval, detection limit or adjustment comes from Trace's command or from a
+function of Prove. The public names are held here too. Trace is a command, run as `python -m poisson_trace`, never
+imported.
 
 The behaviour that shows the numbers are read and not computed is in `test_confirm_numbers.py`; here the source.
 """
@@ -37,7 +37,7 @@ def test_the_public_names_are_there() -> None:
 
 
 def test_confirm_error_is_a_value_error() -> None:
-    """Ruling 6: the module's one refusal is a `ValueError`; each refusal's `.reason` is held where it is raised."""
+    """The module's one refusal is a `ValueError`; each refusal's `.reason` is held where it is raised."""
     assert issubclass(confirm_module().ConfirmError, ValueError)
 
 
@@ -53,7 +53,7 @@ def test_the_installed_trace_is_at_or_above_trace_version() -> None:
 
 
 def test_no_module_imports_trace() -> None:
-    """Ruling 4 and spec §6.2: Trace declares its command and JSON as its surface; Break calls the command."""
+    """Trace declares its command and JSON as its surface; Break calls the command."""
     hits = []
     for path in sorted(SRC.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -66,7 +66,7 @@ def test_no_module_imports_trace() -> None:
 
 
 def test_only_the_confirm_module_names_trace_s_command() -> None:
-    """`ask_trace` is "the one place Trace's command is called" (plan BK7): no other module names it."""
+    """`ask_trace` is "the one place Trace's command is called" (BK7): no other module names it."""
     naming = sorted(p.name for p in SRC.rglob("*.py")
                     if "poisson_trace" in p.read_text(encoding="utf-8") and p.name != "confirm.py")
     assert naming == []

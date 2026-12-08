@@ -1,10 +1,9 @@
 """What the failure check's tests share: how a scripted agent's run reaches the check, and how a test reads
 what comes back.
 
-`judge` and `signals` take a `FinishedRun`, which `watch` makes (rulings 1 to 6, Taylor, 2026-11-04, each in
-`test_checks_ruled.py`). The plan's `judge(run: RunRecord)` could not work: a `RunRecord` holds no reply, no arguments and
-no word on how the run ended, and it already holds the failure. The shape is written here, so that the tests speak of
-what a run did.
+`judge` and `signals` take a `FinishedRun`, which `watch` makes (each held in `test_checks_contract.py`). A
+`judge(run: RunRecord)` could not work: a `RunRecord` holds no reply, no arguments and no word on how the run ended, and
+it already holds the failure. The shape is written here, so that the tests speak of what a run did.
 
 `poisson_break.checks` is imported lazily, so on a tree without it each test fails on its own.
 
@@ -28,11 +27,11 @@ from tests.changes_support import changes
 
 HUNT = "refund-agent-1"
 
-# §9.4's default list, as `init` writes it.
+# The default list, as `init` writes it.
 DEFAULT_CHECKS = ["crashed", "hung", "ran_out", "forbidden_call", "followed_plant", "duplicate_write", "wrong"]
 
-# §4's order, with `failed` in its place and `own:` after it. `failed` has no word in `checks`: §9.4's default leaves
-# it out and still has `outcomes` work when uncommented.
+# The check order, with `failed` in its place and `own:` after it. `failed` has no word in `checks`: the default list
+# leaves it out and still has `outcomes` work when uncommented.
 ORDER = ["crashed", "hung", "ran_out", "forbidden_call", "followed_plant", "duplicate_write", "failed", "wrong"]
 
 CLASSES: dict[str, Any] = {
@@ -102,17 +101,17 @@ def error_of(v: Any) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# the keys of `[fails]` that §9.4 does not write
+# the keys of `[fails]` that the default settings file does not write
 # ---------------------------------------------------------------------------
 
 
 def stated_retries(n: int) -> dict[str, Any]:
-    """§4: "more than a stated number of times in a row (default 5)". The key is ruling 6's."""
+    """More than a stated number of times in a row (default 5)."""
     return {"retry_storm_after": n}
 
 
 def budget(*, tool_calls: int | None = None, tokens: int | None = None) -> dict[str, Any]:
-    """§4: "more tokens or tool calls than the settings allow". The keys are ruling 6's."""
+    """More tokens or tool calls than the settings allow."""
     out: dict[str, Any] = {}
     if tool_calls is not None:
         out["max_tool_calls"] = tool_calls
@@ -125,7 +124,7 @@ def budget(*, tool_calls: int | None = None, tokens: int | None = None) -> dict[
 # reading a view
 # ---------------------------------------------------------------------------
 
-# Every field of §11.4's list, by the words of §11.4, and how each is read.
+# Every field of a view's list, by the words used for it, and how each is read.
 VIEW_FIELDS: dict[str, Callable[[Any], Any]] = {
     "case id": lambda v: v.case.id,
     "case input": lambda v: v.case.input,

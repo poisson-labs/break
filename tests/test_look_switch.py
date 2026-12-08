@@ -1,6 +1,6 @@
 """When output is pretty and when it is plain.
 
-Invariant pinned here (Break — Plan, the look layer):
+Invariant pinned here (the look layer):
 - BK12.2  Pretty runs only when stdout and stderr are both terminals, `NO_COLOR` is unset or empty, `CI` is
           unset, `TERM` is not `dumb`, stdout is UTF-8, and neither `--json` nor `--plain` was given; each
           condition alone forces plain, shown one at a time.
@@ -11,8 +11,8 @@ system's answer. Then the same conditions end to end, in a child that prints thr
 Two readings the copies of the standard agree on, written down because each is an easy mistake: `CI` set to
 anything, empty included, is set; `TERM` unset is not `dumb`.
 
-Two the copies disagreed on, ruled: `NO_COLOR` set and empty counts as unset, and both streams must be terminals.
-And one the spec did not decide, ruled: `mode_for` stops reading flags at `--`, since a word after it is an argument.
+Two the copies disagreed on: `NO_COLOR` set and empty counts as unset, and both streams must be terminals.
+And one more: `mode_for` stops reading flags at `--`, since a word after it is an argument.
 """
 
 from __future__ import annotations
@@ -250,7 +250,7 @@ def test_no_color_is_the_whole_rendering_not_only_its_colour(name: str, env: dic
     assert (ran.exit, ran.out, ran.err) == (0, plain.out, plain.err), ran
 
 
-# ---------- as ruled ----------
+# ---------- the edge readings ----------
 
 
 def test_no_color_set_and_empty_counts_as_unset(streams: Open) -> None:

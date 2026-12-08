@@ -1,15 +1,15 @@
 """The examples: small agents with scripted models, each written out by `init --example NAME`, each
 run offline from the installed command with no key, each finding and confirming something.
 
-Invariant held here (Break — Plan, the release pass):
+Invariant held here (the release pass):
 - BK11.2  The examples are in the wheel or fetched by a documented command, and run with no key.
 
-Taylor's rulings (2026-11-09, `evidence/bk11/open-points.md`): 11A-2, the examples ride in the
+Held here: 11A-2, the examples ride in the
 wheel and `init --example NAME` writes one into the folder (its own tests are in
 `test_release_init_example.py`); 11A-3, each example's hunt is `found` and its `confirm` is
 `confirmed`. And five more examples in the release, each offline with no key against a scripted
 model, written out the same way, each finding and confirming something. Three of the five are
-held here; the other two cannot be built on this core as it stands and are owed as open points,
+held here; the other two cannot be built on this core as it stands and are not built yet,
 with no test (11A-21: the conversation moves need a way in that can play turns, and `rollout`
 cannot; 11A-22: a fault of the user's own cannot be named in `[vary] tools`, which is checked
 against the catalogue before the module that registers the fault is imported).
@@ -23,10 +23,10 @@ against the catalogue before the module that registers the fault is imported).
 
 **An example** is a folder directly under `examples/` holding `break.toml`, its cases and its
 agent; its `init --example` word is the folder's name; its way in is `[target] kind`. **A way in
-that exists** is one of spec §7.1's six kinds whose way in this Break has (`way_in_installed` is
-true; `install_command` is `None` for every kind in this release, which publishes no extra). **The full loop's fix** (definition D6, `evidence/bk11/open-points.md`): the folder holds,
-beside the agent's module `<module>.py` (the module `[target] entry` names), `<module>_fixed.py`,
-the agent as fixed, and the fix is copying it over `<module>.py`.
+that exists** is one of the six kinds of target whose way in this Break has (`way_in_installed` is
+true; `install_command` is `None` for every kind in this release, which publishes no
+extra). **The full loop's fix** (definition D6): the folder holds, beside the agent's module `<module>.py` (the
+module `[target] entry` names), `<module>_fixed.py`, the agent as fixed, and the fix is copying it over `<module>.py`.
 
 Every example, in an empty folder outside the checkout: `init --example NAME` writes it; the
 installed `doctor` is ready; `hunt --yes` is `found`; no control run crashed; `confirm --yes` is
@@ -51,9 +51,9 @@ from tests.conftest import REPO, Ran, console_script, guarded_env
 
 EXAMPLES = REPO / "examples"
 PROBE = REPO / "tests" / "release_probe"
-#: Spec §7.1's six kinds of target.
+#: The six kinds of target.
 KINDS = ("rollout", "openai-agents", "langgraph", "crewai", "mcp", "command")
-#: The examples the rulings name that this core can carry, by their `init --example` word.
+#: The named examples that this core can carry, by their `init --example` word.
 NAMED = ("desk", "full-loop", "stand-in", "own-check")
 
 
@@ -210,7 +210,7 @@ def test_every_way_in_that_exists_has_an_example_and_no_other_does() -> None:
     assert kinds <= set(ways_in()), {"for a way in this Break lacks": sorted(kinds - set(ways_in()))}
 
 
-def test_the_examples_the_rulings_name_are_there() -> None:
+def test_the_named_examples_are_there() -> None:
     assert set(NAMED) <= set(examples()), sorted(set(NAMED) - set(examples()))
 
 

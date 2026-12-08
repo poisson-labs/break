@@ -1,6 +1,6 @@
 """The README's first screen: install, `init`, `hunt`, `confirm`, in that order.
 
-From Break — Plan, the release pass ("Builds"): a README whose first screen is install,
+A README whose first screen is install,
 `init`, `hunt`, `confirm`. Read through the commands the README marks (`tests/release_docs.py`,
 rules 1 to 4): of the README's marked commands that are Break's own (an install of the
 requirement `poisson-break`, or `poisson-break VERB`), the first four are an install, `init`,
@@ -8,7 +8,7 @@ requirement `poisson-break`, or `poisson-break VERB`), the first four are an ins
 `confirm`. The install is of the published name, so a README that still installs from the
 checkout (`pip install .`) does not pass.
 
-Taylor's rulings (2026-11-09, `evidence/bk11/open-points.md`):
+Also held:
 - 11A-2: the first screen's `init` is `init --example NAME`, writing an example the README's
   reader has with the wheel, so the four run offline with no key.
 - 11A-4: the four commands sit before the README's first `##` heading and within its first 40

@@ -1,9 +1,8 @@
 """S2: a hunt taken up without prices estimates over the runs it has left.
 
-Ruled 2026-11-09 (Break — Decisions; `evidence/bk8f/README.md` S2): R6 ruled the priced case. Without prices the plan
-of a hunt taken up still said "at most 60 runs" beside `runs` 59. Held here: the estimate counts what is left, not
-the whole plan; and once the hunt's control has run, the estimate times those runs at what one control run took, as
-`confirm` does, and its source names the control's seconds a run. `dollars` stays null.
+Without prices the plan of a hunt taken up still said "at most 60 runs" beside `runs` 59. Held here: the estimate
+counts what is left, not the whole plan; and once the hunt's control has run, the estimate times those runs at what
+one control run took, as `confirm` does, and its source names the control's seconds a run. `dollars` stays null.
 
 Each hunt is stopped by a dollar cap, then taken up under the same settings with the prices and the cap taken out:
 the settings handed in apply from then on, so the hunt taken up has no prices.

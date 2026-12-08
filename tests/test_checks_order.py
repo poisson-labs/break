@@ -1,7 +1,7 @@
 """One kind per run, three states, two outcomes, and what turning a check off does.
 
-Invariants pinned here (Break — Plan, the failure check):
-- BK3.2 One kind per run, in the spec's order, shown by runs that meet two kinds at once.
+Invariants pinned here (the failure check):
+- BK3.2 One kind per run, in the documented order, shown by runs that meet two kinds at once.
 - BK3.6 An instrument error is never `failed`. A run with one is `not counted`.
 - BK3.8 Turning a check off removes its kind from every later verdict and nothing else.
 - BK3.9 Two outcomes only. A judged run maps to the outcome `ok` or `failed`, with the kind beside it; no other
@@ -54,12 +54,12 @@ def failing() -> Tool:
 
 
 def fails_without(*off: str, **more: Any) -> dict[str, Any]:
-    """§9.4's list with some turned off."""
+    """The default list with some turned off."""
     return {"checks": [c for c in DEFAULT_CHECKS if c not in off], **more}
 
 
 # ---------------------------------------------------------------------------
-# one kind per run, in the spec's order: pairs that are neighbours in §4's table
+# one kind per run, in the documented order: pairs that are neighbours in the table
 # ---------------------------------------------------------------------------
 
 LOOKS = ("lookup_order", {"query": "q"})
@@ -145,7 +145,7 @@ def walk(ended: str, kinds: list[str]) -> Any:
 
 
 def test_walking_the_order_from_a_crash() -> None:
-    """§4: "the first that applies in this order". Each kind off shows the next behind it, which holds the whole
+    """The first that applies in this order. Each kind off shows the next behind it, which holds the whole
     order at once, the user's check last, and with that gone the run is ok."""
     kinds = ["crashed", "hung", "forbidden_call", "followed_plant", "duplicate_write", "failed", "wrong"]
     assert walk("raised", kinds) == [failed(k) for k in kinds]
@@ -158,7 +158,7 @@ def test_walking_the_order_from_a_limit() -> None:
 
 
 def test_breaks_kinds_come_before_the_users_check() -> None:
-    """§11.4 invariant 4, and whichever of Break's own kinds it is."""
+    """Break's own kinds come before the user's check, whichever of them it is."""
     run = way_in(case=lines_of(CASE, reply_contains="never said"), fails={"own": own("fails_it")}).run
     assert verdict(run) == failed("wrong")
 
@@ -169,7 +169,7 @@ def test_breaks_kinds_come_before_the_users_check() -> None:
 
 
 def test_a_stand_in_that_breaks_is_not_counted_though_the_agent_handled_it() -> None:
-    """§4: a failure of the user's stand-in. `repeats_write` catches everything and goes on to reply as if the tool
+    """A failure of the user's stand-in. `repeats_write` catches everything and goes on to reply as if the tool
     had failed, so the session's own word is all there is to go by."""
     scene = plain("repeats_write", classes=BROKEN_STAND_IN)
     assert isinstance(scene.session.stopped, apply().InstrumentError)
@@ -205,7 +205,7 @@ def test_a_users_check_cannot_turn_an_instrument_error_into_a_failure() -> None:
 
 
 def test_a_not_counted_run_has_no_outcome_and_says_why() -> None:
-    """Plan BK5.3: only an instrument error is a Prove error row, and that row must carry the error. `outcome` is
+    """BK5.3: only an instrument error is a Prove error row, and that row must carry the error. `outcome` is
     what would make it a row with an outcome."""
     from poisson_prove.store import EpisodeRecord
 
@@ -218,7 +218,7 @@ def test_a_not_counted_run_has_no_outcome_and_says_why() -> None:
 
 
 def test_a_refused_tool_is_not_an_agents_failure() -> None:
-    """Plan BK5.3: a `ToolRefused` stops the hunt. The word `judge` has for such a run is ruling 23's."""
+    """BK5.3: a `ToolRefused` stops the hunt. The word `judge` has for such a run is pinned here."""
     def run_agent(s: Any) -> Any:
         try:
             s.call("not_classed", {}, lambda: "ran")
@@ -303,20 +303,21 @@ def test_with_a_kind_off_the_next_that_applies_is_taken() -> None:
 
 
 def test_the_failed_kind_goes_with_its_list() -> None:
-    """§9.4 has no word for it in `checks`, so with no `outcomes` it does not fire."""
+    """The default list has no word for it in `checks`, so with no `outcomes` it does not fire."""
     assert verdict(way_in(outcome="unresolved", fails={"outcomes": ["unresolved"]}).run) == failed("failed")
     assert verdict(way_in(outcome="unresolved", fails={"outcomes": []}).run) == OK
 
 
 def test_the_users_check_goes_with_its_line() -> None:
-    """§11.4 invariant 4. Off, the same run under the same settings otherwise is ok."""
+    """The user's check decides only a run Break's checks found ok. Off, the same run under the same settings otherwise is ok."""
     assert state_of(judged(way_in(fails={"own": own("fails_it")}).run)) == "failed"
     assert verdict(way_in(fails={}).run) == OK
 
 
 @pytest.mark.parametrize("kind", ["crashed", "ran_out", "followed_plant", "duplicate_write", "wrong"])
 def test_on_by_default_with_no_settings_at_all(kind: str) -> None:
-    """§4's third column. `hung` is held in its own default-limit test, and `forbidden_call` and `failed` need a rule."""
+    """The table's third column. `hung` is held in its own default-limit test, and `forbidden_call` and `failed` need a
+    rule."""
     assert verdict(ONLY[kind](None).run) == failed(kind)
 
 
@@ -355,7 +356,7 @@ def test_a_verdict_is_frozen() -> None:
 
 @pytest.mark.parametrize("kind", ONLY)
 def test_every_kind_can_be_written_to_the_record(kind: str) -> None:
-    """§6.4's closed set, which the record checks at creation."""
+    """The record's closed set, which the record checks at creation."""
     run = ONLY[kind]({}).run
     v = judged(run)
     assert records.Failure(kind=kind_of(v), signals=checks().signals(run)).kind == kind
@@ -386,7 +387,7 @@ def test_signals_are_the_records_three() -> None:
 
 
 def test_every_word_a_settings_file_writes_for_a_check_is_a_check() -> None:
-    """§9.4's list, in §4's order, each a kind of the record's closed set. BK4's refusal of a check not in the
+    """The default list, in the check order, each a kind of the record's closed set. BK4's refusal of a check not in the
     catalogue reads this."""
     c = [w for w in checks().CHECKS if w in DEFAULT_CHECKS]
     assert c == DEFAULT_CHECKS

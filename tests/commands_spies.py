@@ -1,6 +1,6 @@
 """A library name stood in for in the command's child process, so a test can see the command use it.
 
-Taylor's yes to BK8 points 37, 39 and 40 (2026-11-07) gave the command three public names to take what it needs from:
+The command takes what it needs from three public names:
 `Replayed.error` for a replay that was not counted, `hunt.run_once` for `doctor --run`, and `settings.install_command`
 for `init`'s install command. A test holds the command to each by standing in for it with an answer no other source
 could give, and reading that answer in what the command printed.
@@ -48,7 +48,7 @@ def run_once(settings, *, target, case):
 _hunt.run_once = run_once
 '''
 
-#: `hunt.run_once` stood in for: the case is not run, and a tool no settings file names is refused (point 42).
+#: `hunt.run_once` stood in for: the case is not run, and a tool no settings file names is refused.
 RUN_ONCE_REFUSED = '''
 import poisson_break.hunt as _hunt
 from poisson_break.apply import ToolRefused as _ToolRefused
@@ -64,7 +64,7 @@ _hunt.run_once = run_once
 '''
 
 #: `changes.check_capabilities` stood in for: every change is one the way in can make, so `doctor` gets past the
-#: conversation's moves on a `rollout` target and on to its run (point 46). Put before another body.
+#: conversation's moves on a `rollout` target and on to its run. Put before another body.
 CAPABILITIES_TAKEN = '''
 import poisson_break.changes as _changes
 

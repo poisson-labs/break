@@ -1,7 +1,6 @@
-"""Point 11: every field of every verb's `--json` document, and each schema's name.
+"""Every field of every verb's `--json` document, and each schema's name.
 
-Ruled 2026-11-08 (Break — Decisions; `evidence/bk8f/field-tables.md`, marked ruled): the tables are the documents'
-fields, with F1, F2, F4 to F10, F13 and F14 changed as recommended, F11 and F12 as they are. What changed:
+The tables are the documents' fields. What changed:
 
 - F1  `init`'s case file is `cases_file`, not `cases`.
 - F2  In every plan `runs` is what the plan may make from here; no plan has `left`.
@@ -9,17 +8,17 @@ fields, with F1, F2, F4 to F10, F13 and F14 changed as recommended, F11 and F12 
 - F4  `confirm --repeats`'s plan counts as `candidates` the candidates it asks about again.
 - F5  Each tested candidate and each rechecked finding carries `no_outcome` (the cases with no outcome in an arm, in
       the cases' order) and `left_out` (Trace's counts).
-- F6  Taken back (R7, 2026-11-08): `gap_days` stays rounded as the screen prints it, since Trace's gap moves between
+- F6  Not changed: `gap_days` stays rounded as the screen prints it, since Trace's gap moves between
       two readings of one recheck and two frozen tests hold those two documents byte for byte the same.
 - F7  The listing's `control` is null while the control is not finished.
 - F8  A Ctrl-C document carries the stop's keys: `reason` `interrupted`, `arm`, `kept`, `unclassed`. For `confirm` and
-      `recheck` (R5, 2026-11-08) `kept` is the rows the interrupted stage's own arms hold (the recheck's both sides
+      `recheck` `kept` is the rows the interrupted stage's own arms hold (the recheck's both sides
       under `--old`), `arm` the arm whose run was interrupted, and the stop's sentence names the number, as `hunt`'s.
 - F9  Every `not ready` document carries `key`, `line` and `unclassed`, null or empty where they do not apply.
 - F10 Each plan has its verb's schema: `poisson_break.<verb>-plan/1`.
 - F13 `confirm` names the finding files it wrote, as `wrote`, from the project folder.
 - F14 Each plan carries `dollars` beside its estimate, null without prices or before the control has run. A hunt
-      taken up after its control has run, with prices (R6, 2026-11-08), plans its runs left at the control's cost of
+      taken up after its control has run, with prices, plans its runs left at the control's cost of
       one, as `confirm` does, and `dollars` is that number.
 
 **What is held for each document.** Its first keys `schema`, `verdict`, `sentence` (BK8.2), a plan's `estimate` and
@@ -27,11 +26,10 @@ fields, with F1, F2, F4 to F10, F13 and F14 changed as recommended, F11 and F12 
 for itself: the store, the hunt's files, the settings module's plan, the library's own answer. Every document is the
 command's own, made by running it under `--json` on pipes.
 
-R5, R6 and R7 were found writing these and ruled yes as recommended (2026-11-08, `open-points.md`); their tests are
-here.
+F6, F8 and F14 above include changes found while these tables were written; their tests are here too.
 
-`doctor`'s ready document gains `reached`, how each tool is reached, by Taylor's yes to question 11 of the wrapping at
-load spec (spec §12.11, 2026-11-19); what it holds is held in `tests/test_commands_load.py`.
+`doctor`'s ready document gains `reached`, how each tool is reached; what it holds is held in
+`tests/test_commands_load.py`.
 
 `doctor`'s documents gain `trace`, the version of Trace installed beside Break as its `--version` printed it, or null
 when no Trace answered, so a user learns before `confirm` that it needs Trace; what it holds is held in

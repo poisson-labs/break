@@ -43,7 +43,7 @@ DIRECTIONS = ("failed less in new", "failed more in new", "no direction")
 LEFT_OUT = ("not re-run on the old version", "not re-run on the new version", "no outcome on the old version",
             "no outcome on the new version")
 
-# Plan BK7, "Public names (`poisson_break.confirm`)", with the names rulings 5 to 9, 14, 16 and 17 add.
+# Public names (`poisson_break.confirm`).
 PUBLIC_NAMES = ("design", "Design", "confirm", "Confirmation", "Tested", "Finding", "write_finding", "read_finding",
                 "write_candidates", "read_candidates", "reference", "replay", "Replayed", "recheck", "Rechecked",
                 "ask_trace", "ConfirmError", "TRACE_VERSION")

@@ -1,7 +1,7 @@
 """The command on `Hunt.stored()`: it asks the runs module what the store holds, and opens nothing of the store itself.
 
-Ruled 2026-11-08 (R2, option A): the command reads whether the control is finished (`confirm`, `findings`, `recheck`)
-and how much a stopped recheck has left (point 54's plan) through `Hunt.stored()` (`tests/test_hunt_stored.py`), so
+The command reads whether the control is finished (`confirm`, `findings`, `recheck`) and how much a stopped recheck
+has left through `Hunt.stored()` (`tests/test_hunt_stored.py`), so
 that BK8.8's store-wide check (`test_commands_read_stages.py`, `fb0bf64`) holds on a build. Held two ways here:
 
 - **What the command opens**, watched by an audit hook in its child: in six states across the three verbs no frame
@@ -170,7 +170,7 @@ def test_a_control_stored_short_leaves_the_control_out_of_the_listing(finished: 
 
 @pytest.mark.parametrize("body, left", [(RECHECK_BEGUN, "34"), (RECHECK_BEGUN_WITH_OLD, "73")],
                          ids=["the new agent alone", "beside the old agent"])
-def test_point_54_a_recheck_the_stand_in_says_was_begun_is_the_plan(finished: Project, tmp_path: Path,
+def test_a_recheck_the_stand_in_says_was_begun_is_the_plan(finished: Project, tmp_path: Path,
                                                                    body: str, left: str) -> None:
     """Finding 1's 44 runs a side: ten made leaves 34; beside the old agent, whose arm holds five, 34 and 39 leave 73.
     The plan goes on with recheck 1 as it was begun, where the store holds no recheck at all."""

@@ -1,11 +1,10 @@
 """The confirm stage's verdicts, and every number in them Trace's or Prove's.
 
-Plan BK7.5 (every number is Trace's or Prove's, compared with a direct call of each), BK7.6 (the three verdicts on
+BK7.5 (every number is Trace's or Prove's, compared with a direct call of each), BK7.6 (the three verdicts on
 stored arms from a scripted agent), BK7.7 (the correction covers every candidate tested), BK7.9 (a candidate that fails
 less is not confirmed, with a note), BK7.10 (a second confirm is read alone), BK7.17 (an arm with no outcome rows is
-reported, and Trace's `inputs.left_out` shown), BK7.20 (the rows carry their stage); spec §5.5. Rulings 9 to 13 of
-`evidence/bk7/open-points.md`. Candidates are never findings: a `Tested` is never a `Finding`, and only a confirmed
-candidate has one.
+reported, and Trace's `inputs.left_out` shown), BK7.20 (the rows carry their stage).
+Candidates are never findings: a `Tested` is never a `Finding`, and only a confirmed candidate has one.
 
 "Trace's command, called directly" is the stand-in, which answers with what the pinned Trace printed for the same
 counts; "Prove's adjustment, called directly" is `poisson_prove.diff.bh`.
@@ -184,7 +183,7 @@ def test_no_effect_in_a_design_that_could_not_have_seen_one_is_too_small_with_tr
 ])
 def test_the_verdict_is_read_from_trace_s_words(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verdict: str,
                                                 direction: str, p: float, want: tuple[str, str | None]) -> None:
-    """Spec §5.5's three verdicts from Trace's `verdict` and `direction`, the one candidate's p adjusted alone, on
+    """The three verdicts from Trace's `verdict` and `direction`, the one candidate's p adjusted alone, on
     the small scenario's runs."""
     stand_in(monkeypatch, tmp_path, patch={"confirm-1": {"set": {"verdict": verdict, "direction": direction,
                                                                   "test.p": p}}})
@@ -194,7 +193,7 @@ def test_the_verdict_is_read_from_trace_s_words(tmp_path: Path, monkeypatch: pyt
 
 
 # ---------------------------------------------------------------------------
-# BK7.7: the correction covers every candidate tested; ruling 12
+# BK7.7: the correction covers every candidate tested
 # ---------------------------------------------------------------------------
 
 
@@ -228,7 +227,7 @@ def test_a_candidate_that_fails_less_than_the_control_is_not_confirmed_with_a_no
 
 
 # ---------------------------------------------------------------------------
-# ruling 9: what confirm hands back
+# what confirm hands back
 # ---------------------------------------------------------------------------
 
 
@@ -296,7 +295,7 @@ def test_on_progress_goes_on_through_the_reference_arm_and_the_total_grows_by_it
 
 
 # ---------------------------------------------------------------------------
-# BK7.10, ruling 13: asking again
+# BK7.10: asking again
 # ---------------------------------------------------------------------------
 
 
@@ -412,7 +411,7 @@ def test_a_finding_of_a_second_stage_is_numbered_on(tmp_path: Path, monkeypatch:
 
 
 # ---------------------------------------------------------------------------
-# BK7.17, rulings 10 and 11: no outcome
+# BK7.17: no outcome
 # ---------------------------------------------------------------------------
 
 

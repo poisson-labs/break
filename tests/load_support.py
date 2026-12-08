@@ -1,19 +1,19 @@
-"""What the tests of wrapping at load share (spec §12; Break — Plan, the module that wraps tools at load).
+"""What the tests of wrapping at load share (the module that wraps tools at load).
 
-**Every load runs in a child process.** What loading does lasts for the life of the process (spec §12.4: Break does not
+**Every load runs in a child process.** What loading does lasts for the life of the process (Break does not
 put the original back), and whether a tool is reached by `wrap` depends on whether a `wrap` line under its name has run
-in the process (spec §12.4, `Reached.how`; §12.7, way 5). The test process has run many `wrap` lines by the time any
+in the process (`Reached.how`). The test process has run many `wrap` lines by the time any
 test here runs, `lookup_order` among them. So each load is made in a fresh interpreter, under the network guard, by a
 script that prints one JSON document on a line of its own (`child`). A test that only reads the settings file loads
 nothing, and runs in the test process.
 
-**The spec's project** (`my_app`, `spec_project`) is the help desk spec §12 writes its examples about: the tools defined
+**The example project** (`my_app`, `spec_project`) is the help desk the examples are written about: the tools defined
 in `my_app/tools.py`, taken by `from … import` into `my_app/agents.py`, whose `refund_agent(cfg, seed)` is the entry, and
 a stand-in in `my_app/fakes.py`. No file of it holds a Break line. A test writes it into its own folder, changes what it
 needs, and loads it from there.
 
-**The twins and the holders module** are built with the module, in `tests/agents/`, as spec §12.8 names them (plan
-§2, item 2: the build writes the scripted agents and these tests hold them to what they do). What the tests here read of
+**The twins and the holders module** are built with the module, in `tests/agents/` (the build writes
+the scripted agents and these tests hold them to what they do). What the tests here read of
 them, and so what each must be:
 
 - `tests/agents/twins/wrapped/twin_desk.py` and `tests/agents/twins/bare/twin_desk.py`: one scripted agent written twice,
@@ -74,7 +74,7 @@ HOLDERS_TOOLS: dict[str, Any] = {
     "issue_refund": {"class": "write", "repeatable": True},
     "send_email": "off",
 }
-#: The five places of spec §12.8 (BK15.9) for `lookup_order`, in text order.
+#: The five places `lookup_order` is written (BK15.9), in text order.
 LOOKUP_PLACES = tuple(sorted((
     f"{HOLDERS}.tools:lookup_order",
     f"{HOLDERS}.agent:lookup_order",
@@ -89,11 +89,11 @@ CHECK_PLACES = tuple(sorted((
     f"{HOLDERS}.agent:TOOL_LIST[1]",
 )))
 
-#: The three answers of `Reached.how` (spec §12.4).
+#: The three answers of `Reached.how`.
 HOWS = ("at load", "wrap", "not seen")
 
 # ---------------------------------------------------------------------------
-# the spec's project
+# the standard project
 # ---------------------------------------------------------------------------
 
 SPEC_ENTRY = "my_app.agents:refund_agent"
@@ -159,7 +159,7 @@ def refund(request: str) -> str:
     return "Refund issued (stand-in)."
 '''
 
-#: `[tools]` as spec §12.3 writes it.
+#: `[tools]` of the example project.
 SPEC_TOOLS: dict[str, Any] = {
     "lookup_order": {"class": "read", "at": "my_app.tools:lookup_order"},
     "check_policy": {"class": "read", "at": "my_app.tools:check_policy"},
@@ -178,7 +178,7 @@ def write_files(root: Path, files: Mapping[str, str]) -> Path:
 
 
 def spec_project(root: Path, **files: str | None) -> Path:
-    """The spec's `my_app` under `root`; a keyword names a file of the package to replace (`tools`, `agents`,
+    """The standard `my_app` project under `root`; a keyword names a file of the package to replace (`tools`, `agents`,
     `fakes`), or to leave out with `None`, and any other file it holds (`sms="..."` writes `my_app/sms.py`)."""
     held: dict[str, str | None] = {"__init__": "", "tools": TOOLS_PY, "agents": AGENTS_PY, "fakes": FAKES_PY, **files}
     write_files(root, {f"my_app/{name}.py": text for name, text in held.items() if text is not None})
@@ -186,7 +186,7 @@ def spec_project(root: Path, **files: str | None) -> Path:
 
 
 def spec_settings(tools: Mapping[str, Any] | None = None, *, entry: str = SPEC_ENTRY, **more: Any) -> str:
-    """A whole `break.toml` for the spec's project, `[tools]` as spec §12.3 writes it unless given."""
+    """A whole `break.toml` for the example project, with its `[tools]` unless given."""
     return settings_text(entry=entry, tools=SPEC_TOOLS if tools is None else tools, **more)
 
 

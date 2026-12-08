@@ -1,9 +1,8 @@
 """The three ASCII stand-ins, pinned as the look writes them.
 
-Plan BK12.9 and the look's build, ruling 26 (`evidence/bk12/build-choices.md`, ruled 2026-11-05): on a stream that
-cannot encode them, `·`, `–` and `×` are written `-`, `-` and `x`, one character each. The look's frozen tests count a
-stand-in as one character and never spell it, so a build that wrote `dot`, `dash` and `times` passed all of them (the
-surviving planted mistake A05, `evidence/bk12/planted-survivors.md`). This one new test spells them. No frozen test is
+BK12.9: on a stream that cannot encode them, `·`, `–` and `×` are written `-`, `-` and `x`, one character each. The
+look's frozen tests count a stand-in as one character and never spell it, so a build that wrote `dot`, `dash` and
+`times` passed all of them (the surviving planted mistake A05). This one new test spells them. No frozen test is
 changed. It is green the day it lands, since the build already writes them.
 """
 

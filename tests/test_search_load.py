@@ -1,4 +1,4 @@
-"""BK6.11: a strategy is added without editing the core (spec §11.3, ruling 6 of `evidence/bk6/open-points.md`).
+"""BK6.11: a strategy is added without editing the core.
 
 A test-only strategy, found by its import path, runs a search stage end to end, holding to everything `screen` and `random` are
 held to. The same hunt with it absent fails before any run with one line. Each refusal is its type, one line, and an accepted
@@ -85,7 +85,7 @@ def test_an_object_that_can_also_be_called_is_not_called() -> None:
 
 
 def test_loading_a_class_twice_gives_two_objects() -> None:
-    """§11.3 invariant 4: a strategy carries no state from one hunt to the next through Break."""
+    """A strategy carries no state from one hunt to the next through Break."""
     assert search().load_strategy(FIXED) is not search().load_strategy(FIXED)
 
 
@@ -165,7 +165,7 @@ def test_an_absent_strategy_stops_what_would_have_run_before_any_run() -> None:
 
 
 def test_loading_runs_nothing_of_the_strategy_but_its_making(outside: Any) -> None:
-    """Rejected for ruling 18: `load_strategy` does not probe `propose` on a made-up `Seen`, which would run a paid strategy
+    """`load_strategy` does not probe `propose` on a made-up `Seen`, which would run a paid strategy
     on nothing."""
     module = outside("counts_its_calls", "CALLS = []\n\nclass Fixed:\n    def propose(self, seen, budget, *, rng):\n"
                                          "        CALLS.append(1)\n        return []\n")
@@ -278,7 +278,7 @@ class Screen:
 
 
 def test_a_loaded_path_goes_into_the_selection_as_it_was_given() -> None:
-    """§6.4: the strategy's name is "the import path given"."""
+    """The strategy's name is "the import path given"."""
     run = Scripted()
     start = seen(control={"c1": {"lookup_order": 1, "issue_refund": 1, "check_policy": 1}},
                  cat=catalogue(tools=AGENT_TOOLS))
@@ -288,7 +288,7 @@ def test_a_loaded_path_goes_into_the_selection_as_it_was_given() -> None:
 
 
 def test_the_module_does_not_load_an_implementation_until_it_is_named() -> None:
-    """§11: the core never imports an implementation it did not load by name from the settings."""
+    """The core never imports an implementation it did not load by name from the settings."""
     ran = run_python("import sys\nfrom poisson_break import search\nassert 'tests.strategies' not in sys.modules\n"
                      "assert not [n for n in sys.modules if n == 'tests' or n.startswith('tests.')]\nprint('ok')\n")
     assert ran.exit == 0, ran.stderr

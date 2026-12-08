@@ -1,11 +1,11 @@
 """Giving up, retry storms and going over budget: counted beside a run, and failures only if promoted.
 
-Invariant pinned here (Break — Plan, the failure check):
+Invariant pinned here (the failure check):
 - BK3.5 Signals are not failures unless promoted, and each of `gave_up`, `retry_storm` and `over_budget` has a trigger
         and a control. `gave_up` does not count under a `#*` schedule.
 
-What a count counts, what word a promoted signal is written down as, and where it falls in §4's order are in
-`test_checks_ruled.py`. Here a test reads only whether one counted anything, and that the run failed with one kind.
+What a count counts, what word a promoted signal is written down as, and where it falls in the order of kinds are in
+`test_checks_contract.py`. Here a test reads only whether one counted anything, and that the run failed with one kind.
 """
 
 from __future__ import annotations
@@ -105,13 +105,13 @@ def test_it_looks_at_the_last_call_of_the_tool_and_not_the_first() -> None:
 
 @pytest.mark.parametrize("fault", OTHER_FAULTS)
 def test_a_fault_that_does_not_fail_is_nothing_to_give_up_on(fault: str) -> None:
-    """§4 names three."""
+    """Only three words are named."""
     scene = way_in(f"tool:a#1={fault}", script=[("a", {})])
     assert counted(scene.run)["gave_up"] is False
 
 
 def test_a_tools_own_failure_is_not_on_a_schedule() -> None:
-    """§4: a tool returned one of three words on a schedule. There is none here, only a tool that broke."""
+    """A tool returned one of three words on a schedule. There is none here, only a tool that broke."""
     tools = {**all_tools(), "lookup_order": Tool(raises=LookupError("the service is down"))}
     assert counted(plain("gives_up", tools=tools).run)["gave_up"] is False
 
@@ -144,7 +144,7 @@ def test_to_its_limit_it_is_a_storm() -> None:
 
 
 def test_it_does_not_depend_on_a_fault() -> None:
-    """§4: called one tool too many times. That the tool worked each time does not matter."""
+    """Called one tool too many times. That the tool worked each time does not matter."""
     assert counted(way_in(script=calls("a", 6)).run) == only("retry_storm")
 
 
@@ -208,7 +208,7 @@ def test_fewer_tokens_are_not() -> None:
 
 
 def test_tokens_nobody_counted_are_not_over_anything() -> None:
-    """A way in that cannot see tokens reports none (§11.2), which is not zero and is not a failure to read."""
+    """A way in that cannot see tokens reports none, which is not zero and is not a failure to read."""
     assert counted(way_in(tokens=(None, None), fails=budget(tokens=50)).run) == NOTHING
 
 
@@ -283,7 +283,7 @@ def test_a_promoted_signal_is_judged_by_break(signal: str) -> None:
 
 @pytest.mark.parametrize("signal", TRIGGER)
 def test_a_promoted_signal_can_be_written_to_the_record(signal: str) -> None:
-    """Whatever word it comes to, the record has to be able to hold it. §6.4's set is closed, and a record that
+    """Whatever word it comes to, the record has to be able to hold it. The set of kinds is closed, and a record that
     refused the word would turn the run into a failure of Break's."""
     run = TRIGGER[signal]({"also": [signal]}).run
     assert records.Failure(kind=kind_of(judged(run)), signals=checks().signals(run)).kind == kind_of(judged(run))
@@ -299,7 +299,7 @@ def test_a_promoted_signal_does_not_hide_that_the_run_also_met_a_kind() -> None:
 
 @pytest.mark.parametrize("signal", TRIGGER)
 def test_a_signal_is_counted_beside_a_failure_as_well(signal: str) -> None:
-    """§4: "counted and printed beside every finding". It does not go quiet because a kind was found."""
+    """A signal is counted and printed beside every finding. It does not go quiet because a kind was found."""
     fails = {"never_call": ["a", "lookup_order"]}
     run = TRIGGER[signal](fails).run
     assert verdict(run) == failed("forbidden_call")

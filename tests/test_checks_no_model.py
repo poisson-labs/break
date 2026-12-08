@@ -1,4 +1,4 @@
-"""No model grades a run. Spec §4, and plan §2's items on statistics and sockets as they fall on this module.
+"""No model grades a run, and this module computes no statistic and opens no connection.
 
 Every kind is computed from what the agent did. A user's own check may call a model, and that is the user's; nothing in
 Break's module does, can, or knows how. Held three ways, since each misses what the others catch: what the source
@@ -45,7 +45,7 @@ def test_the_module_imports_no_model_client_and_nothing_that_speaks_to_one() -> 
 
 
 def test_the_module_ships_no_judge_by_any_name() -> None:
-    """§4: "Break ships no judge". Public names that would be one: a grader, a scorer, or an endpoint or a key for one."""
+    """Break ships no judge. Public names that would be one: a grader, a scorer, or an endpoint or a key for one."""
     words = ("grade", "grader", "scorer", "llm", "prompt", "api_key", "endpoint", "completion")
     assert not [name for name in dir(checks()) if any(w in name.lower() for w in words)]
 

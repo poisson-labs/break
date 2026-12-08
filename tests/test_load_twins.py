@@ -1,7 +1,7 @@
 """The twins: one scripted agent reached by `wrap` lines and the same agent reached at load behave, record and stand in
-alike (spec §12.8).
+alike.
 
-Invariants held here (Break — Plan, the module that wraps tools at load; spec §12.8):
+Invariants held here (the module that wraps tools at load):
 - BK15.2  The same behaviour: for the control and for each of the ten faults, the twins, run on the same case, condition
           and seed, show the agent the same value or raise the same exception, by type, `kind` and message.
 - BK15.3  The same record: for those runs the twins' `RunRecord`s are equal field for field, `calls` and each `applied`
@@ -12,10 +12,10 @@ Invariants held here (Break — Plan, the module that wraps tools at load; spec 
           to end is `tests/test_commands_load.py`'s.
 
 And the twins and the holders module themselves, held to what `tests/load_support.py` says they are, since every test
-of the module stands on them (plan §2, item 2).
+of the module stands on them.
 
 Each twin runs in a child of its own: both are `twin_desk`, and the wrapped twin's `wrap` lines would make the bare
-twin's `at` lines a refusal in one process (spec §12.7, way 5). The two children run the same script and print the same
+twin's `at` lines a refusal in one process. The two children run the same script and print the same
 document, which the tests compare.
 """
 

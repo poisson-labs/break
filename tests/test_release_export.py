@@ -1,9 +1,9 @@
 """Each export recipe's sample output parses as a case file.
 
-Invariant held here (Break — Plan, the release pass; spec §7.2):
+Invariant held here (the release pass):
 - BK11.4  Each export recipe's sample output parses as a case file.
 
-Spec §7.2: the docs give one recipe per tool (LangSmith, Langfuse, Phoenix) for exporting recent
+The docs give one recipe per tool (LangSmith, Langfuse, Phoenix) for exporting recent
 inputs into a case file with the tool's own export, and CI checks each recipe's output format
 against a stored sample; Break calls none of those services. Read here: for each tool, one page
 under `docs/` whose title (its first `# ` line) names it; the page links to its stored sample, a

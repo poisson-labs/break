@@ -1,23 +1,22 @@
 """`doctor`: the settings checked, the target loaded and its tools listed, from the command.
 
-Invariants held here (Break — Plan, the commands module; spec §9.1):
+Invariants held here (the commands module):
 - BK8.6   `doctor` exits 4 on the first settings or target problem, among them what BK5.17 refuses and a strategy
           `load_strategy` cannot find, with one line and a `next:`.
 - BK8.9   "Break calls your tools for real" is in `doctor`'s output.
-- §9.1    `doctor`'s verdicts are `ready` and `not ready`; it lists the target's tools.
+- Output  `doctor`'s verdicts are `ready` and `not ready`; it lists the target's tools.
 
-Taylor's rulings on BK8's open points (2026-11-07), held here: `doctor --run` asks `[y/N]` (`--yes` answers), runs
+Also held here: `doctor --run` asks `[y/N]` (`--yes` answers), runs
 the first case once with no change, stores nothing, and adds its outcome as a detail line; `doctor` alone runs nothing
-and asks nothing (point 23, and point 26 (a)); the run is `poisson_break.hunt.run_once`'s (point 39); the schema
-`poisson_break.doctor-result/1` (point 11). A tool nobody classed, met in that run, is `not ready`, exit 4, in one line
-naming the tool, with a `next:` that is an `init` command whose `--tool` line classes it (point 42). That `next:`, run
+and asks nothing; the run is `poisson_break.hunt.run_once`'s; the schema
+`poisson_break.doctor-result/1`. A tool nobody classed, met in that run, is `not ready`, exit 4, in one line
+naming the tool, with a `next:` that is an `init` command whose `--tool` line classes it. That `next:`, run
 as printed in the project, writes a `break.toml` that reads back as the settings it was printed from with that one
-tool added, classed `off`, and nothing else changed (point 44, Taylor's yes, 2026-11-08).
+tool added, classed `off`, and nothing else changed.
 
 The `next:` carries `--yes` and `--force` and runs exactly as printed: with no terminal, and with `break.toml` already
-there (point 45, Taylor's yes, 2026-11-08). When a case has turns it states the conversation's setting, even when
-empty, so that `--yes`, whose conversation default is yes (point 43), changes nothing else (point 46, Taylor's yes,
-2026-11-08): held with no move set and with one.
+there. When a case has turns it states the conversation's setting, even when empty, so that `--yes`, whose
+conversation default is yes, changes nothing else: held with no move set and with one.
 """
 
 from __future__ import annotations
@@ -80,7 +79,7 @@ def test_ready_says_break_calls_your_tools_for_real(tmp_path: Path) -> None:
 
 
 def test_doctor_asked_for_nothing_more_runs_nothing_and_asks_nothing(tmp_path: Path) -> None:
-    """Point 23: with stdin not a terminal and no `--yes`, `doctor` alone is ready: it asked nothing, and ran nothing."""
+    """With stdin not a terminal and no `--yes`, `doctor` alone is ready: it asked nothing, and ran nothing."""
     proj = project(tmp_path)
     before = files_under(proj.folder)
     ran = cli(proj, "doctor", PYTHONDONTWRITEBYTECODE="1")
@@ -165,7 +164,7 @@ def test_the_adaptive_strategy_is_not_ready(tmp_path: Path) -> None:
 @pytest.mark.parametrize("kind", ["openai-agents", "langgraph", "crewai", "mcp", "command"])
 def test_a_kind_this_version_has_no_way_in_for_is_refused_saying_only_rollout(tmp_path: Path, kind: str,
                                                                               verb: str) -> None:
-    """Taylor's yes on hands-on issue 17 (2026-11-13): `kind` in `break.toml` naming any kind but rollout is refused
+    """`kind` in `break.toml` naming any kind but rollout is refused
     before anything runs, in one line saying this version has only the rollout way in, and with no `pip install` line
     for an extra that does not exist."""
     proj = _kind(tmp_path, kind)
@@ -207,7 +206,7 @@ def test_not_ready_is_one_problem_line(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 23: doctor --run
+# doctor --run
 # ---------------------------------------------------------------------------
 
 
@@ -249,7 +248,7 @@ def test_doctor_run_stores_nothing(tmp_path: Path) -> None:
 
 
 def test_doctor_run_is_hunt_run_once_s_one_run(tmp_path: Path) -> None:
-    """Point 39: with `hunt.run_once` stood in for, the case is never run, `run_once` is asked once, for the first case
+    """With `hunt.run_once` stood in for, the case is never run, `run_once` is asked once, for the first case
     as the case file holds it, and the outcome and kind shown are the ones it handed back."""
     proj = project(tmp_path / "proj", cases(3, rate=0.0))
     env = spying(proj, tmp_path / "spy", RUN_ONCE)
@@ -297,14 +296,14 @@ def test_doctor_run_without_a_terminal_and_without_yes_is_refused_and_runs_nothi
 
 
 # ---------------------------------------------------------------------------
-# point 42: a tool nobody classed, met by doctor --run
+# a tool nobody classed, met by doctor --run
 # ---------------------------------------------------------------------------
 
 
 def test_doctor_run_meeting_a_tool_nobody_classed_is_not_ready_naming_it(tmp_path: Path) -> None:
-    """Point 42: `check_policy` has no line in `[tools]`, and the desk calls it on every run. `doctor --run` meets the
+    """`check_policy` has no line in `[tools]`, and the desk calls it on every run. `doctor --run` meets the
     tool, says `not ready` in one line naming it, exits 4, stores nothing, and its `next:` is the `init` command that
-    classes the tool: run, it writes the settings back with `check_policy` added as `off` (point 44)."""
+    classes the tool: run, it writes the settings back with `check_policy` added as `off`."""
     proj = project(tmp_path, tools={"lookup_order": "read"})
     before, paths = files_under(proj.folder), paths_under(proj.folder)
     ran = cli(proj, "doctor", "--run", "--yes", PYTHONDONTWRITEBYTECODE="1")
@@ -332,9 +331,9 @@ def test_a_tool_nobody_classed_under_json_is_one_document_and_still_exits_4(tmp_
 
 
 def test_doctor_run_reports_the_tool_run_once_refuses(tmp_path: Path) -> None:
-    """Point 42 through `hunt.run_once`: stood in for so that it refuses `spied_tool`, which no settings file names,
-    without running the case. `doctor --run` is `not ready`, exit 4, naming that tool, and classes it `off` in its `next:`, every other
-    setting kept."""
+    """Through `hunt.run_once`: stood in for so that it refuses `spied_tool`, which no settings file names,
+    without running the case. `doctor --run` is `not ready`, exit 4, naming that tool, and classes it `off` in its
+    `next:`, every other setting kept."""
     proj = project(tmp_path / "proj")
     env = spying(proj, tmp_path / "spy", RUN_ONCE_REFUSED)
     ran = cli(proj, "doctor", "--run", "--yes", **env)
@@ -347,12 +346,12 @@ def test_doctor_run_reports_the_tool_run_once_refuses(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 46: the `next:` in a project whose cases have turns
+# the `next:` in a project whose cases have turns
 # ---------------------------------------------------------------------------
 
 
 def test_with_turns_and_no_move_the_next_states_the_conversation_and_keeps_it_off(tmp_path: Path) -> None:
-    """Point 46: the cases are conversations and `[vary] conversation` is empty, the default. The `next:` says so, and
+    """The cases are conversations and `[vary] conversation` is empty, the default. The `next:` says so, and
     run as printed under its `--yes` (whose conversation default is yes) the conversation stays off."""
     turns = [{**c, "turns": [c["input"], "And the refund?"]} for c in cases(3)]
     proj = project(tmp_path, turns, tools={"lookup_order": "read"})
@@ -364,7 +363,7 @@ def test_with_turns_and_no_move_the_next_states_the_conversation_and_keeps_it_of
 
 
 def test_with_turns_and_moves_set_the_next_keeps_those_moves(tmp_path: Path) -> None:
-    """Point 46 with moves set: `[vary] conversation = ["interrupts", "repeats"]`. `doctor` is let past the check of
+    """With moves set: `[vary] conversation = ["interrupts", "repeats"]`. `doctor` is let past the check of
     those moves on a `rollout` target (a stand-in takes every change) and `run_once` refuses `spied_tool` (a stand-in).
     The `next:` states the two moves, and run as printed, outside the stand-ins, keeps them, in their order."""
     turns = [{**c, "turns": [c["input"], "And the refund?"]} for c in cases(3)]
