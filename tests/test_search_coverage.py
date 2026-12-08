@@ -1,4 +1,4 @@
-"""BK6.9: coverage adds up (spec §5.3, ruling 10 of `evidence/bk6/open-points.md`).
+"""BK6.9: coverage adds up.
 
 Tried plus untried equals the reachable space, per tool and per fault, and the five "not looked at" lines are each present when
 they apply. The lines are data: the words on screen are the commands module's, so no test reads a word. Every figure is worked
@@ -74,7 +74,7 @@ def test_a_run_outside_the_space_is_not_counted_as_trying_it() -> None:
 
 
 def test_tried_means_it_has_a_run_so_dropped_or_refused_or_not_run_do_not_count() -> None:
-    """Ruling 10. A log entry is a proposal: only `seen.runs` says something ran."""
+    """A log entry is a proposal: only `seen.runs` says something ran."""
     result = stage(Fixed([proposal("tool:a#1=error"), proposal("tool:a#1=error")], [proposal("tool:a#2=error")]), _start(budget=1, cases_per_condition=1))
     assert by_state(result, "run") == ["tool:a#1=error"]
     assert by_state(result, "dropped") == ["tool:a#1=error"]
@@ -113,7 +113,7 @@ def test_the_reach_stops_at_the_call_limit() -> None:
 
 
 def test_a_set_aside_case_narrows_the_reach() -> None:
-    """Ruling 12."""
+    """A case set aside narrows the reach, per tool and per fault."""
     made = search().coverage(seen(control={"c1": {"a": 1}, "gone": {"a": 3, "w": 1}}, cat=catalogue(("error",), tools=LINES), set_aside=("gone",)))
     assert _count(made.per_tool["a"]) == (1, 0, 1)
     assert _count(made.per_fault["error"]) == (1, 0, 1)
@@ -192,8 +192,8 @@ def test_how_many_singles_and_pairs_are_left_untried() -> None:
 
 
 def test_untried_counts_inputs_and_env_with_the_singles() -> None:
-    """§5.3: "how many reachable single changes and pairs". 7 + 2 operators + 3 settings' values = 12 singles. 12 × 11 / 2 = 66 pairs,
-    less the 5 above and the 1 pair of two values of `inventory`: 60."""
+    """How many reachable single changes and pairs. 7 + 2 operators + 3 settings' values = 12 singles.
+    12 × 11 / 2 = 66 pairs, less the 5 above and the 1 pair of two values of `inventory`: 60."""
     made = search().coverage(_start(cat=catalogue(FAULTS, INPUTS, env=ENV, tools=LINES)))
     assert made.singles_untried == 12
     assert made.pairs_untried == 60
@@ -210,13 +210,13 @@ def test_trying_one_pair_takes_one_off_the_pairs_and_nothing_off_the_singles() -
 
 
 def test_a_pair_that_meets_on_every_call_is_not_in_the_count() -> None:
-    """Ruling 16: run by a strategy from outside, it takes nothing off."""
+    """Run by a strategy from outside, it takes nothing off."""
     made = search().coverage(_start(row("tool:a#1=error + tool:a#1=timeout", "c1")))
     assert (made.singles_untried, made.pairs_untried) == (7, 16)
 
 
 def test_a_pair_no_one_case_can_hold_is_not_in_the_count() -> None:
-    """Ruling 31. By hand: a#1 by two faults and w#1 by three, five singles. Every pair is one tool at one call or a with w, which
+    """By hand: a#1 by two faults and w#1 by three, five singles. Every pair is one tool at one call or a with w, which
     no one case holds, so none is left to try, and `random`'s 1/N says the same."""
     start = _start(control={"c1": {"a": 1}, "c2": {"w": 1}})
     made = search().coverage(start)

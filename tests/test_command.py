@@ -1,7 +1,7 @@
 """The empty front door: `poisson-break --version`, `--help`, `python -m poisson_break`, the
 command's name rendered from `prog`, and mistakes on the command line.
 
-Invariants pinned here (Break — Plan, the repo module):
+Invariants pinned here (the repo module):
 - BK0.1  `--version` is one line with Break's, Prove's, Trace's and Python's versions, exit 0;
          `--help` exits 0 with a description and an example; `python -m poisson_break` is the
          same command.

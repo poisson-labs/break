@@ -1,7 +1,6 @@
-"""The settings file's `at`: where a tool is, for Break to wrap it when it loads the agent (spec §12.3, §12.7 ways 8
-and 9, §9.4).
+"""The settings file's `at`: where a tool is, for Break to wrap it when it loads the agent.
 
-Invariants held here (Break — Plan, the module that wraps tools at load; spec §12.8):
+Invariants held here (the module that wraps tools at load):
 - BK15.20 A file with `at` lines reads, with an `at` whose module does not exist among them, since reading imports
           nothing; `dump` writes it back byte for byte; `--tool` carries an `at`; no flag is added (`INIT_FLAGS` is as
           on `main`); a `Session` made from a line with `at` behaves as one made from the line without.
@@ -58,7 +57,8 @@ def tools_of(text: str) -> dict[str, Any]:
 
 
 def test_a_file_with_at_lines_reads_and_each_line_holds_its_at() -> None:
-    """Spec §12.3's `[tools]`, word for word: the `at` of each line is its own, and a line with none holds none."""
+    """The documented `[tools]` table, word for word: the `at` of each line is its own, and a line with none holds
+    none."""
     held = {tool.name: tool for tool in settings().loads(spec_settings()).tools}
     assert held["lookup_order"].at == "my_app.tools:lookup_order"
     assert held["check_policy"].at == "my_app.tools:check_policy"
@@ -70,7 +70,7 @@ def test_a_file_with_at_lines_reads_and_each_line_holds_its_at() -> None:
 
 
 def test_reading_imports_nothing_so_an_at_whose_module_is_nowhere_is_read() -> None:
-    """Plan BK4.6, spec §12.3: reading checks the form only. A module that exists nowhere is read, and is not
+    """BK4.6: reading checks the form only. A module that exists nowhere is read, and is not
     imported."""
     tools = {"lookup_order": {"class": "read", "at": "no_such_package_for_at.tools:lookup_order"}}
     held = settings().loads(spec_settings(tools))
@@ -79,7 +79,7 @@ def test_reading_imports_nothing_so_an_at_whose_module_is_nowhere_is_read() -> N
 
 
 def test_reading_does_not_import_a_module_that_is_there(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Plan BK4.6, spec §12.3: a module that could be imported, and that the `at` and the stand-in both name, is still
+    """BK4.6: a module that could be imported, and that the `at` and the stand-in both name, is still
     not imported by reading the file, nor by `dump`, nor by the command `init` would print."""
     name = f"at_probe_{tmp_path.name.replace('-', '_')}"
     (tmp_path / f"{name}.py").write_text("def lookup_order(query):\n    return query\n", encoding="utf-8")
@@ -93,7 +93,7 @@ def test_reading_does_not_import_a_module_that_is_there(tmp_path: Path, monkeypa
 
 
 def test_the_tool_s_name_need_not_be_the_function_s() -> None:
-    """Spec §12.3: `find = { class = "read", at = "my_app.tools:lookup_order" }` is the tool `find`."""
+    """`find = { class = "read", at = "my_app.tools:lookup_order" }` is the tool `find`."""
     tools = {"find": {"class": "read", "at": "my_app.tools:lookup_order"}}
     (tool,) = settings().loads(spec_settings(tools)).tools
     assert (tool.name, tool.at) == ("find", "my_app.tools:lookup_order")
@@ -114,7 +114,7 @@ def test_the_tool_s_name_need_not_be_the_function_s() -> None:
 ], ids=["read", "read, at first", "write, repeatable", "write, stand-in", "every key"])
 def test_dump_writes_at_last_on_the_line_and_the_file_reads_back_byte_for_byte(line: dict[str, Any],
                                                                               written: str) -> None:
-    """Spec §12.3: `dump` writes `at` last, after `class`, `repeatable` and `stand_in`, whatever order the line was
+    """`dump` writes `at` last, after `class`, `repeatable` and `stand_in`, whatever order the line was
     written in; a line with `at` is a table, since the class alone no longer says it all; and what `dump` writes reads
     back as the same settings and writes the same bytes again."""
     first = settings().loads(spec_settings({"lookup_order": line}))
@@ -126,7 +126,7 @@ def test_dump_writes_at_last_on_the_line_and_the_file_reads_back_byte_for_byte(l
 
 
 def test_a_file_with_every_kind_of_line_writes_back_byte_for_byte() -> None:
-    """Spec §12.3's four lines together, through `dump` and back: the same settings and the same bytes, and each line
+    """The four documented lines together, through `dump` and back: the same settings and the same bytes, and each line
     as the file holds it."""
     first = settings().loads(spec_settings())
     text = settings().dump(first)
@@ -173,7 +173,7 @@ INIT_FLAGS_ON_MAIN = {
 
 
 def test_no_flag_is_added() -> None:
-    """Spec §12.3, question 2: no command gains a flag; `init`'s flags are the ones on `main`, in the same order."""
+    """No command gains a flag; `init`'s flags are the ones on `main`, in the same order."""
     assert list(settings().INIT_FLAGS.items()) == list(INIT_FLAGS_ON_MAIN.items())
 
 
@@ -181,7 +181,7 @@ SPEC_TOOL_FLAG = 'lookup_order = { class = "read", at = "my_app.tools:lookup_ord
 
 
 def test_the_tool_flag_carries_an_at_as_the_file_writes_it() -> None:
-    """Spec §12.3's own example of the flag: one line as the file writes it, `at` and all."""
+    """The documented example of the flag: one line as the file writes it, `at` and all."""
     words = ["--kind", "rollout", "--entry", SPEC_ENTRY, "--cases", "cases.jsonl", "--tool", SPEC_TOOL_FLAG,
              "--tool", 'issue_refund = { class = "write", stand_in = "my_app.fakes:refund", '
                        'at = "my_app.tools:issue_refund" }',
@@ -232,7 +232,7 @@ def run_of(lines: dict[str, Any], condition: str, calls: int = 3) -> tuple[list[
 ], ids=["read, error", "read, empty and stale", "write, lost reply", "control"])
 def test_a_session_from_a_line_with_at_behaves_as_one_from_the_line_without(line: dict[str, Any],
                                                                              condition: str) -> None:
-    """Spec §12.4: a `Session` takes a line that holds `at` and reads nothing from it, as it takes `repeatable` on a
+    """A `Session` takes a line that holds `at` and reads nothing from it, as it takes `repeatable` on a
     `read` line. The `at` names a module that is nowhere, so a session that tried to follow it would fail."""
     with_at = dict(line, at="no_such_package_for_at.tools:lookup_order")
     assert run_of({"lookup_order": with_at}, condition) == run_of({"lookup_order": line}, condition)
@@ -265,7 +265,7 @@ def test_a_session_from_a_stand_in_line_with_at_calls_the_stand_in(stand_in: Mod
 
 
 def test_at_on_an_off_line_is_refused_on_its_line() -> None:
-    """Spec §12.7, way 8: `error: break.toml: tools.send_email is off, so Break never touches it, and its line names a
+    """The refusal reads `error: break.toml: tools.send_email is off, so Break never touches it, and its line names a
     place to wrap it`. The settings file's own refusal, on the tool's line, naming the tool."""
     text = spec_settings({**SPEC_TOOLS, "send_email": {"class": "off", "at": "my_app.tools:send_email"}})
     error = refused(text)
@@ -280,7 +280,7 @@ def test_at_on_an_off_line_is_refused_on_its_line() -> None:
 
 
 def test_an_at_that_is_not_written_module_colon_name_is_refused_on_its_line() -> None:
-    """Spec §12.7, way 9: `error: break.toml: tools.lookup_order.at is "my_app.tools.lookup_order", not an import path
+    """The refusal reads `error: break.toml: tools.lookup_order.at is "my_app.tools.lookup_order", not an import path
     written module:name`. The key is the line's `at`, the line is the tool's, and the value is in the sentence."""
     text = spec_settings({"lookup_order": {"class": "read", "at": "my_app.tools.lookup_order"}})
     error = refused(text)
@@ -290,7 +290,7 @@ def test_an_at_that_is_not_written_module_colon_name_is_refused_on_its_line() ->
 
 
 def test_an_at_inside_a_class_or_an_object_is_refused_naming_it() -> None:
-    """Spec §12.7, way 9, and §12.11 question 5: `error: break.toml: tools.lookup.at is "my_app.tools:Orders.lookup", a
+    """The refusal reads `error: break.toml: tools.lookup.at is "my_app.tools:Orders.lookup", a
     name inside Orders; this version wraps a function a module holds by name`. Methods are left out of this version."""
     text = spec_settings({"lookup": {"class": "read", "at": "my_app.tools:Orders.lookup"}})
     error = refused(text)

@@ -1,6 +1,6 @@
 """The docs set by name, and links that work where they are read.
 
-Taylor's rulings (2026-11-09, `evidence/bk11/open-points.md`):
+Held here:
 - 11A-10: the docs set's pages are `docs/catalog.md`, `docs/findings.md` (reading a finding),
   `docs/recheck.md` (checking a fix), `docs/ways-in/rollout.md` (the way in that exists),
   `docs/export/langsmith.md`, `langfuse.md`, `phoenix.md`, `docs/claims.md` (what Break does not

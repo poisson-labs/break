@@ -1,8 +1,8 @@
-"""`random` (spec §5.3).
+"""`random`.
 
 - BK6.5  `random` is uniform over the declared space within a stated band, and its draws come from the search seed only.
 - BK6.6  It logs the base distribution's probability of the condition.
-- Ruling 15 (the space and its probability), ruling 16 (a pair that meets on every call) and ruling 31 (a pair no one case can hold), `evidence/bk6/open-points.md`.
+- The space and its probability, a pair that meets on every call, and a pair no one case can hold.
 
 The band, stated: over `DRAWS` first proposals, each condition's count is within five standard deviations of the mean of a
 fair draw. The space has eleven conditions or so, so a fair `random` falls outside it about once in a hundred thousand runs of
@@ -53,7 +53,7 @@ def _canonical(*texts: str) -> str:
 
 
 def _meets(first: str, second: str) -> bool:
-    """Ruling 16: two changes on one tool at one call number."""
+    """Two changes on one tool at one call number."""
     return first.startswith("tool:") and second.startswith("tool:") and first.split("=")[0] == second.split("=")[0]
 
 
@@ -68,7 +68,7 @@ def _drain(start: Any = None, *, seed: int = 1) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# ruling 15  the space
+# the space
 # ---------------------------------------------------------------------------
 
 
@@ -86,7 +86,7 @@ def test_both_singles_and_pairs_turn_up_early() -> None:
     assert any(" + " not in t for t in first)
 
 
-# Ruling 31. c1 calls only a and c2 only b. By hand: a#1 and b#1 by two faults and one operator, five singles. Of the ten pairs,
+# c1 calls only a and c2 only b. By hand: a#1 and b#1 by two faults and one operator, five singles. Of the ten pairs,
 # four are a with b, which no one case holds, and two are one tool at one call. The four with the operator are left: nine in all.
 APART = {"c1": {"a": 1}, "c2": {"b": 1}}
 
@@ -144,7 +144,7 @@ def test_it_proposes_nothing_of_three_changes_or_more() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 16  a pair that meets on every call
+# a pair that meets on every call
 # ---------------------------------------------------------------------------
 
 
@@ -165,7 +165,7 @@ def test_two_values_of_one_setting_are_skipped_and_two_settings_are_not() -> Non
 
 
 def test_parse_still_accepts_the_pair_it_skips() -> None:
-    """Ruling 16 changes what `random` draws, not what a user may type. And a strategy from outside may still propose one."""
+    """This changes what `random` draws, not what a user may type. And a strategy from outside may still propose one."""
     pair = "tool:a#1=error + tool:a#1=timeout"
     result = stage(_FixedOnce(proposal(pair)), _small())
     assert logged(result) == [(pair, "run")]
@@ -279,14 +279,14 @@ def test_the_size_of_the_space_is_what_was_worked_by_hand(cat: Any, control: Any
 
 
 def test_the_probability_is_the_base_distributions_on_every_batch() -> None:
-    """Ruling 15: it skips what is proposed, and p stays 1/N. Not 1 over what is left."""
+    """It skips what is proposed, and p stays 1/N. Not 1 over what is left."""
     result = stage(search().Random(), _small(budget=40000))
     assert len(result.log) == 25
     assert all(e.probability == pytest.approx(1 / 25, abs=1e-15) for e in result.log)
 
 
 def test_a_set_aside_case_narrows_the_space_and_so_the_probability() -> None:
-    """Ruling 12."""
+    """A set-aside case narrows the space and so the probability."""
     start = seen(control={"c1": {"a": 1}, "gone": {"b": 1}}, cat=catalogue(("error",)), set_aside=("gone",), budget=4000, cases_per_condition=1)
     assert [(e.probability, text_of(e.condition)) for e in stage(search().Random(), start).log] == [(1.0, "tool:a#1=error")]
 
@@ -297,7 +297,7 @@ def test_every_proposal_has_a_reason_of_one_line() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 15  it skips what seen.proposals holds
+# it skips what seen.proposals holds
 # ---------------------------------------------------------------------------
 
 
@@ -326,7 +326,7 @@ def test_nothing_left_is_an_empty_list() -> None:
 
 
 def test_no_budget_ends_early_because_of_a_drop() -> None:
-    """Because it does not repeat itself, the stage does not end early on a batch of repeats (ruling 17): the whole budget is
+    """Because it does not repeat itself, the stage does not end early on a batch of repeats: the whole budget is
     spent before the space is, on any seed."""
     for seed in range(10):
         start = _small(budget=20)
@@ -337,7 +337,7 @@ def test_no_budget_ends_early_because_of_a_drop() -> None:
 
 
 # ---------------------------------------------------------------------------
-# BK6.5, §11.3 invariant 5  its draws come from the search seed only
+# BK6.5  its draws come from the search seed only
 # ---------------------------------------------------------------------------
 
 
@@ -354,7 +354,7 @@ def test_changing_the_run_seeds_does_not_change_its_proposals() -> None:
 
 
 def test_changing_the_outcomes_does_not_change_its_proposals() -> None:
-    """§5.3's table: it does not look at outcomes."""
+    """It does not look at outcomes."""
     assert _proposed(_as_shown()) == _proposed(_as_shown(outcome=lambda _c, _i: "failed"))
 
 

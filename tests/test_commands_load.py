@@ -1,15 +1,14 @@
-"""Wrapping at load, from the command: `init`, `doctor`, `hunt` and the rest on an agent whose code holds no Break line
-(spec §12.5 to §12.7).
+"""Wrapping at load, from the command: `init`, `doctor`, `hunt` and the rest on an agent whose code holds no Break line.
 
-Invariants held here (Break — Plan, the module that wraps tools at load; spec §12.8):
+Invariants held here (the module that wraps tools at load):
 - BK15.4  The same replay, and the same words on screen: a hunt, a confirm, `findings`, a `replay` and a `recheck` of
           the twins, each in a folder of its own under one hunt name and one seed, print the same bytes and the same
           `--json` documents, and write the same finding files but for the store's path. `hunt.json` differs in
           `reached` and in `settings`' `[tools]` lines and nowhere else.
 - BK15.8  No Break line is needed: `init`, `doctor`, `hunt`, `confirm`, `replay` and `recheck` run on the second twin
           end to end. (That its source holds no `poisson_break` is `tests/test_load_twins.py`'s.)
-- BK15.17, the commands' half: for each way of §12.7, `doctor` is `not ready` with exit 4, `hunt` exits 1 with one
-          `error:` line and a `next:`, and no hunt folder is made. For ways 1 to 7 the `next:` lines of `hunt`,
+- BK15.17, the commands' half: for each way a load is refused, `doctor` is `not ready` with exit 4, `hunt` exits 1
+          with one `error:` line and a `next:`, and no hunt folder is made. For ways 1 to 7 the `next:` lines of `hunt`,
           `confirm`, `replay` and `recheck` hold `doctor`.
 - BK15.21 `init`: with no wrapped tool found, a typed name the entry's module holds gets its `at`, a name it does not
           hold gets the one further question, and an empty answer writes the line with no `at`. The command `init`
@@ -20,8 +19,8 @@ Invariants held here (Break — Plan, the module that wraps tools at load; spec 
           is the list it is on `main`; a holder of BK15.10 and a tool `not seen` each give one note on stderr and exit 0.
 - BK15.23 `hunt.json` holds `reached`, equal to what `doctor` reported, and a hunt opened again under a different
           answer adds one entry to `later_reached` when its first run starts and none before.
-- BK15.24 The copy holds: the pattern test of plan BK11.3 passes over every sentence this module prints, and no line it
-          prints holds a module id, a ruling number or a session name.
+- BK15.24 The copy holds: the pattern test of BK11.3 passes over every sentence this module prints, and no line it
+          prints holds a module id or any internal reference.
 
 `init` writes an `at` for each name typed that the entry's module holds, and asks nothing new when it finds wrapped
 tools; `doctor` gains the `reached` row, its `--json` key and its notes; `hunt.json` gains `reached` and
@@ -82,8 +81,8 @@ def on_path(proj: Project, *folders: Path) -> Project:
 
 
 def spec_proj(tmp_path: Path, lines: Mapping[str, Any] | None = None, **files: str | None) -> Project:
-    """A project holding the spec's `my_app`, with `break.toml` for it giving `lines` as `[tools]`: its folder is where
-    the command runs, so the package is imported from there. `files` are `spec_project`'s."""
+    """A project holding the standard `my_app`, with `break.toml` for it giving `lines` as `[tools]`: its folder is
+    where the command runs, so the package is imported from there. `files` are `spec_project`'s."""
     proj = project(tmp_path, write=False)
     spec_project(proj.folder, **files)
     proj.write(spec_settings(lines), [{"id": f"k{i}", "input": str(i)} for i in (1, 2, 3)])
@@ -177,7 +176,7 @@ def test_doctor_s_json_says_how_each_tool_that_is_not_off_is_reached(doctor_mixe
 
 
 def test_doctor_s_tools_is_the_list_it_is_on_main(doctor_mixed: dict[str, Any]) -> None:
-    """Spec §12.5: `--json` keeps `tools` as the list of names it is today: every `[tools]` line, `off` among them, in
+    """`--json` keeps `tools` as the list of names it is today: every `[tools]` line, `off` among them, in
     the file's order."""
     document = json_document(doctor_mixed["json"])
     assert document["tools"] == ["lookup_order", "check_policy", "issue_refund", "send_email", "send_sms"]
@@ -201,7 +200,7 @@ def reached_block(ran: Any) -> str:
 @pytest.mark.parametrize("rendering", ["plain", "pretty"])
 def test_doctor_s_reached_row_names_each_tool_and_where_it_was_wrapped(doctor_mixed: dict[str, Any],
                                                                        rendering: str) -> None:
-    """Spec §12.5: a line for every tool that is not `off`; a tool wrapped at load names the modules it was wrapped in.
+    """A line for every tool that is not `off`; a tool wrapped at load names the modules it was wrapped in.
     Both renderings carry the same facts."""
     ran = doctor_mixed[rendering]
     assert ran.exit == CODES["done"], ran
@@ -215,7 +214,7 @@ def test_doctor_s_reached_row_names_each_tool_and_where_it_was_wrapped(doctor_mi
 
 
 def test_a_tool_not_seen_is_one_note_and_doctor_is_still_ready(doctor_mixed: dict[str, Any]) -> None:
-    """Spec §12.5: `send_sms has no wrap line that ran while loading and no at in break.toml; Break reaches it only if
+    """`send_sms has no wrap line that ran while loading and no at in break.toml; Break reaches it only if
     your code wraps it later`. A note, not a refusal: a `wrap` inside a function that has not run yet is allowed."""
     ran = doctor_mixed["plain"]
     assert ran.exit == CODES["done"] and verdict(ran)[0] == "ready", ran
@@ -225,7 +224,7 @@ def test_a_tool_not_seen_is_one_note_and_doctor_is_still_ready(doctor_mixed: dic
 
 
 def test_a_holder_that_cannot_be_replaced_is_one_note_naming_each(doctor_holders: dict[str, Any]) -> None:
-    """Spec §12.5 and §12.11, question 4: one note for each tool that has any such holder, naming the kind and where;
+    """One note for each tool that has any such holder, naming the kind and where;
     never a refusal. `check_policy` has none, and gets no note."""
     ran = doctor_holders["plain"]
     assert ran.exit == CODES["done"] and verdict(ran)[0] == "ready", ran
@@ -250,7 +249,7 @@ def test_doctor_s_json_names_the_holders(doctor_holders: dict[str, Any]) -> None
 
 
 def test_where_the_interpreter_cannot_list_what_refers_doctor_says_the_check_was_not_made(tmp_path: Path) -> None:
-    """Spec §12.11, question 4: `held_elsewhere` is null, and `doctor` says the check was not made, in a note: more
+    """`held_elsewhere` is null, and `doctor` says the check was not made, in a note: more
     notes than the same project gives where the list can be had."""
     proj = spec_proj(tmp_path)
     code = ("import gc, sys; del gc.get_referrers; from poisson_break.cli import main; "
@@ -271,7 +270,7 @@ def test_where_the_interpreter_cannot_list_what_refers_doctor_says_the_check_was
 
 
 # ---------------------------------------------------------------------------
-# BK15.17: each way of §12.7, from doctor and hunt
+# BK15.17: each way a load is refused, from doctor and hunt
 # ---------------------------------------------------------------------------
 
 #: Ways 8 and 9, the settings file's own, beside the library's seven: the lines, the tool, and the same lines with the
@@ -347,7 +346,7 @@ def test_hunt_exits_1_with_one_error_line_and_a_next_and_makes_no_hunt(way_runs:
 
 @pytest.mark.parametrize("name", list(LIBRARY_WAYS))
 def test_the_line_shown_carries_the_facts_of_its_way(way_runs: dict[str, dict[str, Any]], name: str) -> None:
-    """What `hunt` shows and `doctor` says carry the facts of spec §12.7's line for the way, as the library's refusal
+    """What `hunt` shows and `doctor` says carry the facts of the line for the way, as the library's refusal
     does (`tests/test_load_refusals.py`)."""
     way = LIBRARY_WAYS[name]
     shown = said_on(way_runs[name]["hunt"].err)
@@ -374,7 +373,7 @@ ASYNC_TOOLS = TOOLS_PY + "\n\nasync def lookup_order(query: str) -> str:\n    re
 
 
 def test_confirm_replay_and_recheck_refuse_a_way_with_doctor_next(tmp_path: Path) -> None:
-    """Spec §12.7: `hunt`, `confirm`, `replay` and `recheck` print ways 1 to 7 as `error:`, exit 1, with `next:
+    """`hunt`, `confirm`, `replay` and `recheck` print ways 1 to 7 as `error:`, exit 1, with `next:
     poisson-break doctor`. A hunt and its findings are made with the agent as it was, and then its tool turns async
     (way 7) before each verb."""
     proj = spec_proj(tmp_path, {"lookup_order": {"class": "read", "at": "my_app.tools:lookup_order"},
@@ -410,9 +409,9 @@ def refund_agent(cfg, seed):
 
 
 def test_doctor_run_and_recheck_old_reach_a_tool_wrapped_at_load(tmp_path: Path) -> None:
-    """Spec §12.5: `doctor --run` is as today, on an agent whose tools are wrapped at load. Spec §12.4 and §12.11,
-    question 13: `recheck --old ENTRY` loads the old agent under the same `[tools]` lines, and reaches it where it
-    calls the same functions: the old agent fails under each finding as the agent did, so no finding fails less."""
+    """`doctor --run` is as today, on an agent whose tools are wrapped at load. `recheck --old ENTRY` loads the old
+    agent under the same `[tools]` lines, and reaches it where it calls the same functions: the old agent fails under
+    each finding as the agent did, so no finding fails less."""
     proj = spec_proj(tmp_path, {"lookup_order": {"class": "read", "at": "my_app.tools:lookup_order"},
                                 "check_policy": "read"}, agents=FAILING_AGENTS, old=OLD_AGENTS)
     run = cli(proj, "doctor", "--run", "--yes", "--json", PYTHONDONTWRITEBYTECODE="1")
@@ -492,7 +491,7 @@ def files_of(folder: Path) -> dict[str, bytes]:
 
 @pytest.fixture(scope="module", params=["plain", "pretty"])
 def init_found(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
-    """`init` on the spec's project, whose entry module wraps nothing: three names typed, two of which the module
+    """`init` on the standard project, whose entry module wraps nothing: three names typed, two of which the module
     holds; the third is placed by the further question."""
     proj = init_project(tmp_path_factory.mktemp(f"init-{request.param}"))
     before = files_of(proj.folder / "my_app")
@@ -505,7 +504,7 @@ def init_found(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPath
 
 def test_init_writes_an_at_for_each_name_the_entry_s_module_holds_and_asks_where_the_other_is(
         init_found: dict[str, Any]) -> None:
-    """Spec §12.5, question 9: a name the entry's module holds gets `at = "<the entry's module>:<name>"`; a name it does
+    """A name the entry's module holds gets `at = "<the entry's module>:<name>"`; a name it does
     not hold gets one more question, answered here. The class questions follow, as today."""
     ran, asked, proj = init_found["ran"], init_found["asked"], init_found["project"]
     assert ran.exit == CODES["done"], (ran, [a.text for a in asked])
@@ -527,7 +526,7 @@ def test_init_writes_an_at_for_each_name_the_entry_s_module_holds_and_asks_where
 
 
 def test_init_says_where_each_name_it_found_is(init_found: dict[str, Any]) -> None:
-    """Spec §12.5: one line a tool, naming it and the entry's module, before the questions that follow. On terminals a
+    """One line a tool, naming it and the entry's module, before the questions that follow. On terminals a
     question's own text is what was printed since the last answer, its prompt last."""
     lines = [line for asked in init_found["asked"] for line in asked.text.splitlines()[:-1]]
     lines += [line for line in strip(init_found["ran"].out).splitlines() if "next:" not in line]
@@ -568,7 +567,7 @@ def test_an_empty_answer_to_where_writes_the_line_with_no_at(tmp_path: Path) -> 
 
 
 def test_with_wrapped_tools_found_init_asks_nothing_new_and_writes_no_at(tmp_path: Path) -> None:
-    """Spec §12.11, question 10: where `init` finds wrapped tools, the same questions and the same file: no name is
+    """Where `init` finds wrapped tools, the same questions and the same file: no name is
     asked for, no place, and no line has `at`, though the module holds a function by another tool's name."""
     proj = project(tmp_path, write=False)
     spec_project(proj.folder, agents=WRAPPING_AGENTS)
@@ -703,7 +702,7 @@ def test_the_twins_write_the_same_files_and_hunt_json_differs_only_in_reached_an
 
 
 def test_hunt_json_holds_reached_equal_to_what_doctor_reported(twin_chains: dict[str, dict[str, Any]]) -> None:
-    """BK15.23, and spec §12.6: the hunt's file says how each tool was reached when the hunt was made, as `doctor`
+    """BK15.23: the hunt's file says how each tool was reached when the hunt was made, as `doctor`
     said it; the file's `settings` hold each line's `at`."""
     bare = twin_chains["bare"]
     data = json.loads((bare["plain"].hunt("desk-1") / "hunt.json").read_text(encoding="utf-8"))
@@ -756,8 +755,8 @@ def test_a_hunt_opened_again_under_another_answer_adds_one_later_reached_when_it
 def test_nothing_this_module_prints_holds_a_word_break_may_not_say(
         doctor_mixed: dict[str, Any], doctor_holders: dict[str, Any], way_runs: dict[str, dict[str, Any]],
         init_found: dict[str, Any], twin_chains: dict[str, dict[str, Any]]) -> None:
-    """Plan BK11.3's patterns (`tests/test_release_words.py`), over everything the commands printed here: `doctor`'s
-    rows and notes, `init`'s lines and questions, and every refusal of §12.7 from `doctor` and `hunt`."""
+    """BK11.3's patterns (`tests/test_release_words.py`), over everything the commands printed here: `doctor`'s
+    rows and notes, `init`'s lines and questions, and every refusal from `doctor` and `hunt`."""
     from tests.test_release_words import hits
 
     printed = [doctor_mixed["plain"], doctor_mixed["pretty"], doctor_holders["plain"], init_found["ran"],

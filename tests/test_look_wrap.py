@@ -1,6 +1,6 @@
 """Plain wraps, piped does not; commands are never broken; over-wide tables fold.
 
-Invariants pinned here (Break — Plan, the look layer):
+Invariants pinned here (the look layer):
 - BK12.6   On a terminal, plain wraps long lines at the terminal's width with a hanging indent and never inside
            a question's bracketed default; piped, every fact stays on one line; a command printed for the user
            to copy is never hard-wrapped in either rendering.
@@ -9,7 +9,7 @@ Invariants pinned here (Break — Plan, the look layer):
 Nothing here pins where a line breaks or how wide a column is. The tests ask whether a line passes the width,
 whether the words are still there in their order, and whether what must stay whole did.
 
-As ruled, plain's verdict line is never wrapped, on a terminal either, so the first line always carries the whole sentence.
+Plain's verdict line is never wrapped, on a terminal either, so the first line always carries the whole sentence.
 """
 
 from __future__ import annotations

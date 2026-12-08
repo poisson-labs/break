@@ -1,6 +1,6 @@
 """R4: a verdict sentence says one thing in the singular.
 
-Ruled 2026-11-08 (Break — Decisions; `evidence/bk8f/open-points.md` R4): "1 finding in desk-1", not "1 findings".
+A count of one is written in the singular: "1 finding in desk-1", not "1 findings".
 Held over every verdict sentence, the plans' included, of a road where each count the sentences carry is one: a case,
 a candidate, a finding. A count of one is never followed by a plural noun; each test's control is that the count of
 one is there, followed by the singular, so a sentence that dropped the count would not pass.

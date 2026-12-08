@@ -1,6 +1,6 @@
-"""A user's own checks, for the tests of spec §11.4. They live in their own module, outside the package, because a
-check is named by an import path (`tests.checks_own:fails_it`) and loaded by that name, and they are the "test-only
-implementation written outside the package" of spec §11: nothing in the core knows them.
+"""A user's own checks, as the tests use them. They live in their own module, outside the package, because a check is
+named by an import path (`tests.checks_own:fails_it`) and loaded by that name, and they are test-only implementations
+written outside the package: nothing in the core knows them.
 
 `RETURNS` and `RAISES` say what `configured` does, `CALLS` holds what every check here was handed, `LAST` the view it
 saw, and `DOUBLE` stands in for a model a check might call.
@@ -85,7 +85,7 @@ def tampers(run: Any) -> None:
 
 
 def calls_a_model(run: Any) -> str:
-    """§11.4: a check may call a model, and Break neither prevents nor pays for it."""
+    """A check may call a model, and Break neither prevents nor pays for it."""
     _heard((run,), {})
     return DOUBLE(str(run.reply))
 

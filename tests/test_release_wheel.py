@@ -1,8 +1,8 @@
 """What the release's wheel must be before it is uploaded, read offline from the wheel built from
 this tree.
 
-From Break — Plan, the release pass ("Builds": a TestPyPI rehearsal) and §1 (what Break depends on).
-The rehearsal itself and the release smoke are the build session's; what can be held without an
+From the release pass (a TestPyPI rehearsal) and what Break depends on.
+The rehearsal itself and the release smoke are the release's; what can be held without an
 index is held here, beside what the package's own tests already hold (every file under the
 package shipped, the licence files, the console script, the wheel's name and version: BK0.4 in
 `tests/test_package.py`; Prove and Trace as floors, and Break's Prove floor being Trace's: BK17.1 and
@@ -15,7 +15,7 @@ BK17.2 in `tests/test_dependencies.py`).
   folder: an `examples/` or `tests/` folder at the top of the wheel would land in every user's
   site-packages as a package of that name.
 
-Taylor's rulings (2026-11-09, `evidence/bk11/open-points.md`):
+Held here:
 - 11A-15: the build ends with `__version__ = "0.1.0"` and a dated 0.1.0 section in the changelog;
   the rehearsal uploads that wheel and the release the same bytes (the upload is the build's).
   Held: the version, in the package and the wheel; the changelog's first section is `0.1.0` with

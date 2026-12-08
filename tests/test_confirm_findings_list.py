@@ -1,9 +1,7 @@
 """`read_findings(hunt)`: every finding a hunt has a file for, in the order of their numbers.
 
-Ruled 2026-11-06 and given its test 2026-11-07 (`evidence/bk7/rulings-build.md`, yes/no A, seven points); plan BK7's
-public names, "*Ruled 2026-11-06 and not built, its test first*". The `findings` verb reads through it (plan BK8). Each
-test names the point it holds. The frozen `PUBLIC_NAMES` of `tests/confirm_support.py` is not touched: point 1 is held
-here.
+It is one of BK7's public names. The `findings` verb reads through it (BK8). The frozen
+`PUBLIC_NAMES` of `tests/confirm_support.py` is not touched: the name is held here.
 
 On the stand-in for Trace, with no new recorded document: every stage below is one the confirm module's own tests
 already run.
@@ -65,7 +63,7 @@ def _two_stages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, A
 
 
 # ---------------------------------------------------------------------------
-# point 1: the name
+# the name
 # ---------------------------------------------------------------------------
 
 
@@ -84,7 +82,7 @@ def test_read_findings_hands_back_a_tuple_of_findings(tmp_path: Path, trace: Pat
 
 
 # ---------------------------------------------------------------------------
-# point 2: every file, in number order, across stages
+# every file, in number order, across stages
 # ---------------------------------------------------------------------------
 
 
@@ -115,7 +113,7 @@ def test_read_on_a_hunt_opened_again_it_is_the_same(tmp_path: Path, trace: Path)
 
 
 # ---------------------------------------------------------------------------
-# point 3: none, and nothing done
+# none, and nothing done
 # ---------------------------------------------------------------------------
 
 
@@ -143,7 +141,7 @@ def test_a_stage_that_confirmed_nothing_gives_an_empty_tuple(tmp_path: Path, tra
 
 
 # ---------------------------------------------------------------------------
-# point 4: a gap is passed over
+# a gap is passed over
 # ---------------------------------------------------------------------------
 
 
@@ -161,7 +159,7 @@ def test_a_missing_number_is_passed_over(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 # ---------------------------------------------------------------------------
-# point 5: only <n>.toml, n a plain whole number from 1
+# only <n>.toml, n a plain whole number from 1
 # ---------------------------------------------------------------------------
 
 
@@ -188,7 +186,7 @@ def test_a_finding_name_past_nine_is_read_in_number_order_not_text_order(tmp_pat
 
 
 # ---------------------------------------------------------------------------
-# point 6: one unreadable file refuses the whole call
+# one unreadable file refuses the whole call
 # ---------------------------------------------------------------------------
 
 
@@ -237,7 +235,7 @@ def test_the_refusal_names_the_file(tmp_path: Path, trace: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 7: a hunt of the wrong shape
+# a hunt of the wrong shape
 # ---------------------------------------------------------------------------
 
 

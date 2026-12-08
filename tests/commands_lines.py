@@ -1,9 +1,8 @@
 """What the tests of printed lines share: finding the `init` line that classes a tool, and running it as printed.
 
-Point 44 (Taylor's yes, 2026-11-08): for a tool nobody classed, the line is the settings' own equivalent `init` command
-plus that tool classed `off`; point 45: it runs exactly as printed; point 46: it states the conversation when a case has
-turns. `doctor --run` prints it (`test_commands_doctor.py`), and so does a stage a tool nobody classed stopped (point
-51, `test_commands_printed.py`).
+For a tool nobody classed, the line is the settings' own equivalent `init` command plus that tool classed `off`; it
+runs exactly as printed; it states the conversation when a case has turns. `doctor --run` prints it
+(`test_commands_doctor.py`), and so does a stage a tool nobody classed stopped (`test_commands_printed.py`).
 """
 
 from __future__ import annotations
@@ -32,7 +31,7 @@ def classing_nexts(ran: Any, tool: str, commands: list[str] | None = None) -> li
 
 
 def the_next_writes_the_tool_in_as_off(proj: Any, command: str, tool: str) -> None:
-    """Point 44: `command`, run as printed in the project, exits 0 and writes a `break.toml` that reads back equal to the
+    """`command`, run as printed in the project, exits 0 and writes a `break.toml` that reads back equal to the
     settings that were there with one more line in `[tools]`, `tool` classed `off`: every other table and key as it was,
     every other tool's line as it was. Every other file of the project is as it was, and no file is added. The order of
     `[tools]`'s lines is not held."""
@@ -55,7 +54,7 @@ def the_next_writes_the_tool_in_as_off(proj: Any, command: str, tool: str) -> No
 
 
 def states_the_conversation(command: str) -> bool:
-    """Point 46: the command says the conversation's setting itself, `--vary-conversation` with a value."""
+    """The command says the conversation's setting itself, `--vary-conversation` with a value."""
     words = shlex.split(command)
     return any(w == "--vary-conversation" for w in words[:-1]) or any(w.startswith("--vary-conversation=")
                                                                       for w in words)

@@ -1,8 +1,8 @@
 """`show(result)`: a result printed the way the current run prints one.
 
-Plan BK12's public names and the look's build, ruling 27 (`evidence/bk12/build-choices.md`, ruled 2026-11-05): "it
-prints a result the way the current run prints one, the document under `--json`, else `render` in the run's mode". The
-build that follows these tests adds the name to the look; the verbs print with it (plan BK8). Until then every test
+BK12's public names and the look's build: `show` prints a result the way the current run prints one, the document
+under `--json`, else `render` in the run's mode. The
+build that follows these tests adds the name to the look; the verbs print with it (BK8). Until then every test
 here is red on `show` missing, and nothing else.
 
 Each child runs `body` under `look.run`, as a verb does, and compares what `show` wrote with what the look's own
@@ -10,7 +10,7 @@ public names write for the same result in the same process: `as_json` under `--j
 stream in the mode the run chose otherwise. Nothing is mocked; which mode a run is in is what the operating system
 and the environment say.
 
-Outside a run (Taylor's yes to BK8 point 24, 2026-11-07): `show` renders plain on stdout, as `error` and `note` print
+Outside a run: `show` renders plain on stdout, as `error` and `note` print
 plain outside a run, whatever the streams are and whatever the command line says.
 """
 
@@ -152,7 +152,7 @@ look.show(result)
     assert [i for i, text in enumerate(lines) if text.startswith("found  ")], ran
 
 
-# ---------- outside a run (point 24) ----------
+# ---------- outside a run ----------
 
 OUTSIDE = """\
 import os, sys

@@ -1,6 +1,6 @@
 """`init`'s dialogue: the questions Break cannot answer for itself, under scripted answers, in both renderings.
 
-Taylor's yes on issue 13 (2026-11-13) settles what `init` asks, and these tests hold it. It asks only:
+These tests hold what `init` asks. It asks only:
 
 1. where the agent is, as `module:name`: text with no default, asked again with one `note:` line when the answer is
    not an import path whose module is there; `init` is refused in one line naming `--entry` when it cannot be asked;
@@ -15,25 +15,24 @@ Everything else (the kind, what fails a run, what Break may change, the runs, th
 and is not asked. Every flag still sets its value and skips its question, and `--yes` takes every default. `init` then
 says what it chose and that `break.toml` is where to change it, and prints the one command that writes the same file.
 
-Earlier rulings still held here (BK8's open points, 2026-11-07 and 2026-11-08):
+Also held here:
 
-- point 2: for a `rollout` target, `init` asks about exactly the tools `poisson_break.apply.wrapped_while` says were
+- for a `rollout` target, `init` asks about exactly the tools `poisson_break.apply.wrapped_while` says were
   wrapped while the target's module was imported (BK8.5); with none found, one text prompt for the names,
-  comma-separated, empty by default meaning none (point 33);
-- point 3: `init` writes `break.toml`, and `cases.jsonl` only when the starter file was asked for; nothing else;
-- point 4 is withdrawn by Taylor's yes on hands-on issue 17 (2026-11-13): a kind whose way in is not there is refused
-  before anything is written (held in `tests/test_commands_init.py`); point 40: the install command `init` prints is
-  the one `poisson_break.settings.install_command` hands back, which is none for every kind in this release;
-- point 31: under `init --yes` each question takes its own default, the `[y/N]` ones as no, and the look is asked
-  nothing;
-- point 34: a stdin that ends before the agent's place is given is the look's refusal;
-- points 46 and 47: when a case has turns, the command `init` prints states the conversation's setting, even when
-  empty, and that command runs exactly as printed, with or without a terminal, and writes the same file.
+  comma-separated, empty by default meaning none;
+- `init` writes `break.toml`, and `cases.jsonl` only when the starter file was asked for; nothing else;
+- a kind whose way in is not there is refused before anything is written (held in `tests/test_commands_init.py`); the
+  install command `init` prints is the one `poisson_break.settings.install_command` hands back, which is none for every
+  kind in this release;
+- under `init --yes` each question takes its own default, the `[y/N]` ones as no, and the look is asked nothing;
+- a stdin that ends before the agent's place is given is the look's refusal;
+- when a case has turns, the command `init` prints states the conversation's setting, even when empty, and that
+  command runs exactly as printed, with or without a terminal, and writes the same file.
 
-Taylor's yes on issue 12 (2026-11-13): `init` turns on nothing the chosen way in cannot do, read from the way in's own
-capabilities, so a rollout target's conversation and model calls are never varied by default.
+`init` turns on nothing the chosen way in cannot do, read from the way in's own capabilities, so a rollout target's
+conversation and model calls are never varied by default.
 
-Invariants held here (Break — Plan, the commands module): BK8.3 (the dialogue under scripted answers and the equivalent
+Invariants held here (the commands module): BK8.3 (the dialogue under scripted answers and the equivalent
 command produce byte-identical files, under both renderings) and BK8.5.
 
 Every dialogue runs on three pseudo-terminals (`tests/commands_dialogue.py`). Plain is the terminals with `NO_COLOR`;
@@ -165,7 +164,7 @@ def test_the_dialogue_writes_the_file_its_answers_flags_write(rendering: str, re
 @pytest.mark.parametrize("rendering", ["plain", "pretty"])
 def test_the_dialogue_ends_with_wrote_and_the_command_that_writes_the_same_file(
         rendering: str, request: pytest.FixtureRequest, tmp_path: Path) -> None:
-    """BK8.3, §9.3: the command printed, run in another folder with every default taken (`--yes`, as BK8.3's other
+    """BK8.3: the command printed, run in another folder with every default taken (`--yes`, as BK8.3's other
     tests run it), writes a byte-identical file."""
     from poisson_break.settings import equivalent_init_command, settings_from_init_args
 
@@ -216,7 +215,7 @@ def test_nothing_but_the_agent_the_cases_and_the_tools_is_asked(plain: tuple[Any
 
 
 def test_each_tool_found_is_asked_one_yes_no_naming_it(plain: tuple[Any, Any, list[Asked]]) -> None:
-    """BK8.5, point 2: one yes/no for each tool the target's module wrapped on import, and no other."""
+    """BK8.5: one yes/no for each tool the target's module wrapped on import, and no other."""
     asked = [a for a in plain[2] if a.question.startswith("Does calling")]
     assert [a.question for a in asked] == [
         f"Does calling {tool} change anything, even in a test environment?" for tool in WRAPPED]
@@ -347,7 +346,7 @@ def test_a_stdin_that_ends_at_the_agent_s_place_is_the_look_s_refusal(tmp_path: 
 
 
 # ---------------------------------------------------------------------------
-# point 3: the starter cases file
+# the starter cases file
 # ---------------------------------------------------------------------------
 
 
@@ -384,7 +383,7 @@ def test_with_the_cases_file_there_the_starter_file_is_not_offered(plain: tuple[
 
 
 # ---------------------------------------------------------------------------
-# point 2 through the command: the tools found are the module's wrapped ones
+# through the command: the tools found are the module's wrapped ones
 # ---------------------------------------------------------------------------
 
 
@@ -415,7 +414,7 @@ def test_the_tools_asked_about_are_those_the_target_s_module_wrapped_on_import(t
 
 
 # ---------------------------------------------------------------------------
-# point 22: a bad value given to a flag
+# a bad value given to a flag
 # ---------------------------------------------------------------------------
 
 
@@ -430,7 +429,7 @@ def test_a_bad_value_given_to_a_flag_is_a_mistake_on_the_command_line_naming_its
 
 
 # ---------------------------------------------------------------------------
-# point 11: the schema
+# the schema
 # ---------------------------------------------------------------------------
 
 
@@ -442,7 +441,7 @@ def test_init_s_document_is_named_init_result(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 40: the install command is settings.install_command's
+# the install command is settings.install_command's
 # ---------------------------------------------------------------------------
 
 
@@ -471,7 +470,7 @@ def test_with_nothing_to_install_init_names_no_install_command(tmp_path: Path) -
 
 
 # ---------------------------------------------------------------------------
-# point 31: init --yes takes every default, the [y/N] ones as no
+# init --yes takes every default, the [y/N] ones as no
 # ---------------------------------------------------------------------------
 
 
@@ -533,7 +532,7 @@ def test_init_asks_nothing_the_way_in_cannot_do(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 33: the tools' names when no tool was found
+# the tools' names when no tool was found
 # ---------------------------------------------------------------------------
 
 IN_BODY = ("from poisson_break.apply import wrap\n"
@@ -548,9 +547,9 @@ IN_BODY_WORDS = ["--kind", "rollout", "--entry", "in_body:agent", "--cases", "ca
 
 
 def placing_none(answer: Any) -> Any:
-    """Ruling 9 of the wrapping at load spec (spec §12.5): a name typed that the entry's module does not hold is asked
-    one more question, where that function is, as `module:name`. Answered empty, the tool's line has no place, as it
-    did before the ruling; every other question goes to `answer`."""
+    """A name typed that the entry's module does not hold is asked one more question, where that function is, as
+    `module:name`. Answered empty, the tool's line has no place, as it did before that question was asked; every other
+    question goes to `answer`."""
     def answering_where(asked: Asked) -> str:
         q = asked.question
         if (not asked.yes_no and "module:name" in q and not q.startswith(AGENT) and "stand-in" not in q):
@@ -582,7 +581,7 @@ def no_tool_found(tmp_path_factory: pytest.TempPathFactory) -> dict[str, tuple[A
 def test_with_no_tool_found_the_names_are_asked_then_each_tool_s_questions(
         no_tool_found: dict[str, tuple[Any, Any, list[Asked]]], rendering: str) -> None:
     """A target that wraps its tools inside its own body: one text prompt, empty by default, answered with two names;
-    the module holds neither, so each is asked where it is (ruling 9 of the wrapping at load spec), answered with
+    the module holds neither, so each is asked where it is, answered with
     nothing; then each name's questions, in the order given; the file is what the same flags write."""
     proj, ran, asked = no_tool_found[rendering]
     assert ran.exit == CODES["done"], (ran, asked)
@@ -608,7 +607,7 @@ def test_with_no_tool_found_and_no_names_given_no_tool_is_asked_of(tmp_path: Pat
 
 
 # ---------------------------------------------------------------------------
-# points 46 and 47: the printed command, run as printed, when the cases have turns
+# the printed command, run as printed, when the cases have turns
 # ---------------------------------------------------------------------------
 
 
@@ -629,7 +628,7 @@ HOWS = ["turns, the dialogue", "turns, init --yes", "turns, one move by flag", "
 def first_init(tmp_path: Path, how: str) -> tuple[Any, list[str]]:
     """`init` in a project whose case has turns, through the dialogue, taken by `--yes`, or given one move by its flag;
     or, beside them, a case with no turns. Hands back the project and the command `init` printed, as words; where a
-    case has turns, the command says `--vary-conversation` itself (point 46)."""
+    case has turns, the command says `--vary-conversation` itself."""
     turns = how.startswith("turns")
     proj = empty(tmp_path / "first", turns=turns)
     if how == "turns, the dialogue":
@@ -652,7 +651,7 @@ def written_alike(proj: Any, other: Any, cases_before: bytes) -> None:
 
 @pytest.mark.parametrize("how", HOWS)
 def test_the_printed_command_run_as_printed_writes_the_same_file(tmp_path: Path, how: str) -> None:
-    """Point 46: run as printed in another folder holding the same cases, on terminals with every question it leaves
+    """Run as printed in another folder holding the same cases, on terminals with every question it leaves
     to a default answered with Enter, the command exits 0 and writes a byte-identical file, and that folder holds only
     the two files."""
     proj, words = first_init(tmp_path, how)
@@ -665,7 +664,7 @@ def test_the_printed_command_run_as_printed_writes_the_same_file(tmp_path: Path,
 
 @pytest.mark.parametrize("how", HOWS)
 def test_the_printed_command_runs_as_printed_with_no_terminal(tmp_path: Path, how: str) -> None:
-    """Point 47 (Taylor's yes, 2026-11-08): §9.3's "one non-interactive command". Run exactly as printed in another
+    """The one non-interactive command. Run exactly as printed in another
     folder holding the same cases, its streams pipes and no terminal anywhere, it asks nothing, exits 0 and writes a
     byte-identical file, and that folder holds only the two files."""
     proj, words = first_init(tmp_path, how)
@@ -678,7 +677,7 @@ def test_the_printed_command_runs_as_printed_with_no_terminal(tmp_path: Path, ho
 
 
 # ---------------------------------------------------------------------------
-# Taylor's yes on issue 13 (2026-11-13): init asks only what Break cannot find out for itself
+# init asks only what Break cannot find out for itself
 # ---------------------------------------------------------------------------
 
 
@@ -746,7 +745,7 @@ def test_a_tool_that_changes_things_and_is_not_safe_to_repeat_is_asked_for_its_s
 
 
 def test_a_tool_that_changes_things_with_no_stand_in_is_refused_and_never_left_off(tmp_path: Path) -> None:
-    """The coordinator's review of issue 13 (2026-11-13): a tool that changes things, is not safe to repeat and has no
+    """A tool that changes things, is not safe to repeat and has no
     stand-in is never `off`, which would pass every call to the real tool. The stand-in question offers no empty answer;
     given none, `init` writes nothing and refuses in one line that says what is missing, a stand-in, a function with the
     same arguments that changes nothing, as module:name; its `next:` is the `init` command with the answers so far and

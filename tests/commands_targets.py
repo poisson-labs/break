@@ -1,12 +1,12 @@
 """The targets the commands' tests hunt: plain Prove targets, `(cfg, seed) -> Episode`, as `target.entry` names them.
 
 The commands load a target from `break.toml`, and the core loads the `rollout` kind only, so every target here is a
-plain Prove target whose tools are wrapped with `wrap`, one function call each (spec §7.1). The command runs in a child
+plain Prove target whose tools are wrapped with `wrap`, one function call each. The command runs in a child
 process, so what a target did is written to a file, not to a list: each run adds one JSON line to the file
 `BREAK_TEST_RUNS_LOG` names, `{"target", "case", "seed"}`. A test counts runs by reading it.
 
 What a run does is decided by the case and the seed, and by which fault, if any, the agent saw. A case may carry keys
-only these targets read, which the case reader keeps and hands over (spec §9.4):
+only these targets read, which the case reader keeps and hands over:
 
 - `rate`: the share of runs that fail when no fault in `weak_to` was seen (0 if not given), drawn from the seed;
 - `weak` and `weak_to`: the share of runs that fail when a look-up raised a fault named in `weak_to` (1 if not given):

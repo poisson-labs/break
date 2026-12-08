@@ -1,6 +1,6 @@
 """`doctor` says when Trace is missing or too old for `confirm` and `recheck`, and never refuses for it.
 
-Invariant held here (Break — Plan, release compatibility):
+Invariant held here (release compatibility):
 - BK17.11  `doctor`'s Trace note. With Trace missing, or older than `TRACE_VERSION`: one note more than with a Trace
            Break takes, carrying `TRACE_VERSION` (that `confirm` and `recheck` need Trace at that version or later),
            and on Python 3.14 or later the Pythons Trace runs on as well; the verdict and the exit code are what they

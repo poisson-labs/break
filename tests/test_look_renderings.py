@@ -1,6 +1,6 @@
 """One result, two renderings, and the verdict line first.
 
-Invariants pinned here (Break — Plan, the look layer):
+Invariants pinned here (the look layer):
 - BK12.1  For every result in the corpus, the plain and the pretty rendering carry the same facts in the same
           order; piped, the two are byte-identical.
 - BK12.4  The verdict line is first on stdout, `^[a-z][a-z ]*  \\S`, in both renderings and in `--json`'s
@@ -309,7 +309,7 @@ def test_an_escape_in_a_value_acts_on_nothing(mode_words: list[str]) -> None:
     assert "\x07" not in ran.out, repr(ran.out)
 
 
-# ---------- as ruled ----------
+# ---------- the stated rules ----------
 
 
 @pytest.mark.parametrize("verdict", ["Done", "a  b", "", " ok", "ok!", "1ok", "a\nb"],

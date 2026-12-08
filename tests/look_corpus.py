@@ -68,7 +68,7 @@ CORPUS: list[Invocation] = [
     Invocation("warning", (), program=_child("warn")),
 ]
 
-# The eight verbs (plan BK8.1): each verb's help, each documented example and the bad inputs, from
+# The eight verbs (BK8.1): each verb's help, each documented example and the bad inputs, from
 # `tests/commands_corpus.py`. A verb that writes runs through `commands_child.py`, which puts its folder back first.
 # A spending verb shows its progress on a terminal's stderr: one line, the stage's label and its count, drawn in place.
 PROGRESS = r"^ *[a-z][a-z ]*[ ━╸╺─]+[\d,]+/[\d,]+ *$"

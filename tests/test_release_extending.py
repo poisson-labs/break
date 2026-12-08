@@ -1,7 +1,7 @@
 """The extension-point pages match the code: each page's example implements its interface and
 runs through Break.
 
-Invariant held here (Break — Plan, the release pass; spec §11):
+Invariant held here (the release pass):
 - BK11.6  The extension-point docs match the code: each interface page's example implements the
           protocol and is run by the docs job against the installed wheel.
 
@@ -12,7 +12,7 @@ as one program (`tests/release_docs.py`, rule 6). The clean-install job runs tha
 the installed wheel; the listing that holds the job to it is held in
 `tests/test_release_commands.py`. Here the program is run against this tree, in a fresh folder,
 under the network guard and with no key, and it must exit 0 having had its implementation called
-by Break itself, which is what spec §11 asks of every interface's test: an implementation written
+by Break itself, which is what every interface's test asks: an implementation written
 outside the package runs end to end through the core.
 
 - A fault: its `apply` is called by `poisson_break.changes` (`run_fault`), on an object that

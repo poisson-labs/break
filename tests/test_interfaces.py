@@ -1,8 +1,8 @@
-"""The four extension points of spec §11, declared in `poisson_break.interfaces` with their
+"""The four extension points, declared in `poisson_break.interfaces` with their
 version constants: adding a fault, adding a way in, adding a strategy, the user's own check.
 
-At version 1 each interface has exactly the members spec §11 gives, with keyword-only arguments
-where the spec puts them. An additive change keeps the number; removing or renaming a member, or
+At version 1 each interface has exactly the members that define it, with keyword-only arguments
+where they are required. An additive change keeps the number; removing or renaming a member, or
 changing what one means, bumps it. These tests pin the members of version 1: a later session that
 removes or renames one without bumping the number fails here.
 """
@@ -49,7 +49,7 @@ def test_the_versions_are_whole_numbers_and_the_public_names_are_declared() -> N
 
 
 # ---------------------------------------------------------------------------
-# §11.1  a fault
+# a fault
 # ---------------------------------------------------------------------------
 
 
@@ -62,7 +62,7 @@ def test_fault_interface_at_version_1() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §11.2  a way in
+# a way in
 # ---------------------------------------------------------------------------
 
 
@@ -91,7 +91,7 @@ def test_capabilities_are_the_three_of_the_spec() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §11.3  a strategy
+# a strategy
 # ---------------------------------------------------------------------------
 
 
@@ -103,7 +103,7 @@ def test_strategy_interface_at_version_1() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §11.4  the user's own check
+# the user's own check
 # ---------------------------------------------------------------------------
 
 

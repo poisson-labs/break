@@ -1,6 +1,6 @@
 """Four colours and no others.
 
-Invariant pinned here (Break — Plan, the look layer):
+Invariant pinned here (the look layer):
 - BK12.3  Green for done words, yellow for stopped-short words and `note:`, red for `error:` and failed checks,
           dim for secondary text; a neutral verdict word is bold with no colour; a number is never coloured;
           only the terminal's 16 named colours, bold and dim appear.
@@ -9,7 +9,7 @@ Each test reads a real pseudo-terminal's bytes and walks the escape sequences to
 so the tests do not care how a build spells them. Normal and bright count as the same colour: the user's theme
 decides the shade.
 
-The words the standard names, then Break's own as ruled: `found` is green because the command did what was asked, and
+The words the standard names, then Break's own: `found` is green because the command did what was asked, and
 `failed` is red because it reports a failed run. A word on no list is bold with no colour.
 """
 
@@ -162,7 +162,7 @@ def test_secondary_text_is_dim_and_never_coloured() -> None:
     assert any(cell.dim for cell in cells(ran.out)), "nothing is dim: secondary text must be"
 
 
-# ---------- Break's own words, as ruled ----------
+# ---------- Break's own words ----------
 
 
 @pytest.mark.parametrize("word", ["wrote", "ready", "found", "confirmed", "rechecked", "fails less"])

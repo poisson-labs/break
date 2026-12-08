@@ -1,6 +1,6 @@
 """One run's applier: what it leaves alone, what it touches, what it writes down, and that it replays.
 
-Invariants pinned here (Break — Plan, the applying module):
+Invariants pinned here (the applying module):
 - BK2.2  The control changes nothing. Under the empty condition, a run's tool results and order are
          identical to a run without Break.
 - BK2.3  Only the named call is touched. A change on `tool:a#2` leaves every other call of the run as
@@ -13,8 +13,7 @@ Invariants pinned here (Break — Plan, the applying module):
          earlier call was faulted is `tests/test_apply_previous.py`: every earlier call in these tests is
          clean, so what the tool returned and what the agent saw are the same thing.
 
-The shape of the two records is ruling 2. `Session(...)` is ruling 1. A snapshot of the previous result
-is ruling 14.
+The shape of the two records, `Session(...)` and a snapshot of the previous result are held here as well.
 """
 
 from __future__ import annotations
@@ -77,7 +76,7 @@ def test_the_re_exported_names_are_the_same_objects() -> None:
 
 
 def test_the_three_ways_a_run_stops_cannot_be_taken_for_each_other_or_for_a_tool_failure() -> None:
-    """Rulings 3, 5, 9 and 10. A tool failure is what the hunt measures. A refusal stops the hunt, an
+    """A tool failure is what the hunt measures. A refusal stops the hunt, an
     instrument error is not counted, and running out of time is `hung`: four different things to
     whatever reads them."""
     a = apply()
@@ -344,7 +343,7 @@ def test_a_rate_that_fired_gives_the_first_call_it_landed_on() -> None:
 
 
 def test_a_record_of_a_change_holds_its_fields_as_the_condition_writes_them() -> None:
-    """Every surface: the stored shape of §6.4, one entry per change, in the condition's order. Whether
+    """Every surface: the stored shape, one entry per change, in the condition's order. Whether
     a surroundings change applied is the runs module's to say (BK5.8), so that one bool is left out."""
     env = {"inventory": ["full", "empty"]}
     condition = changes().parse("env:inventory=empty + input:typos + model:cut_off#2 + tool:a~0.3=error + user:repeats@3",
@@ -369,7 +368,7 @@ def test_the_record_fits_the_stored_shape_and_reads_back() -> None:
 
 
 def test_a_call_that_ended_in_the_tools_own_exception_leaves_its_record() -> None:
-    """Ruling 8. The tool ran, and the change was on. `real_ran` is what `duplicate_write` reads."""
+    """The tool ran, and the change was on. `real_ran` is what `duplicate_write` reads."""
     s = session("tool:a#1=empty")
     with pytest.raises(LookupError):
         call(s, "a", Tool(raises=LookupError("no")))
@@ -431,7 +430,7 @@ def test_a_run_replays_whatever_ran_before_it() -> None:
 
 
 def test_a_run_neither_reads_nor_moves_the_global_generator() -> None:
-    """§3.1: the search's seed never touches a run's. The search's random choices come from one global
+    """The search's seed never touches a run's. The search's random choices come from one global
     place in a careless build, and a run that drew on it would change with the search, or change it."""
     random.seed(1)
     first = _way_in_once("tool:lookup_order#*=malformed", 3)
@@ -443,7 +442,7 @@ def test_a_run_neither_reads_nor_moves_the_global_generator() -> None:
 
 
 def test_the_seed_decides_how_a_fault_with_a_choice_makes_it() -> None:
-    """`rng` is seeded by the core (§11.1), from what the run holds: a generator fixed for every run
+    """`rng` is seeded by the core, from what the run holds: a generator fixed for every run
     would give every run the same one of `malformed`'s two ways, and the seed would mean nothing."""
     def way(seed: int) -> str:
         s = session("tool:a#1=malformed", seed=seed)
@@ -571,7 +570,7 @@ def test_a_fault_cannot_edit_what_the_real_tool_was_called_with(with_a_watching_
 
 
 def test_a_previous_result_is_as_it_came_back_even_if_the_agent_then_edits_it() -> None:
-    """Ruling 14. An agent that pops a key from what its tool returned has not changed what the tool
+    """An agent that pops a key from what its tool returned has not changed what the tool
     returned, and `stale` hands back the result of the previous call."""
     tool = Tool({"order": 7, "status": "shipped", "nested": {"a": 1}}, "fresh")
     s = session("tool:a#2=stale")
@@ -582,7 +581,7 @@ def test_a_previous_result_is_as_it_came_back_even_if_the_agent_then_edits_it() 
 
 
 def test_a_result_that_cannot_be_copied_is_held_as_it_was() -> None:
-    """Ruling 14. A handle or a stream cannot be copied, and is no reason to fail a run."""
+    """A handle or a stream cannot be copied, and is no reason to fail a run."""
     class Handle:
         def __deepcopy__(self, memo: Any) -> Any:
             raise TypeError("cannot be copied")

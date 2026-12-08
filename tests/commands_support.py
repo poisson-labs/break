@@ -10,7 +10,7 @@ errors log of an unexpected failure lands where a test can see it.
 look's switch holding (`look_support.pretty_env`) and the repository's `src` first on the import path, so the child
 runs the tree the tests are in. Nothing is mocked: the child reads `break.toml` from its own folder, as a user's does.
 
-**What is read back is structure and facts, never prose** (spec §0): the verdict line's word and sentence, which
+**What is read back is structure and facts, never prose**: the verdict line's word and sentence, which
 stream a line is on, a `next:` line's command, the numbers and names a line carries, the exit code, and the files
 under `break-runs/`. Where a test looks for a number it looks for it as the look prints it (`fmt_rate`, `fmt_count`).
 """
@@ -42,7 +42,7 @@ HEX = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-fA-F]*[0-9])(?=[0-9a-fA-F]*[a-fA-F])
 #: and none sleeps (`slow` holds a call for thirty seconds).
 FAULTS = ("error", "timeout", "rate_limited")
 
-#: The eight verbs of spec §9.1.
+#: The eight verbs.
 VERBS = ("init", "doctor", "hunt", "confirm", "findings", "replay", "recheck", "catalog")
 
 

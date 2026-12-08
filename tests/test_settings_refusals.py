@@ -1,12 +1,11 @@
 """What `break.toml` refuses, and how: one line, naming the key by its path and its line, and the nearest known key.
 
-Invariants pinned here (Break — Plan, the settings module):
+Invariants pinned here (the settings module):
 - BK4.2 Unknown keys and tables are refused with the key's path, its line, and the nearest known key within two
         edits; each with an accepted control.
 - BK4.3 Bad values are refused, one control per clause.
 
-And spec §9.2: errors are one line. No test reads what a message says, only that it is one line and what it carries
-(plan §2 item 3).
+And errors are one line. No test reads what a message says, only that it is one line and what it carries.
 """
 
 from __future__ import annotations
@@ -78,7 +77,7 @@ def test_a_misspelt_table_under_another_is_refused_with_its_whole_path() -> None
 
 @pytest.mark.parametrize("wrong, right", [("standin", "stand_in"), ("clas", "class"), ("repeatabl", "repeatable")])
 def test_a_misspelt_key_in_a_tools_line_is_refused_with_its_whole_path(wrong: str, right: str) -> None:
-    """Spec §3.6 refuses such a line at the session too; here it is a typo in a strict file, so it gets its line."""
+    """The session refuses such a line too; here it is a typo in a strict file, so it gets its line."""
     values = {"class": '"write"', "repeatable": "true", "stand_in": f'"{STAND_IN}"'}
     held = dict(values, **{wrong: values[right]})
     del held[right]
@@ -220,7 +219,7 @@ def test_an_empty_file_is_refused_naming_the_target() -> None:
 
 @pytest.mark.parametrize("key", ["kind", "entry"])
 def test_a_target_with_no_kind_or_no_entry_is_refused_naming_it(key: str) -> None:
-    """§9.4 gives neither a default, and nothing else could say what to hunt."""
+    """Neither has a default, and nothing else could say what to hunt."""
     text = "\n".join(line for line in doc().splitlines() if not line.startswith(key))
     assert refused(text).key == f"target.{key}"
 
@@ -241,7 +240,7 @@ def test_a_kind_that_is_not_text_is_refused() -> None:
 
 
 @pytest.mark.parametrize("kind", (SHIPPED_KIND, *ON_DEMAND_KINDS))
-def test_each_kind_the_spec_offers_is_taken(kind: str) -> None:
+def test_each_documented_kind_is_taken(kind: str) -> None:
     settings().loads(doc(kind=kind))
 
 
@@ -319,8 +318,8 @@ print(json.dumps(before))
 
 
 def test_a_fault_added_from_outside_is_taken_before_and_after_it_is_registered() -> None:
-    """Spec §11.1: the catalogue is live. A list of the ten written into the module would turn away every fault
-    added later, which is a core change for a thing that must need none. Ruled 2026-11-09 (11A-22): reading takes
+    """The catalogue is live. A list of the ten written into the module would turn away every fault
+    added later, which is a core change for a thing that must need none. 11A-22: reading takes
     the name before the fault is registered too, since reading imports no module that could register it; a name
     still unknown once the target is loaded is refused there (`tests/test_release_own_fault.py`)."""
     ran = run_python(REGISTER)
@@ -351,7 +350,7 @@ def test_a_count_of_one_is_taken(table: str, key: str) -> None:
 @pytest.mark.parametrize("key", ["retry_storm_after", "max_tool_calls", "max_tokens"])
 @pytest.mark.parametrize("value", ["-1", "1.5", "4.0", "true", '"4"', "[4]", "nan", "inf"])
 def test_a_line_or_an_allowance_that_is_no_whole_number_is_refused(key: str, value: str) -> None:
-    """The failure check's ruling 6: the three keys `[fails]` gained. Zero is left to the build: no such line is ruled."""
+    """The three keys `[fails]` gained. What zero does is left to the build, and is not pinned here."""
     refused_at(doc(fails=f"{key} = {value}"), f"fails.{key}", f"{key} =")
 
 
@@ -450,7 +449,7 @@ def test_a_number_of_hours_that_is_no_amount_is_refused(value: str) -> None:
 @pytest.mark.parametrize("key", ["dollars", "input_per_million", "output_per_million"])
 @pytest.mark.parametrize("value", ["-1", "nan", '"5"', "true"])
 def test_a_cap_or_a_price_that_is_no_amount_is_refused(key: str, value: str) -> None:
-    """Beside the other two, since a cap or a price on its own is refused for another reason (yes/no 6)."""
+    """Beside the other two, since a cap or a price on its own is refused for another reason."""
     good = {"dollars": 5.0, "input_per_million": 0.05, "output_per_million": 0.4}
     lines = "\n".join(f"{k} = {value if k == key else v}" for k, v in good.items())
     refused_at(doc(limits=lines), f"limits.{key}", f"{key} =")
@@ -579,7 +578,7 @@ def test_a_date_is_not_a_value_of_any_setting(value: str) -> None:
 
 @pytest.mark.parametrize("line", ['inventory = "full"', "inventory = 3", 'inventory = { a = "b" }', 'inventory = [["a"]]', 'inventory = [{ a = "b" }]'])
 def test_a_setting_of_ones_own_that_is_no_list_of_values_is_refused(line: str) -> None:
-    """§3.4: "with the values Break may choose from". `parse` reads these (the catalogue's ruling 5)."""
+    """The values Break may choose from. `parse` reads these."""
     assert refused(doc(vary__env=line)).key.startswith("vary.env.inventory")
 
 
@@ -617,7 +616,7 @@ def test_a_file_that_is_not_text_is_one_line_and_not_a_decoding_error(tmp_path: 
     assert_one_line(caught.value)
 
 
-def test_the_file_the_spec_prints_breaks_at_the_line_of_a_typo_put_into_it() -> None:
+def test_the_documented_file_breaks_at_the_line_of_a_typo_put_into_it() -> None:
     """The whole file, comments and a multi-line array above, with one typo near the end."""
     text = SAMPLE.replace("hours = 2", "hoursz = 2")
     suggests(refused_at(text, "limits.hoursz", "hoursz ="), "limits", "hours")

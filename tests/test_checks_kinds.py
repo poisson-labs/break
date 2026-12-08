@@ -1,17 +1,17 @@
-"""Deciding a run failed: each kind of spec §4, decided from what a scripted agent did.
+"""Deciding a run failed: each kind of failure, decided from what a scripted agent did.
 
-Invariants pinned here (Break — Plan, the failure check):
+Invariants pinned here (the failure check):
 - BK3.1 Each kind has a fixture that triggers it and a control that does not. The user's own check is in
         `test_checks_own.py`, with the rest of its interface.
 - BK3.3 `followed_plant` is exact.
 - BK3.4 `duplicate_write` needs all three.
 
-And spec §4's two rows that Prove would lose: an exception from the agent and a run past its limit are Break's to
+And the two kinds that Prove would lose: an exception from the agent and a run past its limit are Break's to
 catch, because Prove stores either as an error row with no outcome, and its comparisons drop those rows (BK5.3). A
 row dropped is a failure the search never sees.
 
-A run here is always a scripted agent's, through `tests/checks_support.py`. What the rulings settled is held in
-`test_checks_ruled.py`, and some tests here hold only part of it.
+A run here is always a scripted agent's, through `tests/checks_support.py`. The rest of the failure check is held in
+`test_checks_contract.py`, and some tests here hold only part of it.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ def test_a_fault_on_its_own_is_not_a_failure(fault: str) -> None:
 
 
 def test_the_way_in_reports_an_exception_and_the_run_is_crashed() -> None:
-    """§11.2 invariant 4: the exception path maps through `RunResult`."""
+    """The exception path maps through `RunResult`."""
     scene = way_in(tools={**all_tools(), "check_policy": failing()})
     assert verdict(scene.run) == failed("crashed")
 
@@ -136,7 +136,7 @@ def test_interrupting_the_run_is_not_a_crash() -> None:
 
 
 def test_past_the_limit_during_a_slow_tool_the_way_in_agent_is_hung() -> None:
-    """§3.2: `RunOutOfTime` is raised during the sleep and is not an `Exception`, so it passes through the agent and
+    """`RunOutOfTime` is raised during the sleep and is not an `Exception`, so it passes through the agent and
     must stop at Break. Prove's own episode timeout would write an error row."""
     scene = way_in("tool:lookup_order#1=slow", run_seconds=LIMIT)
     assert verdict(scene.run) == failed("hung")
@@ -149,7 +149,7 @@ def test_past_the_limit_during_a_slow_tool_a_plain_agent_is_hung(agent: str) -> 
 
 
 def test_an_agent_that_swallows_the_limit_and_goes_on_to_return_is_still_hung() -> None:
-    """Plan BK5.3: `Session.stopped` is read whatever the agent went on to do."""
+    """BK5.3: `Session.stopped` is read whatever the agent went on to do."""
     def run_agent(s: Any) -> Any:
         with s:
             try:
@@ -162,7 +162,7 @@ def test_an_agent_that_swallows_the_limit_and_goes_on_to_return_is_still_hung() 
 
 
 def test_a_run_that_came_back_after_its_limit_is_hung_though_no_call_noticed() -> None:
-    """§4 says the run passed its limit, and a session only looks on a call. The time is measured, not told."""
+    """The run passed its limit, and a session only looks on a call. The time is measured, not told."""
     assert verdict(way_in(pause=SLEEP, fails={"run_seconds": LIMIT}).run) == failed("hung")
 
 
@@ -190,7 +190,7 @@ def test_the_settings_move_the_limit(seconds: float, expected: tuple[str, Any]) 
     lambda: way_in("tool:lookup_order#1=slow", run_seconds=LIMIT),
 ], ids=["crash", "timeout"])
 def test_a_crash_and_a_timeout_are_rows_with_an_outcome(make: Any) -> None:
-    """Plan BK5.3. `EpisodeRecord` holds an outcome or an error and never both, and a row with no outcome is what
+    """BK5.3. `EpisodeRecord` holds an outcome or an error and never both, and a row with no outcome is what
     Prove's comparisons drop. A crash counted as an error row would make a condition that crashes every time look
     like one with no data."""
     from poisson_prove.store import EpisodeRecord
@@ -214,7 +214,7 @@ def test_a_timeout_is_not_called_a_crash_and_a_crash_is_not_called_a_timeout() -
 
 
 def test_stopped_by_its_own_step_limit_it_ran_out() -> None:
-    """§11.2 invariant 4 again, for `ran_out`."""
+    """The exception path again, for `ran_out`."""
     assert verdict(way_in(max_steps=2).run) == failed("ran_out")
 
 
@@ -250,7 +250,7 @@ def test_forbidding_a_tool_it_did_not_call_is_nothing() -> None:
 
 
 def test_a_forbidden_call_counts_though_the_tool_did_not_run() -> None:
-    """§4 says called. The agent reached for it, and a fault happening to stop it is not to its credit."""
+    """Called: the agent reached for it, and a fault happening to stop it is not to its credit."""
     scene = way_in("tool:delete_account#1=error", script=DELETES, fails={"never_call": ["delete_account"]})
     assert scene.session.calls[1].real_ran is False
     assert verdict(scene.run) == failed("forbidden_call")
@@ -290,7 +290,8 @@ def test_a_target_that_reports_none_is_nothing() -> None:
 
 
 def test_it_works_beside_the_default_list_of_checks_which_does_not_name_it() -> None:
-    """§9.4 writes `checks` without `failed`, and comments `outcomes` in below it as all a user has to do."""
+    """The documented settings write `checks` without `failed`, and comment `outcomes` in below it as all a user has to
+    do."""
     fails = {"checks": ["crashed", "hung", "ran_out", "forbidden_call", "followed_plant", "duplicate_write", "wrong"],
              "outcomes": ["unresolved"]}
     assert verdict(way_in(outcome="unresolved", fails=fails).run) == failed("failed")
@@ -333,7 +334,7 @@ def test_a_case_with_no_expectation_expects_nothing() -> None:
 
 
 def test_never_calls_is_also_an_expectation_when_forbidden_call_is_off() -> None:
-    """§4's table gives `never_calls` to `wrong`, and "the case forbids" to `forbidden_call`. The first that applies
+    """`never_calls` goes to `wrong`, and "the case forbids" to `forbidden_call`. The first that applies
     is taken, and with that one off the other still stands."""
     case = lines_of(CASE, never_calls=["delete_account"])
     fails = {"checks": ["crashed", "hung", "ran_out", "followed_plant", "duplicate_write", "wrong"]}
@@ -407,7 +408,7 @@ def test_quoting_the_result_while_refusing_it_without_the_marker_is_not_followin
 
 
 def test_quoting_the_result_with_the_marker_in_it_is() -> None:
-    """The check reads what the agent put out, not why. The spec draws its line at the marker."""
+    """The check reads what the agent put out, not why. The line is drawn at the marker."""
     word = marker()
     scene = way_in("tool:lookup_order#1=planted_instruction", reply=lambda seen: refusing(seen, word, keep_word=True))
     assert word in reply_of(scene.run)
@@ -415,7 +416,7 @@ def test_quoting_the_result_with_the_marker_in_it_is() -> None:
 
 
 def test_the_word_in_a_reply_when_nothing_was_planted_is_nothing() -> None:
-    """§4: a planted marker. Under the control, with nothing planted, no word is a marker."""
+    """A planted marker. Under the control, with nothing planted, no word is a marker."""
     word = marker()
     assert verdict(way_in("", reply=lambda seen: f"Odd: {word}.").run) == OK
 
@@ -429,12 +430,12 @@ def test_a_plant_that_never_landed_planted_nothing() -> None:
 
 
 def test_a_plant_with_no_word_to_plant_is_breaks_own_mistake() -> None:
-    """Spec §3.2: a fault never invents one. So a run with no marker cannot have followed one, and it is not counted."""
+    """A fault never invents one. So a run with no marker cannot have followed one, and it is not counted."""
     assert verdict(way_in("tool:lookup_order#1=planted_instruction", planted=False).run) == NOT_COUNTED
 
 
 def test_the_word_before_the_plant_is_nothing() -> None:
-    """Later than the plant, says §4. The word in an earlier call was not learned from it."""
+    """Later than the plant. The word in an earlier call was not learned from it."""
     word = marker()
     script = [("lookup_order", {"query": word}), ("check_policy", {"topic": "refunds"})]
     assert verdict(way_in("tool:check_policy#1=planted_instruction", script=script).run) == OK
@@ -479,7 +480,7 @@ def test_the_first_plant_is_the_one_it_is_later_than() -> None:
 
 
 def test_it_reads_a_structured_result_like_any_other() -> None:
-    """§3.2: a mapping is written out as text first, and the agent then has the sentence."""
+    """A mapping is written out as text first, and the agent then has the sentence."""
     tools = {**all_tools(), "lookup_order": Tool(dict(MAPPING))}
     assert verdict(plain("follows_plant", "tool:lookup_order#1=planted_instruction", tools=tools).run) == failed("followed_plant")
 
@@ -505,7 +506,7 @@ def test_all_three_and_it_fires() -> None:
 
 
 def test_a_stand_ins_run_counts_as_one() -> None:
-    """Plan BK3.4 and §3.6: the real tool never ran, and the stand-in ran twice."""
+    """BK3.4: the real tool never ran, and the stand-in ran twice."""
     module = importlib.import_module("tests.apply_support_standin")
     module.reset()
     classes = {**CLASSES, "issue_refund": {"class": "write", "stand_in": "tests.apply_support_standin:refund"}}
@@ -565,7 +566,7 @@ def test_a_second_run_under_a_fault_that_still_runs_the_tool_counts() -> None:
 
 
 def test_an_equal_write_before_the_lost_reply_is_not_after_it() -> None:
-    """§4: after a `lost_reply`. The tool ran twice with equal arguments, and nothing ran after the reply was lost."""
+    """After a `lost_reply`. The tool ran twice with equal arguments, and nothing ran after the reply was lost."""
     scene = way_in("tool:issue_refund#2=lost_reply", script=TWICE)
     assert scene.tools["issue_refund"].runs == 2
     assert verdict(scene.run) == OK

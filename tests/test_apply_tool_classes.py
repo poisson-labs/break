@@ -1,16 +1,15 @@
-"""What Break may do to which tool: the classes of spec §3.6, stand-ins, and what a way in cannot do.
+"""What Break may do to which tool: the tool classes, stand-ins, and what a way in cannot do.
 
-Invariants pinned here (Break — Plan, the applying module):
+Invariants pinned here (the applying module):
 - BK2.5  Tool classes are enforced. A `write` tool with neither `repeatable` nor a stand-in is refused
          before any run; an `off` tool is never wrapped; a tool not classed stops the run with its
          name; `lost_reply` is refused on a `read` tool and on a `write` tool that is not `repeatable`
          and has no stand-in.
 - BK2.6  A stand-in replaces the tool in every run, the control included.
-- Spec §11.2 invariant 6, as the catalogue's rulings left it: conversation changes and model faults
-  are refused for a way in without the capability, and taken by one that has it.
+- Conversation changes and model faults are refused for a way in without the capability, and taken by one that has it.
 
-The refusals' names and the moment each comes are ruling 5, an `off` tool's handling ruling 6, and a
-stand-in's `real_ran` ruling 7. Each refusal is pinned by its kind and the facts it carries, never by
+The refusals' names, the moment each comes, an `off` tool's handling and a stand-in's `real_ran` are
+held here. Each refusal is pinned by its kind and the facts it carries, never by
 its words, with an accepted control beside it.
 """
 
@@ -88,7 +87,7 @@ def test_a_line_that_is_no_class_is_refused_naming_the_tool() -> None:
 
 
 def test_a_refusal_is_one_line_with_no_word_of_the_plans_machinery() -> None:
-    """Plan §2 item 7, and §3.6's one line naming the tool."""
+    """One line naming the tool, with no word of Break's internal machinery."""
     for text, tools in [("", {"w": "write"}), ("tool:r#1=lost_reply", {"r": "read"}), ("tool:o#1=error", {"o": "off"})]:
         words = str(refused(text, tools))
         assert words.strip()
@@ -117,7 +116,7 @@ def test_lost_reply_is_taken_on_a_tool_safe_to_repeat(position: str, line: Any) 
 
 @pytest.mark.parametrize("fault", [f for f in REAL_RUNS if f != "lost_reply"])
 def test_every_other_fault_is_taken_on_a_read_tool(fault: str) -> None:
-    """Only `lost_reply` is a repeat of something done: §3.6 refuses it, and nothing else, on a read."""
+    """Only `lost_reply` is a repeat of something done: it is refused on a read, and nothing else is."""
     assert session(f"tool:a#1={fault}", tools={"a": "read"}).stopped is None
 
 
@@ -144,7 +143,7 @@ def test_a_tool_not_classed_stops_the_run_with_its_name_before_it_runs() -> None
 
 
 def test_a_tool_not_classed_stops_the_run_for_every_later_call() -> None:
-    """§3.6: it stops the hunt. An agent that catches the exception and goes on does not un-stop it,
+    """It stops the hunt. An agent that catches the exception and goes on does not un-stop it,
     and what it does next is not part of any run that is counted."""
     s = session("", tools={"a": "read"})
     with pytest.raises(apply().ToolRefused):
@@ -164,8 +163,8 @@ def test_a_tool_not_classed_is_not_a_tool_failure_the_agent_can_handle() -> None
 
 
 def test_a_condition_on_a_tool_not_classed_never_runs_it() -> None:
-    """Whether the session refuses such a condition when it is made or on the call is not settled by
-    the spec, and no test decides it. The tool does not run under it either way."""
+    """Whether the session refuses such a condition when it is made or on the call is not settled,
+    and no test decides it. The tool does not run under it either way."""
     tool = Tool()
     with pytest.raises(apply().ToolRefused):
         call(session("tool:unknown_tool#1=empty", tools={"a": "read"}), "unknown_tool", tool)
@@ -186,7 +185,7 @@ def test_an_off_tool_is_handed_straight_through() -> None:
 
 
 def test_an_off_tool_leaves_no_record_and_is_not_counted() -> None:
-    """§3.6: Break never touches it, and never counts it."""
+    """Break never touches it, and never counts it."""
     s = session("tool:a#2=empty", tools={"a": "read", "o": "off"})
     a = Tool("answer")
     assert seen_call(s, "a", a) == ("result", "answer")
@@ -209,7 +208,7 @@ def test_an_off_tools_own_exception_passes_through_unrecorded() -> None:
 
 @pytest.mark.parametrize("position", ["#1", "#*", "~0.5"])
 def test_a_condition_that_names_an_off_tool_is_refused(position: str) -> None:
-    """Ruling 6. "Break never touches it", and a change that said otherwise would silently do nothing
+    """Break never touches it, and a change that said otherwise would silently do nothing
     and be reported as a condition that did not fail."""
     text = f"tool:o{position}=error"
     refusal = refused(text, {"o": "off"})
@@ -241,14 +240,14 @@ def test_under_the_control_the_stand_in_runs_and_the_real_tool_does_not(stand_in
 
 
 def test_the_stand_in_is_given_the_calls_arguments_by_name(stand_in: Any) -> None:
-    """Ruling 4. It stands where the tool stood, so it takes what the tool takes."""
+    """It stands where the tool stood, so it takes what the tool takes."""
     s = session("", tools={"issue_refund": WITH_STAND_IN})
     call(s, "issue_refund", Tool(), order=7, reason="late")
     assert stand_in.LOG == [{"order": 7, "reason": "late"}]
 
 
 def test_the_record_treats_the_stand_ins_run_as_the_tools(stand_in: Any) -> None:
-    """Ruling 7. `lost_reply` is offered on stand-ins (§3.6), and `duplicate_write` needs a second real
+    """`lost_reply` is offered on stand-ins, and `duplicate_write` needs a second real
     execution (BK3.4): a stand-in that always read as not run could never show one."""
     s = session("", tools={"issue_refund": WITH_STAND_IN})
     call(s, "issue_refund", Tool(), order=7)
@@ -279,7 +278,7 @@ def test_a_fault_edits_what_the_stand_in_returned(stand_in: Any) -> None:
 
 def test_a_stand_in_written_outside_the_package_is_found_by_its_import_path(tmp_path: Path,
                                                                              monkeypatch: pytest.MonkeyPatch) -> None:
-    """§3.6 and §11: named in the settings as `my_app.fakes:refund`, and loaded by that name."""
+    """Named in the settings as `my_app.fakes:refund`, and loaded by that name."""
     (tmp_path / "my_own_fakes.py").write_text(textwrap.dedent("""\
         def refund(**args):
             return {"refunded": args["order"]}
@@ -293,18 +292,18 @@ def test_a_stand_in_written_outside_the_package_is_found_by_its_import_path(tmp_
                                   "tests.apply_support_standin", "tests.apply_support_standin:NOT_CALLABLE", ""],
                          ids=["no-module", "no-name", "no-colon", "not-callable", "empty"])
 def test_a_stand_in_that_cannot_be_loaded_is_refused_before_any_run(path: str) -> None:
-    """Ruling 5. Better here than as one instrument error per run, on hundreds of runs."""
+    """Better here than as one instrument error per run, on hundreds of runs."""
     assert refused("", {"issue_refund": {"class": "write", "stand_in": path}}).tool == "issue_refund"
 
 
 # ---------------------------------------------------------------------------
-# §11.2 invariant 6: what a way in cannot do
+# what a way in cannot do
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("text", ["user:repeats@2", "user:interrupts@1", "user:goes_quiet@3", "user:presses@2"])
 def test_a_conversation_change_is_refused_for_a_session_with_no_adapter(text: str) -> None:
-    """A plain Prove target takes no conversation moves (§7.1). Refused when the session is made, so
+    """A plain Prove target takes no conversation moves. Refused when the session is made, so
     no tool has run."""
     with pytest.raises(changes().NeedsAdapter) as refusal:
         session(text)
@@ -343,7 +342,7 @@ def test_the_session_asks_of_the_capabilities_it_was_given(text: str, capability
 
 
 def test_with_a_capable_way_in_a_model_change_leaves_every_tool_call_alone() -> None:
-    """§3.1: a change that is not on a tool never applies to a tool call, and its record says it did
+    """A change that is not on a tool never applies to a tool call, and its record says it did
     not apply, the core having no way to apply it."""
     s = session("model:error#1", tools={"error": "read"}, capabilities=Capabilities(**ALL_CAPABILITIES))
     assert seen_call(s, "error", Tool("answer")) == ("result", "answer")
@@ -353,6 +352,6 @@ def test_with_a_capable_way_in_a_model_change_leaves_every_tool_call_alone() -> 
 
 
 def test_a_session_needs_no_capability_for_inputs() -> None:
-    """§11.2: `input:` and `env:` ask for nothing, so the plain way in takes them."""
+    """`input:` and `env:` ask for nothing, so the plain way in takes them."""
     can = Capabilities(tool_calls=False, model_calls=False, conversation=False)
     assert session("input:typos", capabilities=can).stopped is None

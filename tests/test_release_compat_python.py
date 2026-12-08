@@ -1,6 +1,6 @@
 """Python 3.14, and `--version`'s first two words.
 
-Invariants held here (Break — Plan, release compatibility):
+Invariants held here (release compatibility):
 - BK17.9   The marker: the wheel requires Trace with `python_version < "3.14"`, and no other requirement carries a
            Python marker. Break's own `Requires-Python` stays `>=3.11` with no cap, and its classifiers name 3.11,
            3.12 and 3.13 only. (Real installs on 3.14 are the release's install check.)

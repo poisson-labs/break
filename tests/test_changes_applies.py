@@ -1,6 +1,6 @@
-"""Whether a change applies to a call: spec §3.1, through `applies(change, *, seed, tool, call)`.
+"""Whether a change applies to a call, through `applies(change, *, seed, tool, call)`.
 
-Invariants pinned here (Break — Plan, the catalogue module):
+Invariants pinned here (the catalogue module):
 - BK1.3  A schedule involves no chance. `applies` for `#n`, `#n-m` and `#*` depends only on the
          call number.
 - BK1.4  A rate is a keyed draw. `applies` for `~r` is equal across processes for the same seed,
@@ -60,7 +60,7 @@ def agreement(left, right, n: int = N) -> float:
 ])
 def test_a_schedule_fires_on_exactly_its_calls_under_any_seed(position: str, expected: set[int],
                                                               seed: int) -> None:
-    """Calls count from 1 (§3.1), both ends of a range included, and the seed changes nothing."""
+    """Calls count from 1, both ends of a range included, and the seed changes nothing."""
     assert fires(f"tool:a{position}=error", seed=seed) == expected
 
 
@@ -75,14 +75,14 @@ def test_a_range_past_what_was_tried_still_answers_by_the_number() -> None:
 
 @pytest.mark.parametrize("position", ["#2", "#2-4", "#*", "~1"])
 def test_a_change_on_one_tool_does_not_apply_to_another(position: str) -> None:
-    """Ruling 8. `tool:a#2` leaves the second call of `b` alone. The rate of 1 is here because it
+    """`tool:a#2` leaves the second call of `b` alone. The rate of 1 is here because it
     fires on every call of its own tool, so a miss cannot be the draw."""
     assert fires(f"tool:a{position}=error", tool="a") != set()
     assert fires(f"tool:a{position}=error", tool="b") == set()
 
 
 def test_the_answer_is_a_real_bool() -> None:
-    """The signature says `-> bool`, and a stored record holds `applied` as one (§6.4). A truthy
+    """The signature says `-> bool`, and a stored record holds `applied` as one. A truthy
     number or a matched-text object would be refused there."""
     c = changes()
     for text in ("tool:a#2=error", "tool:a~0.5=error", "tool:a#*=error"):
@@ -187,7 +187,7 @@ def test_the_key_keeps_seed_and_call_apart() -> None:
 
 
 def test_the_fault_is_not_in_the_key() -> None:
-    """§3.1: the key is the seed, the tool and the call number. Two faults at one rate on one call
+    """The key is the seed, the tool and the call number. Two faults at one rate on one call
     make the same draw, so shrinking a condition cannot move where a change lands."""
     c = changes()
     one_fault, other = one("tool:a~0.3=error"), one("tool:a~0.3=timeout")
@@ -213,7 +213,7 @@ def test_a_rate_is_equal_across_processes() -> None:
 
 
 def test_a_draw_neither_reads_nor_moves_the_global_generator() -> None:
-    """§3.1: the search's own random choices never touch a run's. A draw that seeds or reads
+    """The search's own random choices never touch a run's. A draw that seeds or reads
     `random` either changes with the search's state or changes the search's next choice."""
     c = changes()
     change = one("tool:a~0.5=error")

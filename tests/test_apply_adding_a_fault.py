@@ -1,10 +1,10 @@
 """A fault added from outside the core, all the way through a live call.
 
-Invariant pinned here (Break — Plan, the applying module):
+Invariant pinned here (the applying module):
 - BK2.11 A fault added from outside applies through `Session.call` and is recorded like a launch fault
          (moved here from BK1.8, which could not reach `Session.call`).
 
-And spec §11: a test-only implementation written outside the package runs end to end through the core
+And a test-only implementation written outside the package runs end to end through the core
 with no core file changed. The first test does that in its own interpreter, from a file on disk, as a
 fault's author would. The rest run on a catalogue of their own, since there is no public way to take a
 fault back out.
@@ -177,7 +177,7 @@ def test_its_result_reaches_the_agent(c: Any) -> None:
 
 
 def test_its_error_reaches_the_agent_with_its_own_kind_and_words(c: Any) -> None:
-    """§11.1: `ToolError(kind, message)`, the launch three being what a way in must know, so a fourth
+    """`ToolError(kind, message)`, the launch three being what a way in must know, so a fourth
     word is taken and reaches the agent as said."""
     def apply_fn(self: Any, call: Any, *, real: Any, params: Any, rng: Any) -> Any:
         return c[0].ToolError(kind="quota_exceeded", message="the monthly quota is used up")
@@ -215,7 +215,7 @@ def test_its_delay_is_slept_like_a_launch_faults(c: Any) -> None:
 
 
 def test_it_is_given_its_own_declared_parameters(c: Any) -> None:
-    """§3.2: one default each, and nothing a run may vary."""
+    """One default each, and nothing a run may vary."""
     got: list[Any] = []
 
     def apply_fn(self: Any, call: Any, *, real: Any, params: Any, rng: Any) -> Any:
@@ -227,7 +227,7 @@ def test_it_is_given_its_own_declared_parameters(c: Any) -> None:
 
 
 def test_its_generator_is_keyed_so_it_replays_and_the_seed_matters(c: Any) -> None:
-    """§11.1 invariant 2: `rng` is seeded by the core so the same inputs give the same outcome."""
+    """`rng` is seeded by the core so the same inputs give the same outcome."""
     def apply_fn(self: Any, call: Any, *, real: Any, params: Any, rng: Any) -> Any:
         real()
         return c[0].Result(value=rng.random())

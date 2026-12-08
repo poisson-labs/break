@@ -1,15 +1,15 @@
 """The case a run is handed: inputs changed by operators, and a scripted conversation changed by moves.
 
-Invariant pinned here (Break — Plan, the applying module):
+Invariant pinned here (the applying module):
 - BK2.13, the case half: operators and moves are handed a case as a mapping, which BK4's `read_cases`
          hands over, or the applier makes one.
 
-And spec §3.3 and §6.4: a change that cannot act leaves things as they were, and the record's `applied`
+And a change that cannot act leaves things as they were, and the record's `applied`
 says so.
 
-That `Session.case(case)` is the public way this is done, moves included for a way in that can, is
-ruling 13; what happens with two operators, or two moves, in one condition is ruling 18. Which operators
-that change nothing count as having applied is not in §3.3's list and is left open: `reordered` on one
+That `Session.case(case)` is the public way this is done, moves included for a way in that can, is held here,
+and so is what happens with two operators, or two moves, in one condition. Which operators that change
+nothing count as having applied is not listed and is left open: `reordered` on one
 sentence, `cut_short` on one sentence. No test reads their `applied`.
 """
 
@@ -81,7 +81,7 @@ def test_a_tool_change_leaves_the_case_alone() -> None:
 
 
 def test_a_read_only_mapping_is_a_mapping() -> None:
-    """A case is the mapping of its JSON line (the catalogue's ruling 9), and BK4 may hand over a frozen
+    """A case is the mapping of its JSON line (the catalogue holds this), and BK4 may hand over a frozen
     one."""
     frozen = MappingProxyType(dict(CASE))
     s = session("input:cut_short")
@@ -96,7 +96,7 @@ def test_what_is_not_a_case_is_an_instrument_error(case: Any) -> None:
 
 
 def test_variant_with_none_written_leaves_the_input_and_says_it_did_not_apply() -> None:
-    """§3.3: a change that cannot act leaves things as they were, and the record's `applied` says so."""
+    """A change that cannot act leaves things as they were, and the record's `applied` says so."""
     case = {"id": "c1", "input": "Where is order 7?"}
     s = session("input:variant")
     assert s.case(case) == case
@@ -140,7 +140,7 @@ def test_a_move_on_the_last_turn_can_act() -> None:
 
 
 # ---------------------------------------------------------------------------
-# two changes on one case (ruling 18)
+# two changes on one case
 # ---------------------------------------------------------------------------
 
 

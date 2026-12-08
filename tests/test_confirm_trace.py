@@ -1,9 +1,8 @@
 """How Break calls Trace, and what it does when Trace is missing, of another version, or answers otherwise.
 
-Plan BK7.15 (the JSON, not the exit code) and BK7.19 (Trace missing, of the wrong version, or printing a schema other
-than `poisson-trace.fix-check/2` is refused before any run); spec §6.2, "How Break calls Trace". Rulings 4 (the
-words, the interpreter and the folder), 5 (the version and the probe of the schema, before any run) and 6
-(`ConfirmError` and its reasons) of `evidence/bk7/open-points.md`.
+BK7.15 (the JSON, not the exit code) and BK7.19 (Trace missing, of the wrong version, or printing a schema other
+than `poisson-trace.fix-check/2` is refused before any run). Also held here: the words, the interpreter and the folder;
+the version and the probe of the schema, before any run; and `ConfirmError` and its reasons.
 
 The stand-in answers from documents the pinned Trace printed (`tests/confirm_support.py`); where a test changes an
 answer it says how, through `patch`.
@@ -59,11 +58,11 @@ def _recorded_document() -> str:
 
 
 # ---------------------------------------------------------------------------
-# ruling 4: the words, the interpreter, the folder
+# the words, the interpreter, the folder
 # ---------------------------------------------------------------------------
 
 
-def test_each_candidate_is_put_to_trace_once_against_the_shared_control_in_the_ruled_words(
+def test_each_candidate_is_put_to_trace_once_against_the_shared_control_with_the_same_flags(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     log = stand_in(monkeypatch, tmp_path)
     h = ready(tmp_path / "hunts", PLANTED)
@@ -100,7 +99,7 @@ def test_the_difference_asked_for_is_the_settings_max_difference(tmp_path: Path,
 
 
 def test_the_version_is_asked_before_the_first_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ruling 5: `python -m poisson_trace --version`, then the probe, then the runs."""
+    """`python -m poisson_trace --version`, then the probe, then the runs."""
     log = stand_in(monkeypatch, tmp_path)
     h = ready(tmp_path / "hunts", PLANTED)
     runs_before = h.target.runs
@@ -204,8 +203,8 @@ def test_an_exit_of_nothing_wrong_with_no_document_is_no_answer(tmp_path: Path,
 def test_a_document_break_cannot_read_is_no_answer_and_the_arms_are_kept(tmp_path: Path,
                                                                         monkeypatch: pytest.MonkeyPatch,
                                                                         patch: dict[str, Any]) -> None:
-    """Ruling 6. With no JSON while every case has an outcome, it is no answer, not *nothing to compare* (ruling 11
-    is for an arm in which no case has one)."""
+    """With no JSON while every case has an outcome, it is no answer, not *nothing to compare* (that is for an arm in
+    which no case has one)."""
     stand_in(monkeypatch, tmp_path, patch=patch)
     h = ready(tmp_path / "hunts", PLANTED)
     error = refused(confirm_module().confirm, h)

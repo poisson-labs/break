@@ -1,14 +1,14 @@
 """What reading settings does not do, and what a settings file for a way in not yet installed does.
 
-Invariants pinned here (Break — Plan, the settings module):
+Invariants pinned here (the settings module):
 - BK4.6 Pure: reading, checking or dumping settings imports no framework and does not import the target or the
-        strategy. Nor does working out a plan or a command. This module asks nothing about what a way in can do (yes/no 1), and
-        BK5.17 refuses that before any run; whether a strategy's module is there is `load_strategy`'s (yes/no 2).
+        strategy. Nor does working out a plan or a command. This module asks nothing about what a way in can do, and
+        BK5.17 refuses that before any run; whether a strategy's module is there is `load_strategy`'s.
 - BK4.7 A `kind` the core does not ship (`openai-agents`, `langgraph`, `crewai`, `mcp`, `command`) is accepted by the
-        schema, so a settings file written for an on-demand module parses, and refused at load in one line. Taylor's yes
-        on hands-on issue 17 (2026-11-13): that line says this version has only the rollout way in and names no extra
-        to install, since this release publishes none. The refusal still lifts when the adapter's module is there (yes/no
-        12), the day a later version ships it. The strategy not yet built is refused at load too (yes/no 11).
+        schema, so a settings file written for an on-demand module parses, and refused at load in one line. That line
+        says this version has only the rollout way in and names no extra to install, since this release publishes none.
+        The refusal still lifts when the adapter's module is there, the day a later version ships it. The strategy not
+        yet built is refused at load too.
 """
 
 from __future__ import annotations
@@ -148,7 +148,7 @@ def test_a_kind_the_core_does_not_ship_parses(kind: str) -> None:
     assert s.loads(s.dump(read)) == read
 
 
-def test_the_file_the_spec_prints_parses_though_its_kind_is_not_shipped() -> None:
+def test_the_documented_file_parses_though_its_kind_is_not_shipped() -> None:
     settings().loads(SAMPLE)
 
 
@@ -181,7 +181,7 @@ def test_the_refusal_says_this_version_has_only_the_rollout_way_in_and_names_no_
 
 
 # ---------------------------------------------------------------------------
-# what lifts the refusal (yes/no 12)
+# what lifts the refusal
 # ---------------------------------------------------------------------------
 
 ADAPTERS = {"openai-agents": "adapters/openai_agents.py", "langgraph": "adapters/langgraph.py", "crewai": "adapters/crewai.py",
@@ -238,7 +238,7 @@ def test_the_kind_the_core_ships_is_not_refused_at_load(tmp_path: Path) -> None:
     assert s.load(write(tmp_path, text)) == s.loads(text)
 
 
-def test_the_file_the_spec_prints_is_refused_at_load_saying_only_rollout(tmp_path: Path) -> None:
+def test_the_documented_file_is_refused_at_load_saying_only_rollout(tmp_path: Path) -> None:
     s = settings()
     with pytest.raises(s.SettingsError) as caught:
         s.load(write(tmp_path, SAMPLE))
@@ -267,7 +267,7 @@ def test_a_strategy_whose_module_is_not_there_is_read_by_its_form_alone(tmp_path
 
 
 # ---------------------------------------------------------------------------
-# the strategy not yet built (yes/no 11)
+# the strategy not yet built
 # ---------------------------------------------------------------------------
 
 

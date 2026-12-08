@@ -1,9 +1,9 @@
-"""The runs module's public names, and what it takes from Prove (plan BK5, BK5.1, BK5.3, §7 ruling 9).
+"""The runs module's public names, and what it takes from Prove (BK5, BK5.1, BK5.3).
 
-These are the tests that rest on the plan's own words. Every test that makes a hunt rests on a shape the plan does not
-give, and is written once that shape is ruled.
+These are the tests of the module's listed names. Every test that makes a hunt rests on a shape the names alone do not
+give, and is written once that shape is settled.
 
-- Public names: the twelve the plan lists are there, and are what the module says it offers.
+- Public names: the twelve listed are there, and are what the module says it offers.
 - `ToolInfo` and `RunResult` are defined in the applying module and re-exported here; `Target` is the way-in protocol;
   `TARGET_INTERFACE_VERSION` is 1 and is the interfaces module's own.
 - BK5.1: nothing from a Prove module whose name starts with an underscore is imported, by any module of the package.
@@ -34,8 +34,8 @@ from tests.hunt_support import (
 
 @pytest.mark.parametrize("name", PUBLIC_NAMES)
 def test_each_public_name_of_the_plan_is_there_and_is_offered(name: str) -> None:
-    """Plan BK5's public names. Each is an attribute of the module and is in what it says it offers, so `from
-    poisson_break.hunt import *` and a reader of `__all__` see the same twelve the plan lists."""
+    """BK5's public names. Each is an attribute of the module and is in what it says it offers, so `from
+    poisson_break.hunt import *` and a reader of `__all__` see the same twelve listed."""
     module = hunt()
     assert hasattr(module, name), f"poisson_break.hunt has no {name}"
     assert name in module.__all__
@@ -52,14 +52,14 @@ def test_nothing_offered_is_missing_or_private() -> None:
 
 
 def test_tool_info_and_run_result_are_the_applying_modules_own() -> None:
-    """Plan BK5: "`ToolInfo` and `RunResult` (defined in `poisson_break.apply`, re-exported here)". The same objects,
+    """BK5: "`ToolInfo` and `RunResult` (defined in `poisson_break.apply`, re-exported here)". The same objects,
     not copies: a way in written against either module makes a result the other accepts."""
     assert hunt().ToolInfo is apply_module().ToolInfo
     assert hunt().RunResult is apply_module().RunResult
 
 
 def test_target_is_the_way_in_protocol_and_its_version_is_one() -> None:
-    """Plan BK5: "`Target` (the way-in protocol of spec §11.2)" and "`TARGET_INTERFACE_VERSION = 1`". One protocol
+    """BK5: "`Target` (the way-in protocol)" and "`TARGET_INTERFACE_VERSION = 1`". One protocol
     and one number in the package, so a way in that checks the constant checks the one the core means."""
     assert hunt().Target is interfaces().Target
     assert hunt().TARGET_INTERFACE_VERSION == 1
@@ -117,7 +117,7 @@ def test_no_module_of_the_package_takes_from_proves_private_side() -> None:
 
 
 def test_the_store_and_the_planner_are_proves_own() -> None:
-    """Plan §7 ruling 9: "Break imports Prove's store, planner and adjustment from Prove's non-underscored modules". The
+    """Break imports Prove's store, planner and adjustment from Prove's non-underscored modules. The
     store is `poisson_prove.store` and the planner is in `poisson_prove.executor`; the adjustment is the confirm
     module's to import. A runs module that wrote its own store, or drew its own seeds, would import neither."""
     modules = {module for module, _name in prove_imports(hunt_source())}

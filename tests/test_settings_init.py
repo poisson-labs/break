@@ -1,13 +1,13 @@
 """`init`'s flags, and the one command that writes the same file.
 
-Invariants pinned here (Break — Plan, the settings module):
-- BK4.1 For every settings value `init`'s flags can produce, `loads(dump(s)) == s`, and every key of spec §9.4 is
-        reachable from a flag.
+Invariants pinned here (the settings module):
+- BK4.1 For every settings value `init`'s flags can produce, `loads(dump(s)) == s`, and every key of the settings
+        file is reachable from a flag.
 - BK4.4 The equivalent command round-trips to a byte-identical file, under both progs.
 
-The shapes are yes/no 3 (Taylor, 2026-11-04, `evidence/bk4/open-points.md`): `settings_from_init_args(words)` takes the words
-after `init`, `equivalent_init_command(settings, *, prog)` returns one line a shell can run, and `INIT_FLAGS` maps each flag to
-the key of §9.4 it sets, with one flag that repeats for a `[tools]` line and one for a `[vary.env]` entry.
+The shapes: `settings_from_init_args(words)` takes the words after `init`, `equivalent_init_command(settings, *, prog)`
+returns one line a shell can run, and `INIT_FLAGS` maps each flag to the key of the settings file it sets, with one flag
+that repeats for a `[tools]` line and one for a `[vary.env]` entry.
 
 **No test spells a flag or a flag's value.** Flags are read from `INIT_FLAGS` and from the command itself, so the build keeps the
 naming and how a value is written. `version` is not reachable from a flag and is not asked to be: `init` writes this module's own.
@@ -27,7 +27,7 @@ from tests.conftest import PROGS
 from tests.settings_support import DEFAULTS, OPTIONAL, assert_one_line, doc, settings
 from tests.test_settings_read import EVERYTHING, ROUND_TRIPS
 
-# §9.4's keys with a fixed name, every one of them, and the three the failure check's ruling 6 adds to its list.
+# the settings file's keys with a fixed name, every one of them, and the three the failure check adds to its list.
 KEYS = frozenset({
     "target.kind", "target.entry", "target.cases",
     "fails.checks", "fails.outcomes", "fails.own", "fails.also", "fails.never_call", "fails.run_seconds",
@@ -176,7 +176,7 @@ def test_the_flags_are_a_mapping_of_each_flag_to_the_key_it_sets() -> None:
     assert all(isinstance(k, str) for k in flags.values())
 
 
-def test_every_key_the_spec_prints_has_exactly_one_flag_and_no_flag_sets_anything_else() -> None:
+def test_every_documented_key_has_exactly_one_flag_and_no_flag_sets_anything_else() -> None:
     values = list(settings().INIT_FLAGS.values())
     assert sorted(values) == sorted(KEYS | FREE)
 
@@ -214,7 +214,7 @@ def test_a_cap_and_the_two_prices_are_each_carried_by_their_own_flag() -> None:
 
 
 def test_flags_left_out_read_as_the_defaults() -> None:
-    """Only what §9.4 gives no default for, and the settings are those of a file that says no more."""
+    """Only what the settings file gives no default for, and the settings are those of a file that says no more."""
     s = settings()
     needed = {flag_for("target.kind"), flag_for("target.entry"), flag_for("target.cases"), flag_for("tools")}
     held = chunks(words_of(command(doc())))
@@ -276,8 +276,9 @@ def test_a_write_tool_not_made_safe_is_refused_through_the_flag() -> None:
 
 
 def test_every_abbreviated_flag_is_refused() -> None:
-    """§9.1: no abbreviated flags. Each flag's own chunk has its name cut short, with nothing else in the file changed, so the only
-    thing to refuse is the abbreviation: added beside the whole flag, it would be refused for setting a key twice."""
+    """No abbreviated flags. Each flag's own chunk has its name cut short, with nothing else in the file changed, so
+    the only thing to refuse is the abbreviation: added beside the whole flag, it would be refused for setting a key
+    twice."""
     s = settings()
     held = chunks(words_of(command(EVERYTHING)))
     assert s.settings_from_init_args([w for c in held for w in c]) == s.loads(EVERYTHING)

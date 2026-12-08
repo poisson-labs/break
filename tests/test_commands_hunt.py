@@ -1,6 +1,6 @@
 """`hunt`: the control, search and shrink stages from the command, in both renderings.
 
-Invariants held here (Break — Plan, the commands module; spec §9.1, §9.2, §5.2 to §5.5):
+Invariants held here (the commands module):
 - BK8.1   A stage's `control` and `search` lines are progress on stderr, gone from a terminal when the stage ends; what
           matters of them is a detail line under the verdict.
 - BK8.2   `--json` is one strict document, `schema`, `verdict`, `sentence` first, with the same exit code.
@@ -11,19 +11,18 @@ Invariants held here (Break — Plan, the commands module; spec §9.1, §9.2, §
 - BK8.13  The plan is shown and asked before any run; a non-terminal stdin without `--yes` prints the plan and refuses;
           `--dry-run` runs nothing; a `HuntStopped` prints what was kept and exits 3; Ctrl-C prints what was kept and
           the resume command and exits 130.
-- §9.1    Names, never hashes: `--name` used as given, a name not safe or taken refused in one line; hunts numbered
+- Names   Never hashes: `--name` used as given, a name not safe or taken refused in one line; hunts numbered
           from the target's name; the plan's run counts are `plan_hunt`'s.
-- §5.2    A case that fails every control run is set aside and named.
-- §5.5    The candidates are the conditions that fail more than the control, best first, at most `candidates`.
+- Cases   A case that fails every control run is set aside and named.
+- Search  The candidates are the conditions that fail more than the control, best first, at most `candidates`.
 - BK5.17, BK6.11, BK5.18  What a way in cannot do, a strategy that cannot be found and a check that cannot be loaded
           are each refused in one line before any run.
 
-Taylor's rulings on BK8's open points (2026-11-07), held here: under `--json` only the result's document is printed,
-and the plan's only when it is the result (point 6); `hunt --hunt NAME` goes on with that hunt, and is the command a
-Ctrl-C and a cap's stop print (point 7); "start?" answered no runs nothing, exits 0 and says `stopped  nothing was run`
-(point 9); `--dry-run` writes nothing (point 10); the result's schema is `poisson_break.hunt-result/1` (point 11); the
-high base rate is a `note:` on stderr carrying the control's rate (point 12); and a candidate's line carries "k of n
-failed" from the rows of the stage that last ran it, and the kind most of its failed rows have (point 13).
+Also held here: under `--json` only the result's document is printed, and the plan's only when it is the result;
+`hunt --hunt NAME` goes on with that hunt, and is the command a Ctrl-C and a cap's stop print; "start?" answered no runs
+nothing, exits 0 and says `stopped  nothing was run`; `--dry-run` writes nothing; the result's schema is
+`poisson_break.hunt-result/1`; the high base rate is a `note:` on stderr carrying the control's rate; and a candidate's
+line carries "k of n failed" from the rows of the stage that last ran it, and the kind most of its failed rows have.
 
 The scripted desk (`tests/commands_targets.py`) fails every run in which its look-up raised `error`, and no other run,
 unless a case says otherwise. Every run it makes is counted from its log, in the child.
@@ -182,7 +181,7 @@ def test_the_note_after_the_plan_is_on_stderr_unindented(found: tuple[Project, A
 
 
 def test_the_coverage_is_printed_after_a_hunt_that_found_something_too(found: tuple[Project, Any]) -> None:
-    """Spec §5.3: every hunt ends with what it did not look at. Seven faults are off in these settings, and each is
+    """Every hunt ends with what it did not look at. Seven faults are off in these settings, and each is
     named."""
     proj, ran = found
     text = "\n".join(result_of(ran, "found"))
@@ -191,7 +190,7 @@ def test_the_coverage_is_printed_after_a_hunt_that_found_something_too(found: tu
 
 
 def test_the_candidates_are_written_best_first(tmp_path: Path) -> None:
-    """Spec §5.5. Six cases, each condition run on all six: `error` fails all six, `timeout` only the three cases weak to
+    """Six cases, each condition run on all six: `error` fails all six, `timeout` only the three cases weak to
     it. Both fail more than the control, which never fails, and `error` is the better: it comes first, in the file and
     on the screen."""
     proj = project(tmp_path, [*cases(3, weak_to=["error", "timeout"]), *cases(3, first=4, weak_to=["error"])],
@@ -322,7 +321,7 @@ def test_without_a_terminal_and_without_yes_the_plan_is_shown_and_refused(tmp_pa
 
 
 def test_a_question_answered_no_runs_nothing(tmp_path: Path) -> None:
-    """Point 9: nothing run, exit 0, and after the plan the result `stopped  nothing was run`."""
+    """Nothing run, exit 0, and after the plan the result `stopped  nothing was run`."""
     proj = project(tmp_path)
     ran = cli(proj, "hunt", streams=Streams(stdin="pty", keys=(b"n\r",)))
     assert verdict(ran)[0] == "plan"
@@ -368,7 +367,7 @@ def test_on_terminals_no_stage_progress_is_left_on_the_screen(tmp_path: Path) ->
 
 
 def test_a_hunt_under_json_is_one_strict_document_with_the_same_exit_code(tmp_path: Path) -> None:
-    """Points 6 and 11: the hunt goes on to run, so only its result's document is printed, `hunt-result`."""
+    """The hunt goes on to run, so only its result's document is printed, `hunt-result`."""
     proj = project(tmp_path)
     ran = cli(proj, "hunt", "--yes", "--json")
     assert ran.exit == CODES["done"], ran
@@ -380,7 +379,7 @@ def test_a_hunt_under_json_is_one_strict_document_with_the_same_exit_code(tmp_pa
 
 
 def test_under_json_without_a_terminal_the_plan_is_the_document_and_the_refusal_on_stderr(tmp_path: Path) -> None:
-    """Point 6: the plan is the result when the question cannot be asked: its document on stdout, the refusal's one
+    """The plan is the result when the question cannot be asked: its document on stdout, the refusal's one
     line on stderr naming `--yes`, exit 1, no run."""
     proj = project(tmp_path)
     ran = cli(proj, "hunt", "--json")
@@ -391,7 +390,7 @@ def test_under_json_without_a_terminal_the_plan_is_the_document_and_the_refusal_
 
 
 def test_a_dry_run_writes_nothing_and_moves_no_hunt_number(tmp_path: Path) -> None:
-    """Point 10: the folder is as it was, under `--json` too; the hunt made after it is still the first."""
+    """The folder is as it was, under `--json` too; the hunt made after it is still the first."""
     proj = project(tmp_path)
     before, paths = files_under(proj.folder), paths_under(proj.folder)
     for words in (["hunt", "--dry-run"], ["hunt", "--dry-run", "--json"]):
@@ -494,7 +493,7 @@ def test_a_check_that_cannot_be_called_is_refused_before_any_run(tmp_path: Path)
 
 
 def test_a_control_that_leaves_no_room_is_refused_naming_the_runs_that_fit(tmp_path: Path) -> None:
-    """Spec §5.2: 3 cases at 2 repeats need 6 runs and a condition 2 more: `runs = 7` is refused, naming 8."""
+    """3 cases at 2 repeats need 6 runs and a condition 2 more: `runs = 7` is refused, naming 8."""
     proj = project(tmp_path, search={"runs": 7})
     ran = cli(proj, "hunt", "--yes")
     line = refused_once(ran, CODES["refused"])
@@ -625,7 +624,7 @@ def test_every_command_the_hunt_names_starts_with_the_name_it_was_run_under(tmp_
 
 
 # ---------------------------------------------------------------------------
-# point 7: going on with a hunt by its name
+# going on with a hunt by its name
 # ---------------------------------------------------------------------------
 
 
@@ -657,7 +656,7 @@ def test_hunt_given_a_stopped_hunt_goes_on_with_it(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 12: the high base rate
+# the high base rate
 # ---------------------------------------------------------------------------
 
 
@@ -675,7 +674,7 @@ def control_rate(proj: Project, name: str) -> str:
 
 
 def test_a_control_that_fails_more_than_half_its_runs_is_a_note_carrying_its_rate(tmp_path: Path) -> None:
-    """Point 12, spec §5.2, BK5.7: a `note:` on stderr when the control stage ends, carrying the control's rate."""
+    """BK5.7: a `note:` on stderr when the control stage ends, carrying the control's rate."""
     proj = project(tmp_path, cases(6, rate=0.8, weak_to=["error"]), search={"control_repeats": 3, "runs": 120})
     ran = cli(proj, "hunt", "--yes")
     assert ran.exit == CODES["done"], ran
@@ -693,7 +692,7 @@ def test_a_control_that_fails_seldom_has_no_such_note(found: tuple[Project, Any]
 
 
 # ---------------------------------------------------------------------------
-# point 13: "k of n failed" and the kind on a candidate's line
+# "k of n failed" and the kind on a candidate's line
 # ---------------------------------------------------------------------------
 
 
@@ -710,7 +709,7 @@ def last_rows(proj: Project, name: str, condition: str) -> list[dict[str, Any]]:
 
 
 def main_kind(rows: list[dict[str, Any]]) -> str:
-    """The kind most of the failed rows have, ties by the order of §4 (`records.KINDS`, then the signals)."""
+    """The kind most of the failed rows have, ties by the order of the kinds (`records.KINDS`, then the signals)."""
     from poisson_break.records import KINDS, SIGNALS
 
     order = [*KINDS, *SIGNALS]

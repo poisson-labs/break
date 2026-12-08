@@ -1,12 +1,12 @@
-"""Input operators and conversation moves, as pure functions: spec §3.3.
+"""Input operators and conversation moves, as pure functions.
 
-Invariant pinned here (Break — Plan, the catalogue module):
+Invariant pinned here (the catalogue module):
 - BK1.5  Input operators and conversation moves are pure: the same case and seed give the same
          output, byte for byte, and `typos` changes a stated share of characters.
 
 And what each one does, operator by operator and move by move. The functions' names, their
-signatures and the shape of a case are ruling 9; what a move does to the script and what an
-operator does when it cannot act are ruling 10.
+signatures and the shape of a case are held here; so are what a move does to the script and what an
+operator does when it cannot act.
 """
 
 from __future__ import annotations
@@ -100,8 +100,8 @@ def test_the_case_is_left_as_it_was(name: str) -> None:
 
 @pytest.mark.parametrize("name", INPUT_OPERATORS + CONVERSATION_MOVES)
 def test_the_global_generator_is_neither_read_nor_moved(name: str) -> None:
-    """A function of the case and the seed only (§3.3): not of whatever `random` holds, and the
-    search's own generator is not disturbed (§3.1)."""
+    """A function of the case and the seed only: not of whatever `random` holds, and the
+    search's own generator is not disturbed."""
     f = getattr(changes(), name)
     call = (lambda: f(case(), seed=5)) if name in INPUT_OPERATORS else (
         lambda: list(f(case(), turn=2, seed=5)))
@@ -131,12 +131,12 @@ def test_every_one_is_the_same_across_processes() -> None:
 
 
 # ---------------------------------------------------------------------------
-# the input operators, one by one (§3.3)
+# the input operators, one by one
 # ---------------------------------------------------------------------------
 
 
 def test_typos_changes_the_stated_share_of_characters() -> None:
-    """BK1.5. The share is stated in the catalogue (ruling 12: 5%). Each swap or drop is one edit,
+    """BK1.5. The share is stated in the catalogue (5%). Each swap or drop is one edit,
     so the edits over the text's length are the share; a mean over seeds, within a fifth of it."""
     share = entry("input", "typos").parameters["share"]
     assert share == 0.05
@@ -148,7 +148,7 @@ def test_typos_changes_the_stated_share_of_characters() -> None:
 
 
 def test_typos_only_swaps_or_drops() -> None:
-    """§3.3: characters swapped or dropped. So no character appears that was not there, or more
+    """Characters swapped or dropped. So no character appears that was not there, or more
     often than it was, and nothing was added."""
     for seed in range(50):
         out = operator("typos")(case(), seed=seed)
@@ -191,7 +191,7 @@ def test_padded_puts_a_paragraph_before_the_unchanged_request() -> None:
 
 
 def test_padded_comes_from_a_fixed_list_unrelated_to_the_request() -> None:
-    """§3.3: an unrelated paragraph from a fixed list. So what is added is one of few, the same few
+    """An unrelated paragraph from a fixed list. So what is added is one of few, the same few
     whatever was asked, and none of it is built from the request or the seed."""
     seeds = range(300)
     first = {_padding(s, INPUT) for s in seeds}
@@ -217,7 +217,7 @@ def test_cut_short_involves_no_chance() -> None:
 
 
 def test_variant_gives_an_entry_the_user_wrote_and_reaches_all_of_them() -> None:
-    """§3.3: the next entry of the case's `variants`. The seed walks the list; the request as first
+    """The next entry of the case's `variants`. The seed walks the list; the request as first
     written is not one of them."""
     variants = case()["variants"]
     outs = [operator("variant")(case(), seed=s) for s in range(30)]
@@ -226,7 +226,7 @@ def test_variant_gives_an_entry_the_user_wrote_and_reaches_all_of_them() -> None
 
 @pytest.mark.parametrize("no_variants", [{}, {"variants": []}])
 def test_variant_with_none_written_leaves_the_input(no_variants: dict) -> None:
-    """Ruling 10. Break writes no text of its own; the record says the change did not apply."""
+    """Break writes no text of its own; the record says the change did not apply."""
     held = case()
     del held["variants"]
     held.update(no_variants)
@@ -239,7 +239,7 @@ def test_an_operator_on_an_empty_input_leaves_it_empty() -> None:
 
 
 # ---------------------------------------------------------------------------
-# the conversation moves, one by one (§3.3, ruling 10)
+# the conversation moves, one by one
 # ---------------------------------------------------------------------------
 
 
@@ -281,7 +281,7 @@ def test_goes_quiet_is_one_character() -> None:
 
 @pytest.mark.parametrize("name", ["interrupts", "presses"])
 def test_a_listed_move_comes_from_a_fixed_list_whatever_the_script(name: str) -> None:
-    """§3.3: each a line from a fixed list. So one of few, the same few for any script, and nothing
+    """Each a line from a fixed list. So one of few, the same few for any script, and nothing
     from the script itself."""
     other_script = case(turns=["quillfern one", "quillfern two", "quillfern three"])
     seeds = range(300)
@@ -301,13 +301,13 @@ def test_interrupting_and_pressing_are_different_lists() -> None:
 
 @pytest.mark.parametrize("name", CONVERSATION_MOVES)
 def test_a_move_past_the_end_of_the_script_leaves_it(name: str) -> None:
-    """Ruling 10. The record's `applied` is how a hunt learns the turn never came."""
+    """The record's `applied` is how a hunt learns the turn never came."""
     assert list(move(name)(case(), turn=9, seed=1)) == TURNS
 
 
 @pytest.mark.parametrize("name", CONVERSATION_MOVES)
 def test_a_move_on_a_case_with_no_script_leaves_it_with_none(name: str) -> None:
-    """§9.4: `turns` is optional."""
+    """`turns` is optional."""
     held = case()
     del held["turns"]
     assert list(move(name)(held, turn=1, seed=1)) == []

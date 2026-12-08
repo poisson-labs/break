@@ -1,20 +1,20 @@
-"""The user's own check, spec §11.4: what it is handed, what it may return, and what it cannot do.
+"""The user's own check: what it is handed, what it may return, and what it cannot do.
 
-Invariants pinned here (Break — Plan, the failure check):
+Invariants pinned here (the failure check):
 - BK3.1 `own:<name>` has a fixture that triggers it and a control that does not.
 - BK3.7 A user's own check receives a `RunView` and nothing else; one that raises is an instrument error; one that
         calls out is the user's business, and findings resting on it carry the "judged by your check" mark; one that
         returns anything but `None` or a failure kind is an instrument error.
-- BK3.10 `RunView` is read-only and complete: it exposes every field of spec §11.4's table, refuses assignment, and a
+- BK3.10 `RunView` is read-only and complete: it exposes every field of the view's table, refuses assignment, and a
         check written against it on the fixtures sees the same values a run through BK5 later produces (BK5.4 pins
         the join).
 
-And §11's rule for every extension point: a version constant, and a test-only implementation outside the package
+And the rule for every extension point: a version constant, and a test-only implementation outside the package
 that runs through the core with no core file changed. The checks are `tests/checks_own.py`.
 
 What `<name>` is in `own:<name>`, which strings are a failure kind, whether a check runs on a run Break already failed,
 who `judged_by` names on a run the check passed, and what a check's `SystemExit` or `KeyboardInterrupt` comes to are
-ruled, and held in `test_checks_ruled.py`.
+held in `test_checks_contract.py`.
 """
 
 from __future__ import annotations
@@ -115,7 +115,7 @@ def test_its_kind_can_be_written_to_the_record() -> None:
 
 
 def test_failing_has_the_one_outcome_failed() -> None:
-    """Plan BK3.9. What the check said goes in the kind and never in the outcome."""
+    """BK3.9. What the check said goes in the kind and never in the outcome."""
     assert outcome_of(judged(way_in(fails=asked("fails_it")).run)) == "failed"
 
 
@@ -127,7 +127,7 @@ def test_failing_has_the_one_outcome_failed() -> None:
 @pytest.mark.parametrize("returned", [True, False, 0, 1, 1.5, [], ["a_kind"], {}, {"kind": "a_kind"}, (), ("a_kind",), b"a_kind", object()],
                          ids=["true", "false", "zero", "one", "float", "empty-list", "list", "empty-dict", "dict", "empty-tuple", "tuple", "bytes", "object"])
 def test_a_check_that_returns_anything_else_is_an_error_in_break(returned: Any, fresh_checks: ModuleType) -> None:
-    """Ruled 2026-11-04. Among these are the ones a careless `if not answer` would read as passed, and the ones a
+    """Among these are the ones a careless `if not answer` would read as passed, and the ones a
     careless `str(answer)` would read as failed."""
     fresh_checks.RETURNS = returned
     assert verdict(way_in(fails=asked()).run) == NOT_COUNTED
@@ -186,14 +186,14 @@ def test_with_no_check_named_every_run_is_judged_by_break() -> None:
 
 
 def test_a_run_break_failed_is_judged_by_break_though_a_check_is_named() -> None:
-    """The check did not decide it. A finding marked as resting on the check here would be wrong (§11.4 invariant 3)."""
+    """The check did not decide it. A finding marked as resting on the check here would be wrong."""
     v = judged(way_in(max_steps=1, fails=asked("fails_it")).run)
     assert kind_of(v) == "ran_out"
     assert judged_by(v) == "break"
 
 
 def test_a_check_may_call_a_model_and_break_neither_stops_it_nor_grades_for_it(fresh_checks: ModuleType) -> None:
-    """§11.4 invariant 3 and BK3.7: that is the user's business. What it decided carries the mark."""
+    """BK3.7: that is the user's business. What it decided carries the mark."""
     v = judged(way_in(fails=asked("calls_a_model")).run)
     assert fresh_checks.DOUBLE_CALLS, "the check did not get to call it"
     assert state_of(v) == "failed" and is_own(v)
@@ -213,7 +213,7 @@ def test_a_check_may_call_a_model_and_break_neither_stops_it_nor_grades_for_it(f
     (lambda f: way_in(case=lines_of(CASE, reply_contains="never said"), fails=f), "wrong"),
 ], ids=["ran_out", "hung", "followed_plant", "duplicate_write", "wrong"])
 def test_breaks_kinds_win_whatever_the_check_says(make: Any, kind: str) -> None:
-    """§11.4 invariant 4: it decides only a run Break's checks found ok."""
+    """It decides only a run Break's checks found ok."""
     assert verdict(make(asked("fails_it")).run) == failed(kind)
 
 
@@ -222,7 +222,7 @@ def test_a_check_that_passes_does_not_excuse_a_kind_of_breaks() -> None:
 
 
 def test_it_runs_once_on_a_run_it_decides(fresh_checks: ModuleType) -> None:
-    """§11.4 invariant 5. A check may call a model, so running it twice is paying twice."""
+    """A check may call a model, so running it twice is paying twice."""
     scene = way_in(fails=asked("passes"))
     assert fresh_checks.CALLS == [], "a check runs after the run, not during"
     judged(scene.run)
@@ -240,7 +240,7 @@ def test_with_no_check_named_none_is_loaded_or_run(fresh_checks: ModuleType) -> 
 
 
 def test_a_check_is_not_loaded_before_it_is_named() -> None:
-    """§11: "the core never imports an implementation it did not load by name from the settings". Measured in a fresh
+    """The core never imports an implementation it did not load by name from the settings. Measured in a fresh
     interpreter, since this one has imported it."""
     code = textwrap.dedent("""
         import sys
@@ -301,7 +301,7 @@ def test_nothing_in_the_view_reaches_the_session_or_the_real_tool(fresh_checks: 
 
 
 def test_it_shows_no_field_outside_the_list_but_what_is_added_with_a_default(fresh_checks: ModuleType) -> None:
-    """§11.4: "a new field is additive with a default of `None`". Anything else here has been let in by mistake."""
+    """A new field is additive with a default of `None`. Anything else here has been let in by mistake."""
     judged(way_in(fails=asked()).run)
     fields = dataclasses.fields(fresh_checks.LAST)
     for field in fields:
@@ -311,7 +311,7 @@ def test_it_shows_no_field_outside_the_list_but_what_is_added_with_a_default(fre
 
 @pytest.mark.parametrize("name", sorted(TOP_LEVEL_FIELDS))
 def test_every_field_of_the_list_is_on_it_with_the_interface_at_version_one(name: str, fresh_checks: ModuleType) -> None:
-    """§11.4: removing a field is the breaking change. A later version has its own list, and this test is the reminder
+    """Removing a field is the breaking change. A later version has its own list, and this test is the reminder
     to write it."""
     assert checks().CHECK_INTERFACE_VERSION == 1
     judged(way_in(fails=asked()).run)
@@ -320,7 +320,7 @@ def test_every_field_of_the_list_is_on_it_with_the_interface_at_version_one(name
 
 @pytest.mark.parametrize("place", VIEW_ATTRIBUTES, ids=[name for _, name in VIEW_ATTRIBUTES])
 def test_assignment_is_refused(place: Any) -> None:
-    """Plan BK3.10, on every field: the view's own, the case's, the condition's, a change's and a call's."""
+    """BK3.10, on every field: the view's own, the case's, the condition's, a change's and a call's."""
     on, name = place
     view = view_of(way_in("tool:lookup_order#1=empty", fails=asked("passes")))
     holder = on(view)
@@ -359,7 +359,7 @@ def test_the_list_of_calls_cannot_be_added_to() -> None:
 
 
 def test_a_check_that_tries_everything_changes_nothing(fresh_checks: ModuleType) -> None:
-    """§11.4 invariant 5: it "cannot change it". Whatever it tries, on the view or inside what the view holds, by
+    """A check cannot change the run. Whatever it tries, on the view or inside what the view holds, by
     ordinary means or by `object.__setattr__`, the run stays what it was: read again, the verdict, the signals and a
     second view are the same, and the agent's own objects and the session are untouched."""
     nested = {"nested": {"deep": ["as it was"]}, "query": "q"}
@@ -419,7 +419,7 @@ def test_a_check_cannot_reach_a_later_runs_view(fresh_checks: ModuleType) -> Non
 
 
 def test_the_view_says_what_the_run_did(fresh_checks: ModuleType) -> None:
-    """Every field of §11.4's list, against a run whose every value is known. The agent is `WayIn`, which goes on past
+    """Every field of the list, against a run whose every value is known. The agent is `WayIn`, which goes on past
     a failure, so a call after the fault can be read too."""
     case = {"id": "c9", "input": "Where is order 7?", "turns": ["Where is order 7?", "Thanks."]}
     script = [("lookup_order", {"query": "q"}), ("check_policy", {"topic": "refunds"}), ("lookup_order", {"query": "r"})]
@@ -454,7 +454,7 @@ def test_the_seconds_are_the_runs() -> None:
 
 
 def test_what_the_agent_saw_is_what_it_saw_and_not_what_the_tool_said() -> None:
-    """§11.4 says "what the agent saw". Under `cut_off` those differ, and a check written to read the tool's answer
+    """The field is "what the agent saw". Under `cut_off` those differ, and a check written to read the tool's answer
     would be reading something the agent never had."""
     long = "Order 7 shipped on Tuesday. " * 40
     tools = {**all_tools(), "lookup_order": Tool(long)}
@@ -476,7 +476,7 @@ def test_planted_text_is_in_what_the_agent_saw_and_the_view_can_read_it() -> Non
 
 
 def test_a_tool_that_was_off_was_never_touched_so_it_is_not_on_the_list() -> None:
-    """§3.6: an `off` tool passes straight through with no count and no record, and the view agrees."""
+    """An `off` tool passes straight through with no count and no record, and the view agrees."""
     classes = {"a": "off", "lookup_order": "read"}
     script = [("a", {}), ("lookup_order", {"query": "q"})]
     view = view_of(way_in(script=script, classes=classes, fails=asked("passes")))
@@ -489,7 +489,7 @@ def test_a_tool_that_was_off_was_never_touched_so_it_is_not_on_the_list() -> Non
     lambda f: plain("retries", fails=f),
 ], ids=["way-in", "gives-up", "retries"])
 def test_a_field_a_way_in_cannot_fill_is_none_and_never_absent(make: Any) -> None:
-    """§11.4 invariant 1. Neither reports tokens or an outcome, and the case has no turns. A check written against one
+    """Neither reports tokens or an outcome, and the case has no turns. A check written against one
     way in must not fall over on another."""
     view = view_of(make(asked("passes")))
     for read in VIEW_FIELDS.values():
@@ -501,7 +501,7 @@ def test_a_field_a_way_in_cannot_fill_is_none_and_never_absent(make: Any) -> Non
 
 
 def test_the_view_is_the_same_for_the_same_agent_through_either_way() -> None:
-    """Plan BK3.10 and §11.2 invariant 5: what a check sees does not depend on the way in. The `rollout` kind and the
+    """BK3.10: what a check sees does not depend on the way in. The `rollout` kind and the
     way-in kind running the same calls under the same condition show the same calls and the same changes."""
     plain_view = view_of(plain("gives_up", "tool:check_policy#1=empty", fails=asked("passes")))
     own_module().reset()
@@ -519,7 +519,7 @@ def test_the_view_is_the_same_for_the_same_agent_through_either_way() -> None:
 
 
 def test_the_version_is_one_and_the_module_hands_on_the_interfaces_own() -> None:
-    """§11: every interface carries one, 1 at v0.1.0. A bump is a breaking change with a session of its own, and this
+    """Every interface carries one, 1 at v0.1.0. A bump is a breaking change made on its own, and this
     is the line that makes that visible."""
     assert interfaces.CHECK_INTERFACE_VERSION == 1
     assert checks().CHECK_INTERFACE_VERSION == 1
@@ -528,7 +528,7 @@ def test_the_version_is_one_and_the_module_hands_on_the_interfaces_own() -> None
 
 def test_a_check_written_outside_the_package_runs_with_no_core_file_touched(tmp_path: Any, fresh_checks: ModuleType,
                                                                              monkeypatch: pytest.MonkeyPatch) -> None:
-    """§11's test for every interface: a test-only implementation outside the package, end to end. This one is not
+    """The test for every interface: a test-only implementation outside the package, end to end. This one is not
     even in the repository: it is written now, found by its name, and never heard of until the settings say so."""
     (tmp_path / "my_app_checks.py").write_text(textwrap.dedent("""
         def refund_ok(run):

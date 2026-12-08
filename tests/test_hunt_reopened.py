@@ -1,6 +1,6 @@
 """A stage stopped for runs not counted, opened again: the share is judged over the runs stored since it was opened.
 
-Plan BK5.12 with the runs module's point A, ruled yes on 2026-11-05 with its four parts (`evidence/bk5/point-a-built.md`):
+BK5.12, in four parts:
 A1, "since the hunt was opened" is the rows this opening stored in the arm, over every call that added to it; A2, the
 ten that must be stored before the rule holds are counted over the same rows; A3, `HuntStopped.count` is the runs not
 counted among those judged and `kept` every row the arm holds. A hunt opened once behaves as before, which the frozen

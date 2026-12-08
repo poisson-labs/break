@@ -1,11 +1,11 @@
 """Rechecking findings on the agent as it is now: its arms, Trace's answer read as four phrases, and side by side.
 
-Plan BK7.14 (`recheck` runs each finding over the same cases as its reference arm, names its arms
+BK7.14 (`recheck` runs each finding over the same cases as its reference arm, names its arms
 `<hunt>-recheck-<n>-<finding>`, and maps Trace's verdict and direction to exactly one of four phrases), BK7.15 (the
 JSON, not the exit code), BK7.16 (`--old` runs both in the same session and compares those two; without it the gap in
 days since the reference run), BK7.17 (`inputs.left_out` shown), BK7.20 (recheck rows carry their stage and name the
-finding); spec §6.2. Rulings 17 (`recheck`, `Rechecked`), 18 (the four phrases) and 19 (the finding named through
-the arm) of `evidence/bk7/open-points.md`.
+finding). Also held: `recheck` and `Rechecked`, the four phrases, and the finding named through
+the arm.
 
 The agent "as it is now" is the desk opened again: mended (`Coin(weak=MENDED)`: a landed `error` fails no more
 than the control), made worse (`Coin(weak=1.0)`), or left alone.
@@ -124,7 +124,7 @@ def test_an_unfinished_recheck_is_finished_before_a_new_one_is_begun(tmp_path: P
 
 
 # ---------------------------------------------------------------------------
-# BK7.14, ruling 18: four phrases, from Trace's words
+# BK7.14: four phrases, from Trace's words
 # ---------------------------------------------------------------------------
 
 
@@ -182,7 +182,7 @@ def test_the_phrase_is_read_from_trace_s_words(tmp_path: Path, monkeypatch: pyte
 
 def test_different_but_not_after_the_correction_across_the_findings_is_no_significant_difference(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ruling 18: two findings, the first *different, failed less* at p 0.04 and the second at p 0.9: adjusted across
+    """Two findings, the first *different, failed less* at p 0.04 and the second at p 0.9: adjusted across
     the two, 0.08, above `q`."""
     stand_in(monkeypatch, tmp_path, patch={
         "recheck-1-1": {"set": {"verdict": "different", "direction": "failed less in new", "test.p": 0.04}},

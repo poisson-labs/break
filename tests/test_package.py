@@ -1,16 +1,16 @@
 """The package as a whole: what importing it does, what the wheel carries, and the two checks
-the plan asks of CI (no statistic computed locally; nothing leaves the machine).
+CI makes (no statistic computed locally; nothing leaves the machine).
 
-Invariants pinned here (Break — Plan, the repo module and §2):
+Invariants pinned here (the repo module):
 - BK0.4  The clean-install job fails if the wheel lacks any file a command reads at run time.
          Here: the wheel built from this tree carries every file under the package, its
          licence files and its console script; the job in CI installs that wheel in a fresh
          environment outside the checkout and runs the command (`scripts/clean_install.py`).
 - BK0.5  Importing `poisson_break` imports no framework, opens no socket and reads no key.
-- §2.5   Break computes no statistic: no import of `scipy.stats` or `statsmodels`, and none of
-         the names of a test or interval computed locally, anywhere in the package's source.
-- §2.6   Nothing leaves the machine: the suite runs under a guard that fails any connection
-         (tests/conftest.py); here, the guard is shown to be on.
+- Break computes no statistic: no import of `scipy.stats` or `statsmodels`, and none of
+  the names of a test or interval computed locally, anywhere in the package's source.
+- Nothing leaves the machine: the suite runs under a guard that fails any connection
+  (tests/conftest.py); here, the guard is shown to be on.
 """
 
 from __future__ import annotations
@@ -114,7 +114,7 @@ def test_importing_the_package_reads_no_key(imported: dict[str, list[str]]) -> N
 
 
 # ---------------------------------------------------------------------------
-# §2.5  no statistic computed locally
+# no statistic computed locally
 # ---------------------------------------------------------------------------
 
 
@@ -156,7 +156,7 @@ def test_no_module_names_a_test_or_interval_computed_locally() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §2.6  the guard is on
+# the guard is on
 # ---------------------------------------------------------------------------
 
 

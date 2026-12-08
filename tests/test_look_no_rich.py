@@ -1,9 +1,9 @@
 """Rich absent means plain, and plain needs nothing but the standard library.
 
-Invariant pinned here (Break — Plan, the look layer):
+Invariant pinned here (the look layer):
 - BK12.12  With Rich not importable, every command prints plain and says nothing about it.
 
-And the ruling it rests on (plan §7, item 5): the look is built on Rich and questionary, ordinary dependencies, and
+And what it rests on: the look is built on Rich and questionary, ordinary dependencies, and
 Rich draws pretty. The plain rendering is standard library only, so a run that does not need them never loads them.
 
 "Not importable" is made real: a folder first on `PYTHONPATH` holds packages of those names that fail on import, as a

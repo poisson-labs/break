@@ -1,9 +1,8 @@
 """`Hunt.stored()`: every arm the hunt's store holds, by its word, with the rows it holds.
 
-Ruled 2026-11-08 (Break — Decisions: R2, option A of `evidence/bk8f/open-points.md`): one more public name, in the runs
-module, that gives an arm's stored count, so the command reaches no Prove store at all: it asks whether the control is
-finished, and how much a stopped recheck has left, through this name, and `fb0bf64`'s check holds. The name and its
-signature are the follow-up's proposal (`evidence/bk8f/mapping.md`, "R2"):
+One more public name, in the runs module, gives an arm's stored count, so the command reaches no Prove store at
+all: it asks whether the control is finished, and how much a stopped recheck has left, through this name, and
+`fb0bf64`'s check holds. The name and its signature:
 
 - `Hunt.stored() -> Mapping[str, int]`, a method of the public `Hunt`;
 - each Prove run in the hunt's store, by its arm's word (the run's name less `<hunt>-`: `control`, `search`, `shrink`,

@@ -24,7 +24,7 @@ from tests.changes_support import TOOL_FAULTS, changes
 NAME = "screen"
 SEARCH_SEED = 20261005
 
-# §9.4's own [vary] table, with `slow` and `malformed` taken out of the small one so that a space can be worked by hand.
+# The [vary] table, with `slow` and `malformed` taken out of the small one so that a space can be worked by hand.
 FAULTS = ("error", "timeout", "lost_reply")
 INPUTS = ("typos", "reordered")
 ENV = {"inventory": ("full", "empty"), "region": ("us",)}

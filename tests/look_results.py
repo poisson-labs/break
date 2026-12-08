@@ -1,7 +1,7 @@
 """The look's corpus of results: what Break's verbs print, built through the look's public names.
 
 Each is a small function, called at run time, so a tree without the look fails test by test. The words
-and shapes follow the spec's command table and examples. The figures are invented, as the spec's are.
+and shapes follow the command table and examples. The figures are invented.
 Every `render` test and every run of the conformance test walks these.
 """
 

@@ -1,4 +1,4 @@
-"""What the catalogue's tests share: the spec's own tables, written out once, and the helpers that
+"""What the catalogue's tests share: the catalogue's own tables, written out once, and the helpers that
 reach `poisson_break.changes`.
 
 The tables are literal on purpose. A test that read the names from `CATALOG` could not notice a
@@ -28,7 +28,7 @@ from tests.conftest import guarded_env
 
 PACKAGE = "poisson_break"
 
-# Spec §3.2: the ten tool faults, in the table's order, with its third column.
+# The ten tool faults, in the table's order, with its third column.
 REAL_RUNS = {
     "error": False,
     "timeout": False,
@@ -43,7 +43,7 @@ REAL_RUNS = {
 }
 TOOL_FAULTS = tuple(REAL_RUNS)
 
-# Spec §3.3 and §3.4.
+# The input operators, the conversation moves and the model faults.
 INPUT_OPERATORS = ("typos", "reordered", "padded", "cut_short", "variant")
 CONVERSATION_MOVES = ("repeats", "interrupts", "goes_quiet", "presses")
 MODEL_FAULTS = ("error", "timeout", "rate_limited", "empty", "cut_off")
@@ -56,10 +56,10 @@ LAUNCH = frozenset(
     | {("model", n) for n in MODEL_FAULTS}
 )
 
-# Spec §11.1 invariant 7 and plan §2 item 7: nothing a user reads names the plan's machinery.
+# Nothing a user reads names Break's internal machinery.
 PLAN_WORDS = re.compile(r"\bBK\d|\bruling\b|\bsession\b|§", re.IGNORECASE)
 
-# Words an error the agent sees must not carry: a fault enters where a real failure would (§3.2),
+# Words an error the agent sees must not carry: a fault enters where a real failure would,
 # so what the agent reads cannot say it was staged.
 STAGED_WORDS = re.compile(r"poisson|\bbreak\b|inject|\bfault|simulat|\bfake\b", re.IGNORECASE)
 

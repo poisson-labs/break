@@ -1,6 +1,6 @@
 """`confirm`: the confirm and reference stages from the command.
 
-Invariants held here (Break — Plan, the commands module; spec §9.1, §9.2, §5.5, §6.2):
+Invariants held here (the commands module):
 - BK8.2   `--json` is one strict document, with the same exit code.
 - BK8.7   `confirm` works with no hunt named, and `--hunt NAME` picks another; nothing printed names a hash; the
           next command is `findings 1`.
@@ -10,19 +10,19 @@ Invariants held here (Break — Plan, the commands module; spec §9.1, §9.2, §
 - BK8.14  Trace missing, of another version or printing another schema is one line before any run; a candidate that
           failed less is shown with its note.
 - BK7.4   The cost in the plan is `plan_confirm`'s.
-- §5.5    Per candidate, its verdict; the numbers on a line are Trace's, as the look prints them; too small to tell
+- Output  Per candidate, its verdict; the numbers on a line are Trace's, as the look prints them; too small to tell
           carries the repeats that would decide; a finished stage asked again runs nothing and gives the same answer;
           `--repeats N` asks again about what was too small to tell.
 - A stage where neither arm failed (Break requires poisson-trace 0.1.0 or later, which answers --event failed when no
           run failed): a stage whose control arm and one candidate's arm hold no failed run is answered, that
           candidate too small to tell. No answer from Trace, which the stand-in still gives, is reported as the confirm module refuses it, in one line with a refusal's exit code, not as a crash.
 
-Taylor's rulings on BK8's open points (2026-11-07), held here: under `--json` only the result's document (point 6);
-no answer from Trace exits 1 (point 8); "start?" answered no runs nothing, exits 0 and says `stopped  nothing was run`
-(point 9); `--dry-run` writes nothing (point 10); the schema `poisson_break.confirm-result/1` (point 11); a refusal known
-before the plan prints no plan (point 14); and `not after the correction` is shown on its candidate's line as `failed
-less` is (point 21). `nothing to compare` is not reached through a stage that runs: an arm with no case left to compare
-has every run not counted, and the hunt module stops such an arm first (BK5's tenth), so no test here holds it.
+Also held here: under `--json` only the result's document; no answer from Trace exits 1; "start?" answered no runs
+nothing, exits 0 and says `stopped  nothing was run`; `--dry-run` writes nothing; the schema
+`poisson_break.confirm-result/1`; a refusal known before the plan prints no plan; and `not after the correction` is
+shown on its candidate's line as `failed less` is. `nothing to compare` is not reached through a stage that runs: an
+arm with no case left to compare has every run not counted, and the hunt module stops such an arm first (BK5's
+tenth), so no test here holds it.
 
 The hunts here are made through the library (`commands_support.prepared`): the control stage run and the candidates
 written, as `hunt` leaves them. Every answer is the pinned Trace's own, installed beside Break; the refusals of Trace
@@ -147,7 +147,7 @@ def numbers_of(block: list[str], t: Any) -> str:
 
 
 def test_the_confirmed_candidate_s_numbers_are_trace_s_as_the_look_prints_them(mixed: tuple[Project, Any, Any]) -> None:
-    """Spec §9.2: the rate under the candidate, then the difference with its sign, then Trace's interval in brackets,
+    """The rate under the candidate, then the difference with its sign, then Trace's interval in brackets,
     low end before high, each end with its sign. Each number is held to its exact written form and to its own place on
     the line. No two of the fixture's numbers print alike, the control's rate among them, so one printed in another's
     place, a pair swapped, or the interval's ends turned round cannot read the same; and each is written here apart
@@ -198,7 +198,7 @@ def test_a_candidate_that_failed_less_is_shown_with_its_note(mixed: tuple[Projec
 
 
 def test_a_candidate_not_confirmed_after_the_correction_is_shown_with_its_note(tmp_path: Path) -> None:
-    """Point 21. The mixed stage with q at 1e-12: `error` fails more by Trace (its p is about 1e-8) but not after
+    """The mixed stage with q at 1e-12: `error` fails more by Trace (its p is about 1e-8) but not after
     Prove's correction at that q, so it is not confirmed, with the note `not after the correction`; the others keep
     their own notes."""
     proj = project(tmp_path, MIXED, confirm={"repeats": 4, "q": 1e-12}, search={"control_repeats": 3, "runs": 400})
@@ -274,7 +274,7 @@ def _kept(proj: Project) -> tuple[dict[str, int], int, dict[str, tuple[bytes, in
 @pytest.mark.parametrize("words", [["--yes"], [], ["--dry-run"]], ids=["yes", "no terminal and no yes", "dry run"])
 def test_a_finished_stage_asked_again_runs_nothing_asks_nothing_and_says_so(mixed: tuple[Project, Any, Any],
                                                                              words: list[str]) -> None:
-    """Hands-on issue 5, as Taylor ruled it: with the latest stage finished and no `--repeats`, `confirm` shows no plan
+    """Hands-on issue 5: with the latest stage finished and no `--repeats`, `confirm` shows no plan
     and asks nothing, so a stdin that is not a terminal is not refused; it says that stage 1 is already finished and
     nothing ran, shows the stage's answer again under the same verdict word, and leaves the finding files as they are,
     with no `wrote` line."""
@@ -365,7 +365,7 @@ def test_repeats_asks_again_about_what_was_too_small_to_tell(tmp_path: Path) -> 
 
 
 def test_repeats_with_no_stage_is_refused_before_any_plan_and_runs_nothing(tmp_path: Path) -> None:
-    """Point 14: known before any plan, so no plan is printed: one `error:` line and nothing on stdout."""
+    """Known before any plan, so no plan is printed: one `error:` line and nothing on stdout."""
     proj = project(tmp_path, MIXED, **MIXED_SETTINGS)
     prepared(proj, MIXED_CANDIDATES)
     ran = cli(proj, "confirm", "--repeats", "6", "--yes")
@@ -374,7 +374,7 @@ def test_repeats_with_no_stage_is_refused_before_any_plan_and_runs_nothing(tmp_p
 
 
 def test_repeats_with_nothing_too_small_to_tell_is_refused_before_any_plan(tmp_path: Path) -> None:
-    """Point 14: a finished stage with nothing left to ask again about."""
+    """A finished stage with nothing left to ask again about."""
     proj = project(tmp_path, MIXED, **MIXED_SETTINGS)
     prepared(proj, (on("error"),))
     assert cli(proj, "confirm", "--yes").exit == CODES["done"]
@@ -385,7 +385,7 @@ def test_repeats_with_nothing_too_small_to_tell_is_refused_before_any_plan(tmp_p
 
 
 def test_repeats_on_an_unfinished_stage_is_refused_before_any_plan(tmp_path: Path) -> None:
-    """Point 14: a stage its cap stopped is not finished, so there is nothing to ask again yet."""
+    """A stage its cap stopped is not finished, so there is nothing to ask again yet."""
     priced = [{**c, "tokens": [1000, 0]} for c in MIXED]
     proj = project(tmp_path, priced, confirm={"repeats": 4}, search={"control_repeats": 3, "runs": 400},
                    limits={"dollars": 0.0375, "input_per_million": 1.0, "output_per_million": 1.0})
@@ -425,7 +425,7 @@ def test_without_a_terminal_and_without_yes_the_plan_is_shown_and_refused(tmp_pa
 
 
 def test_confirm_under_json_is_one_strict_document(tmp_path: Path) -> None:
-    """Points 6 and 11: the result's document only, `confirm-result`."""
+    """The result's document only, `confirm-result`."""
     proj = project(tmp_path, MIXED, **MIXED_SETTINGS)
     prepared(proj, MIXED_CANDIDATES)
     ran = cli(proj, "confirm", "--yes", "--json")
@@ -447,7 +447,7 @@ def test_under_json_without_a_terminal_the_plan_is_the_document_and_the_refusal_
 
 
 def test_start_answered_no_runs_nothing_and_says_so(tmp_path: Path) -> None:
-    """Point 9."""
+    """Answering no to the start question runs nothing and says so."""
     proj = project(tmp_path, MIXED, **MIXED_SETTINGS)
     prepared(proj, MIXED_CANDIDATES)
     ran = cli(proj, "confirm", streams=Streams(stdin="pty", keys=(b"n\r",)))
@@ -458,7 +458,7 @@ def test_start_answered_no_runs_nothing_and_says_so(tmp_path: Path) -> None:
 
 
 def test_a_dry_run_writes_nothing(tmp_path: Path) -> None:
-    """Point 10: no `confirm.json`, no arm, nothing else, under `--json` too."""
+    """No `confirm.json`, no arm, nothing else, under `--json` too."""
     proj = project(tmp_path, MIXED, **MIXED_SETTINGS)
     prepared(proj, MIXED_CANDIDATES)
     before, paths = files_under(proj.folder), paths_under(proj.folder)

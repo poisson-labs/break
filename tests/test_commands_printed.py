@@ -1,38 +1,38 @@
 """The commands Break prints for the user to run, run as printed: each does what it says and changes nothing else.
 
-Taylor's rulings on BK8 points 45 and 46 (2026-11-08) ask that a printed command run exactly as printed, and that it
-change nothing it should not. These tests take that to every `next:` line whose behaviour the spec and the rulings
-already decide, beside the tests of `doctor`'s `next:` (`test_commands_doctor.py`, points 44 to 46) and of `init`'s
-printed command (`test_commands_dialogue.py`, point 46):
+A printed command runs exactly as printed, and changes nothing it should not. These tests take that to every `next:`
+line whose behaviour is already fixed, beside the tests of `doctor`'s `next:` (`test_commands_doctor.py`) and of
+`init`'s printed command (`test_commands_dialogue.py`):
 
 - the reading verbs' lines: `confirm`'s and `findings`'s `findings N`, the replay line and Trace's line of
-  `findings N` (spec §9.1: `findings` reads, `replay` runs once and stores nothing (point 17), and Trace's command is
-  "the Trace command for its full report");
-- a spending verb's resume line after a stop (point 7, BK8.13, BK5.10), run as printed on a terminal and answered
+  `findings N` (`findings` reads, `replay` runs once and stores nothing, and Trace's command is "the Trace command
+  for its full report");
+- a spending verb's resume line after a stop (BK8.13, BK5.10), run as printed on a terminal and answered
   yes, where the frozen tests run it with `--yes` added: `hunt --hunt NAME` and `confirm --hunt NAME` (a stopped
-  confirm stage resumes under its written design, spec §5.5);
+  confirm stage resumes under its written design);
 - the `--help` lines of a usage error, and `doctor`'s `doctor` line for a target problem. The `--help` lines of an
   unknown verb and an unknown option are BK0's parser's, already on `main`, so those two cases pass before the build.
 
 "Changes nothing it should not": the project's files outside the hunts folder are as they were, the hunts folder too
 where the command only reads, no target run is made where none should be, and no stored run is made twice.
 
-Taylor's rulings on points 47 to 56 (2026-11-08) decide the rest, and the second half of this file holds them:
+The second half of this file holds the rest:
 
-- point 48: `init`'s `--force` line is the user's own command with `--force` added, and runs as printed;
-- point 49: `init`'s `--entry` line is a template: the user's own words, `--entry`, and one placeholder in capitals,
+- `init`'s `--force` line is the user's own command with `--force` added, and runs as printed;
+- `init`'s `--entry` line is a template: the user's own words, `--entry`, and one placeholder in capitals,
   which a test fills before it runs the line;
-- point 50: `doctor`'s line for a settings problem is `init` only when there is no `break.toml`, and `doctor` when
+- `doctor`'s line for a settings problem is `init` only when there is no `break.toml`, and `doctor` when
   there is;
-- point 51: a stage a tool nobody classed stopped prints point 44's line, then the resume line;
-- point 52: `recheck`'s resume line carries `--old ENTRY`, `--check` and `--strict` as they were given;
-- point 53: a resume line never carries `--yes`; run as printed with no terminal, it is refused and changes nothing;
-- point 54: the plan shown before a resumed stage is that stage's: its repeats as written and the runs it has left,
+- a stage a tool nobody classed stopped prints the `init` line that classes the tool, then the resume line;
+- `recheck`'s resume line carries `--old ENTRY`, `--check` and `--strict` as they were given;
+- a resume line never carries `--yes`; run as printed with no terminal, it is refused and changes nothing;
+- the plan shown before a resumed stage is that stage's: its repeats as written and the runs it has left,
   for `hunt`, `confirm` and `recheck`;
-- point 56: a refusal over a finding file that cannot be read names the file by a path that leads to it, and prints no
+- a refusal over a finding file that cannot be read names the file by a path that leads to it, and prints no
   `next:`.
 
-Point 47 is held in `test_commands_dialogue.py`, point 55 in `test_commands_findings.py`.
+That `init`'s printed command runs as printed with no terminal is held in `test_commands_dialogue.py`, and that
+`findings` writes nothing in `test_commands_findings.py`.
 """
 
 from __future__ import annotations
@@ -132,7 +132,7 @@ def test_findings_s_line_run_as_printed_reads_and_changes_nothing(confirmed: tup
 
 
 def test_the_replay_line_run_as_printed_replays_once_and_stores_nothing(confirmed: tuple[Project, Any]) -> None:
-    """Point 17: `replay` asks nothing, so the line runs as printed with no terminal; one run, nothing stored."""
+    """`replay` asks nothing, so the line runs as printed with no terminal; one run, nothing stored."""
     proj, _ = confirmed
     shown = cli(proj, "findings", "1")
     (command,) = [c for c in nexts(shown) if shlex.split(c)[1:2] == ["replay"]]
@@ -167,7 +167,7 @@ def test_trace_s_line_run_as_printed_from_any_folder_reports_and_changes_nothing
 
 
 def test_a_hunt_s_resume_line_run_as_printed_and_answered_yes_finishes_that_hunt(tmp_path: Path) -> None:
-    """Point 7: a hunt stopped by its dollar cap after one run, the cap then raised. The line the stop printed, run
+    """A hunt stopped by its dollar cap after one run, the cap then raised. The line the stop printed, run
     as printed on a terminal and answered `y`, goes on with that hunt: no new hunt, the stored run not made again, the
     control whole, and nothing outside the hunts folder changed by it."""
     proj = project(tmp_path, cases(3, weak_to=["error"], tokens=[1000, 0]),
@@ -188,7 +188,7 @@ def test_a_hunt_s_resume_line_run_as_printed_and_answered_yes_finishes_that_hunt
 
 
 def test_a_confirm_stage_s_resume_line_run_as_printed_and_answered_yes_finishes_that_stage(tmp_path: Path) -> None:
-    """Point 7 for `confirm`, and spec §5.5: a confirm stage stopped by its dollar cap after one run, the cap then
+    """The resume line for `confirm`: a confirm stage stopped by its dollar cap after one run, the cap then
     raised. The line, run as printed on a terminal and answered `y`, finishes that stage under its written design: one
     stage in `confirm.json`, each of its arms 11 cases by 4 repeats, no stored run made twice, and nothing outside the
     hunts folder changed by it."""
@@ -231,7 +231,7 @@ def test_a_usage_error_s_help_line_run_as_printed_prints_help_and_changes_nothin
     ran = cli(proj, *words)
     assert ran.exit == CODES["usage"], ran
     if words[0] == "init":
-        assert "search.runs" in strip(ran.err), ran  # point 22: the key, so this is init's own refusal
+        assert "search.runs" in strip(ran.err), ran  # the key, so this is init's own refusal
     assert nexts(ran), ran
     for command in nexts(ran):
         assert ours(command)[-1] == "--help", command
@@ -268,7 +268,7 @@ def test_doctor_s_doctor_line_run_as_printed_checks_again_and_changes_nothing(tm
 
 
 # ---------------------------------------------------------------------------
-# points 48 and 49: init's refusal lines
+# init's refusal lines
 # ---------------------------------------------------------------------------
 
 
@@ -279,7 +279,7 @@ def written_by(flags: list[str]) -> str:
 
 
 def test_init_s_force_line_is_the_user_s_own_command_and_runs_as_printed(tmp_path: Path) -> None:
-    """Point 48: `break.toml` is there. The line is the user's own words with `--force` added once; run as printed,
+    """`break.toml` is there. The line is the user's own words with `--force` added once; run as printed,
     with no terminal, it writes the file those words write, and leaves the cases file as it was."""
     proj = project(tmp_path)
     flags = ["--kind", "rollout", "--entry", ENTRY, "--runs", "77", *BOTH_TOOLS]
@@ -300,12 +300,12 @@ def test_init_s_force_line_is_the_user_s_own_command_and_runs_as_printed(tmp_pat
 
 
 def placeholders(words: list[str]) -> list[str]:
-    """Point 49: a placeholder is a word in capitals, with no lower-case letter and at least one letter."""
+    """A placeholder is a word in capitals, with no lower-case letter and at least one letter."""
     return [w for w in words if any(c.isalpha() for c in w) and w == w.upper()]
 
 
 def test_init_s_entry_line_is_a_template_holding_the_user_s_words(tmp_path: Path) -> None:
-    """Point 49: question 2 cannot be asked (`--yes`, and no entry given). The line is the user's own words, then
+    """Question 2 cannot be asked (`--yes`, and no entry given). The line is the user's own words, then
     `--entry` and one placeholder in capitals; nothing is written. Filled with the entry and run, with no terminal, it
     writes the file those words write."""
     proj = project(tmp_path, write=False)
@@ -328,13 +328,13 @@ def test_init_s_entry_line_is_a_template_holding_the_user_s_words(tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
-# point 50: doctor's line for a settings problem
+# doctor's line for a settings problem
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("problem", ["an unknown key", "a bad value", "no cases file"])
 def test_a_settings_problem_in_a_file_that_is_there_gives_doctor_s_line(tmp_path: Path, problem: str) -> None:
-    """Point 50: the line is `doctor`; run as printed it says the same and changes nothing, and once the problem is
+    """The line is `doctor`; run as printed it says the same and changes nothing, and once the problem is
     put right it says `ready`."""
     proj = project(tmp_path)
     good = proj.settings.read_text(encoding="utf-8")
@@ -368,7 +368,7 @@ def test_with_no_settings_file_doctor_s_line_is_init(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 51: a stage stopped by a tool nobody classed
+# a stage stopped by a tool nobody classed
 # ---------------------------------------------------------------------------
 
 
@@ -391,10 +391,10 @@ def confirmed_by_the_library(proj: Project) -> None:
 
 
 @pytest.mark.parametrize("verb", ["hunt", "confirm", "recheck"])
-def test_a_stage_a_tool_nobody_classed_stopped_prints_point_44_s_line_then_the_resume(tmp_path: Path,
+def test_a_stage_a_tool_nobody_classed_stopped_prints_the_init_line_then_the_resume(tmp_path: Path,
                                                                                          verb: str) -> None:
-    """Point 51: `check_policy` loses its line in `[tools]` before the stage, and the desk calls it on every run. The
-    stage stops, and its lines are point 44's `init` line that classes the tool, then the resume line, in that order.
+    """`check_policy` loses its line in `[tools]` before the stage, and the desk calls it on every run. The
+    stage stops, and its lines are the `init` line that classes the tool, then the resume line, in that order.
     The first, run as printed, writes the settings back with the tool `off`; the second, run as printed on a
     terminal and answered `y`, then goes on with the same hunt and ends."""
     proj = project(tmp_path, MIXED, **MIXED_SETTINGS)
@@ -406,7 +406,7 @@ def test_a_stage_a_tool_nobody_classed_stopped_prints_point_44_s_line_then_the_r
     ran = cli(proj, verb, "--yes")
     assert ran.exit not in (CODES["done"], CODES["usage"]), ran
     stop = [line for line in strip(ran.out).splitlines() if line.startswith("stopped  ")]
-    assert len(stop) == 1 and "check_policy" in stop[0], ran  # spec §3.6: one line naming it
+    assert len(stop) == 1 and "check_policy" in stop[0], ran  # one line naming it
     lines = nexts(ran)
     assert len(lines) == 2, lines
     assert classing_nexts(ran, "check_policy", lines[:1]) == lines[:1], lines
@@ -419,7 +419,7 @@ def test_a_stage_a_tool_nobody_classed_stopped_prints_point_44_s_line_then_the_r
 
 
 # ---------------------------------------------------------------------------
-# points 52 and 53: what a resume line carries
+# what a resume line carries
 # ---------------------------------------------------------------------------
 
 
@@ -441,8 +441,8 @@ def capped(proj: Project, dollars: str) -> str:
 @pytest.mark.parametrize("flags", [[], ["--old", OLD], ["--check", "--strict"], ["--old", OLD, "--check", "--strict"]],
                          ids=["none", "old", "check and strict", "all three"])
 def test_recheck_s_resume_line_carries_old_check_and_strict_as_given(tmp_path: Path, flags: list[str]) -> None:
-    """Point 52: a recheck its dollar cap stopped. The resume line is `recheck --hunt NAME` with `--old ENTRY`,
-    `--check` and `--strict` each as given and nothing else, no `--yes` (point 53). Run as printed on a terminal,
+    """A recheck its dollar cap stopped. The resume line is `recheck --hunt NAME` with `--old ENTRY`,
+    `--check` and `--strict` each as given and nothing else, no `--yes`. Run as printed on a terminal,
     answered `y`, with the cap raised, it rechecks with the old agent's arm exactly when `--old` was given."""
     proj = priced_and_confirmed(tmp_path)
     before_arms = set(store_runs(proj, "desk-1"))
@@ -469,7 +469,7 @@ def test_recheck_s_resume_line_carries_old_check_and_strict_as_given(tmp_path: P
 
 @pytest.mark.parametrize("verb", ["hunt", "confirm", "recheck"])
 def test_a_resume_line_carries_no_yes_and_run_with_no_terminal_changes_nothing(tmp_path: Path, verb: str) -> None:
-    """Point 53: each spending verb run with `--yes` and stopped by its dollar cap. Its resume line has no `--yes`;
+    """Each spending verb run with `--yes` and stopped by its dollar cap. Its resume line has no `--yes`;
     run as printed with no terminal it is refused, makes no run and changes no file."""
     if verb == "hunt":
         proj = project(tmp_path, cases(3, weak_to=["error"], tokens=[1000, 0]), limits={"dollars": 0.0015, **PRICES})
@@ -492,7 +492,7 @@ def test_a_resume_line_carries_no_yes_and_run_with_no_terminal_changes_nothing(t
 
 
 # ---------------------------------------------------------------------------
-# point 54: the plan before a resumed stage
+# the plan before a resumed stage
 # ---------------------------------------------------------------------------
 
 
@@ -503,7 +503,7 @@ def plan_block(ran: Any) -> str:
 
 
 def test_the_plan_before_a_resumed_hunt_counts_the_runs_it_has_left(tmp_path: Path) -> None:
-    """Point 54: a hunt of at most 60 runs stopped after one; the plan before its resume counts 59 left."""
+    """A hunt of at most 60 runs stopped after one; the plan before its resume counts 59 left."""
     proj = project(tmp_path, cases(3, weak_to=["error"], tokens=[1000, 0]), limits={"dollars": 0.0015, **PRICES})
     first = cli(proj, "hunt", "--yes")
     assert first.exit == CODES["stopped"], first
@@ -516,7 +516,7 @@ def test_the_plan_before_a_resumed_hunt_counts_the_runs_it_has_left(tmp_path: Pa
 
 
 def test_the_plan_before_a_resumed_confirm_stage_is_that_stage_as_written(tmp_path: Path) -> None:
-    """Point 54: `confirm --repeats 6` asks again about the one candidate too small to tell, and its dollar cap stops
+    """`confirm --repeats 6` asks again about the one candidate too small to tell, and its dollar cap stops
     it. The plan before its resume is that stage's: 6 repeats, and the runs its two arms have left; not a fresh
     stage's 176 runs of 4 repeats over three candidates."""
     import json
@@ -542,7 +542,7 @@ def test_the_plan_before_a_resumed_confirm_stage_is_that_stage_as_written(tmp_pa
 
 
 def test_the_plan_before_a_resumed_recheck_counts_the_runs_it_has_left(tmp_path: Path) -> None:
-    """Point 54, with the spec's rule for `recheck` that an unfinished recheck is finished, the way it was begun,
+    """With the rule for `recheck` that an unfinished recheck is finished, the way it was begun,
     before a new one starts: a recheck its dollar cap stopped after a few runs. The plan before its resume counts the
     runs that recheck has left, not a fresh recheck's whole count."""
     from tests.commands_support import findings_of
@@ -567,7 +567,7 @@ def test_the_plan_before_a_resumed_recheck_counts_the_runs_it_has_left(tmp_path:
 
 
 # ---------------------------------------------------------------------------
-# point 56: a finding file that cannot be read
+# a finding file that cannot be read
 # ---------------------------------------------------------------------------
 
 
@@ -584,7 +584,7 @@ def unreadable(tmp_path_factory: pytest.TempPathFactory) -> tuple[Project, Path]
                          ids=["findings 2", "the listing", "replay 2"])
 def test_a_refusal_over_an_unreadable_finding_names_its_path_and_prints_no_next(
         unreadable: tuple[Project, Path], words: list[str]) -> None:
-    """Point 56: refused, exit 1, in one `error:` line holding a path that leads to the file from the project's folder
+    """Refused, exit 1, in one `error:` line holding a path that leads to the file from the project's folder
     (or from anywhere, if absolute), and no `next:` line, so nothing sends the user round to the same refusal."""
     proj, bad = unreadable
     before = files_under(proj.folder)

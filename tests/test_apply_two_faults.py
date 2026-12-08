@@ -1,11 +1,11 @@
 """Two faults on one call: the first in the condition's order lands, the other leaves that call alone,
 and its record says so.
 
-Invariant pinned here (Break — Plan, the applying module):
+Invariant pinned here (the applying module):
 - BK2.12 Two faults on one call. `parse` accepts `tool:a#1=error + tool:a#1=slow`, and `random`'s pairs can
-         draw it. Ruled by Taylor, 2026-11-04: the first in the condition's order lands.
+         draw it. The first in the condition's order lands.
 
-The condition's order is the plain text order of the changes' names (§3.1), so it is the same in every
+The condition's order is the plain text order of the changes' names, so it is the same in every
 process and needs no table: `#*` sorts before `#1`, `#1-2` before `#1`, and every schedule before a rate; at
 one position, by the fault's name. A new fault changes nothing about a condition that does not name it.
 """
@@ -82,7 +82,7 @@ def test_the_order_written_makes_no_difference() -> None:
 ], ids=["every-call-sorts-before-a-number", "a-schedule-sorts-before-a-rate", "a-range-sorts-before-its-first-call", "text-and-not-number"])
 def test_the_order_is_the_plain_text_order_of_the_names(text: str, calls: int, changes_landed: list, record: dict) -> None:
     """Not the most specific, not the smallest number: `#10-12` sorts before `#2-11`. The canonical name
-    of §3.1 is the one order every process agrees on."""
+    is the one order every process agrees on."""
     s = session(text)
     for _ in range(calls):
         seen_call(s, "a", Tool("answer"))
@@ -101,7 +101,7 @@ def test_the_loser_lands_on_a_call_where_it_is_alone_and_says_that_one() -> None
 
 @pytest.mark.parametrize("seed", range(6))
 def test_two_faults_at_one_rate_always_meet_and_the_first_always_lands(seed: int) -> None:
-    """The fault is not in the draw's key (§3.1), so they fire together on every call one fires at all."""
+    """The fault is not in the draw's key, so they fire together on every call one fires at all."""
     text = "tool:a~0.5=empty + tool:a~0.5=error"
     s = session(text, seed=seed)
     got = [seen_call(s, "a", Tool("answer")) for _ in range(10)]

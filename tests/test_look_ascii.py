@@ -1,12 +1,12 @@
 """The ASCII fallback.
 
-Invariant pinned here (Break — Plan, the look layer):
+Invariant pinned here (the look layer):
 - BK12.9  When the stream cannot encode `·`, `–` or `×`, plain substitutes ASCII and the facts are unchanged.
 
 The tests write to real encoded streams and ask that nothing fails, that nothing outside the stream's reach is
 written, and that the words and numbers are the same. They do not pin which ASCII stands in for which glyph.
 
-As ruled, a character of a name the user chose (`café`) is written as its escape, so it never reads as another name.
+A character of a name the user chose (`café`) is written as its escape, so it never reads as another name.
 """
 
 from __future__ import annotations

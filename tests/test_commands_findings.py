@@ -1,24 +1,22 @@
 """`findings` and `replay`: a hunt's findings listed and shown, and one run again, from the command.
 
-Invariants held here (Break — Plan, the commands module; spec §9.1, §5.5 "What a finding carries", §6.1):
+Invariants held here (the commands module):
 - BK8.7   `findings` and `replay` work with no hunt named, and `--hunt NAME` picks another; findings are numbers; the
           runs a finding names are named after their hunt and arm; nothing printed names a hash.
 - BK0.2   Every command printed is rendered from the name the command was run under, the replay command among them.
-- §9.1    `findings` lists the latest hunt's findings and `findings 2` shows one, verdict `ok`; `replay` runs one
-          finding once and shows what the agent did, call by call, verdict `failed` or `did not fail`.
-- §5.5    A finding shown carries what the spec says it carries, each number as the look prints it.
-- §6.1    `replay` stores nothing.
-- Point A (`evidence/bk7/rulings-build.md`): `findings` lists what `read_findings` hands back, a gap passed over and a
-          file that cannot be read refused in one line.
+- `findings` lists the latest hunt's findings and `findings 2` shows one, verdict `ok`; `replay` runs one
+  finding once and shows what the agent did, call by call, verdict `failed` or `did not fail`.
+- A finding shown carries its full content, each number as the look prints it.
+- `replay` stores nothing.
+- `findings` lists what `read_findings` hands back, a gap passed over and a file that cannot be read refused in one
+  line.
 
-Taylor's rulings on BK8's open points (2026-11-07), held here: `findings`, listing, adds under a `control` heading each
-case that failed in the control, with its failed runs of its runs and its kinds, the cases set aside marked so (point
-15); `replay --case ID` replays another of the finding's cases (point 16); `replay` asks nothing before its one run and
-shows no plan, but prints the "Break calls your tools for real" note on stderr (point 17, with Taylor's addition); a
-replay whose run was not counted says `stopped` with the run's one line of error as the sentence, and exits 3 (point
-18), that line being `Replayed.error` (point 37); the schemas `poisson_break.findings-result/1` and
-`poisson_break.replay-result/1` (point 11). `findings` writes nothing, listing or one finding (point 55, Taylor's yes,
-2026-11-08).
+Also held here: `findings`, listing, adds under a `control` heading each case that failed in the control, with its
+failed runs of its runs and its kinds, the cases set aside marked so; `replay --case ID` replays another of the
+finding's cases; `replay` asks nothing before its one run and shows no plan, but prints the "Break calls your tools
+for real" note on stderr; a replay whose run was not counted says `stopped` with the run's one line of error as the
+sentence, and exits 3, that line being `Replayed.error`; the schemas `poisson_break.findings-result/1` and
+`poisson_break.replay-result/1`. `findings` writes nothing, listing or one finding.
 """
 
 from __future__ import annotations
@@ -113,7 +111,7 @@ def test_findings_lists_each_finding_by_number_and_condition_in_order(two: Proje
 
 
 def test_findings_lists_what_read_findings_hands_back_a_gap_passed_over(tmp_path: Path) -> None:
-    """Point A, point 4: with `1.toml` and `3.toml` on disk, findings 1 and 3, and no 2."""
+    """With `1.toml` and `3.toml` on disk, findings 1 and 3, and no 2."""
     from poisson_break.confirm import write_finding
 
     proj = project(tmp_path, MIXED, **MIXED_SETTINGS)
@@ -128,7 +126,7 @@ def test_findings_lists_what_read_findings_hands_back_a_gap_passed_over(tmp_path
 
 
 def test_a_finding_file_that_cannot_be_read_refuses_findings_in_one_line(tmp_path: Path) -> None:
-    """Point A, point 6: nothing partial is listed."""
+    """Nothing partial is listed."""
     proj = project(tmp_path, MIXED, **MIXED_SETTINGS)
     confirmed(proj)
     (proj.hunt("desk-1") / "findings" / "2.toml").write_text("this is = = not toml\n", encoding="utf-8")
@@ -187,7 +185,7 @@ def test_one_finding_shown_says_ok_and_names_its_condition(shown: tuple[Project,
 
 
 def test_one_finding_shown_carries_its_numbers_as_the_look_prints_them(shown: tuple[Project, Any, Any]) -> None:
-    """Spec §5.5: the failure share under it and under the control; the difference with Trace's interval; the p-value,
+    """The failure share under it and under the control; the difference with Trace's interval; the p-value,
     the adjusted p-value and `q`. Each number is held to its exact written form and to its own place on its row: the
     share under the condition before the control's, the difference with its sign before the interval, the interval's
     low end before its high, each with its sign, then p, the adjusted p and q in that order. No two of the fixture's
@@ -330,7 +328,7 @@ def test_replay_takes_the_latest_hunt_and_hunt_names_another(tmp_path: Path) -> 
 
 
 # ---------------------------------------------------------------------------
-# point 17: no plan and no question, and the note
+# no plan and no question, and the note
 # ---------------------------------------------------------------------------
 
 
@@ -348,7 +346,7 @@ def test_replay_prints_break_calls_your_tools_for_real_as_a_note(replayed: Any) 
 
 
 # ---------------------------------------------------------------------------
-# point 16: another case
+# another case
 # ---------------------------------------------------------------------------
 
 
@@ -372,15 +370,15 @@ def test_replay_of_a_case_the_finding_does_not_hold_is_refused_and_runs_nothing(
 
 
 # ---------------------------------------------------------------------------
-# point 18: a replay whose run was not counted
+# a replay whose run was not counted
 # ---------------------------------------------------------------------------
 
 
 def test_a_replay_whose_run_was_not_counted_says_stopped_with_its_error_and_exits_3(
         two: Project, monkeypatch: pytest.MonkeyPatch) -> None:
     """The way in hands back something that is no episode: the run is Break's own failure, not counted. The result is
-    `stopped`, its sentence the run's one line of error, exit 3; nothing is stored. The line is `Replayed.error`
-    (point 37): the same replay made through the library, on the same seed, carries it."""
+    `stopped`, its sentence the run's one line of error, exit 3; nothing is stored. The line is `Replayed.error`:
+    the same replay made through the library, on the same seed, carries it."""
     from poisson_break.confirm import replay
 
     before = files_under(two.hunts)
@@ -401,7 +399,7 @@ def test_a_replay_whose_run_was_not_counted_says_stopped_with_its_error_and_exit
 
 
 def test_the_sentence_of_a_replay_not_counted_is_replayed_error(two: Project, tmp_path: Path) -> None:
-    """Point 37: with `confirm.replay` handing back an error line no run wrote, that line is the sentence."""
+    """With `confirm.replay` handing back an error line no run wrote, that line is the sentence."""
     env = spying(two, tmp_path / "spy", REPLAY_ERROR)
     ran = cli(two, "replay", "1", BREAK_TEST_BROKEN="1", **env)
     assert ran.exit == CODES["stopped"], ran
@@ -410,7 +408,7 @@ def test_the_sentence_of_a_replay_not_counted_is_replayed_error(two: Project, tm
 
 
 # ---------------------------------------------------------------------------
-# point 15: the control's failures in the listing
+# the control's failures in the listing
 # ---------------------------------------------------------------------------
 
 
@@ -490,7 +488,7 @@ def test_a_case_s_line_under_control_carries_its_kinds(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# point 11: the schemas
+# the schemas
 # ---------------------------------------------------------------------------
 
 
@@ -503,7 +501,7 @@ def test_each_document_is_named_after_its_verb(two: Project, words: list[str], s
 
 
 # ---------------------------------------------------------------------------
-# point 55: findings writes nothing
+# findings writes nothing
 # ---------------------------------------------------------------------------
 
 
@@ -512,7 +510,7 @@ def test_each_document_is_named_after_its_verb(two: Project, words: list[str], s
                          ids=["the listing", "one finding", "the listing under --json", "one under --json",
                               "the listing by name"])
 def test_findings_writes_nothing_and_runs_nothing(two: Project, words: list[str]) -> None:
-    """Point 55 (Taylor's yes, 2026-11-08): `findings`, listing or one finding, in either form, leaves every file of the
+    """`findings`, listing or one finding, in either form, leaves every file of the
     project as it was, adds none, and makes no run."""
     before, runs = files_under(two.folder), len(two.runs())
     ran = cli(two, *words)

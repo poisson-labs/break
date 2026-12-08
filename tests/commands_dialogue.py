@@ -10,7 +10,7 @@ In plain (`NO_COLOR` set) every answer is a line of text: a menu takes a choice 
 question takes the same line, and a menu is answered with the arrow keys from the choice it opens on: the script names
 the choice, and the driver moves to it in the order the plain rendering listed (`order`).
 
-`init` asks text and `[y/N]` questions only (Taylor's yes on issue 13, 2026-11-13); the menus are still read, for
+`init` asks text and `[y/N]` questions only; the menus are still read, for
 any other verb's question that is one.
 """
 

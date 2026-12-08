@@ -1,7 +1,6 @@
 """Each export recipe's conversion is run on a stored export and writes the stored sample.
 
-Invariant held here (Break — Plan, the release pass; spec §7.2), as Taylor ruled it (2026-11-09,
-`evidence/bk11/open-points.md`):
+Invariant held here (the release pass):
 - 11A-12  each recipe page's Python, run on a stored sample of the tool's own export, writes the
           stored case-file sample: a recipe whose own code is wrong does not pass.
 - 11A-13  a recipe's call to LangSmith, Langfuse or Phoenix is Python, not a shell command.

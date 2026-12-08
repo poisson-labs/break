@@ -1,6 +1,6 @@
-"""Changes and conditions, by name: spec §3.1, through `parse` and `name`.
+"""Changes and conditions, by name, through `parse` and `name`.
 
-Invariants pinned here (Break — Plan, the catalogue module):
+Invariants pinned here (the catalogue module):
 - BK1.1  Names round-trip. For every condition the catalogue can express, `parse(name(c)) == c`,
          and `name` is the same across processes. Two spellings of one condition have one name.
 - BK1.2  Bad names are refused with the nearest valid name when one is within two edits, each with
@@ -8,7 +8,7 @@ Invariants pinned here (Break — Plan, the catalogue module):
 - BK1.6, the `env` half: `env:<name>=<value>` parses for any name and value the settings list, and
          for no other.
 
-And spec §6.4 as ruled on 2026-11-04: a stored change holds the position as the name writes it, and
+And a stored change holds the position as the name writes it, and
 for a setting its name and value, so every parsed change must fill an `Applied` record.
 """
 
@@ -36,7 +36,7 @@ ENV = {"inventory": ["full", "empty"], "date": ["2026-01-01"]}
 
 
 def single_changes() -> Iterator[str]:
-    """Every kind of change the catalogue can express, by the name forms of spec §3.1."""
+    """Every kind of change the catalogue can express, by the name forms."""
     for tool, position, fault in itertools.product(
             ("lookup_order", "search"), ("#1", "#3", "#2-4", "#*", "~0.3", "~1"), TOOL_FAULTS):
         yield f"tool:{tool}{position}={fault}"
@@ -67,12 +67,12 @@ def single_changes() -> Iterator[str]:
     "tool:a#*=stale",
 ])
 def test_the_specs_name_forms_are_their_own_canonical_names(text: str) -> None:
-    """The name is the text of §3.1, not some other form that happens to round-trip."""
+    """The name is the written text, not some other form that happens to round-trip."""
     assert changes().name(changes().parse(text, env=ENV)) == text
 
 
 def test_the_empty_name_is_the_control() -> None:
-    """§6.4: the control's condition name is the empty string, and it has no changes."""
+    """The control's condition name is the empty string, and it has no changes."""
     control = changes().parse("")
     assert control.changes == ()
     assert changes().name(control) == ""
@@ -87,7 +87,7 @@ def test_every_single_change_round_trips() -> None:
 
 
 def test_every_pair_round_trips() -> None:
-    """§3.1: a condition is its changes joined with ` + `."""
+    """A condition is its changes joined with ` + `."""
     c = changes()
     for left, right in itertools.combinations(single_changes(), 2):
         condition = c.parse(f"{left} + {right}", env=ENV)
@@ -97,7 +97,7 @@ def test_every_pair_round_trips() -> None:
 
 
 def test_the_order_written_does_not_change_the_condition() -> None:
-    """§3.1: a condition is canonical, its changes sorted. All six orders of three changes are one
+    """A condition is canonical, its changes sorted. All six orders of three changes are one
     condition with one name, and one element of a set: the search's no-repeats rule leans on it."""
     c = changes()
     parts = ("tool:b#1=error", "input:typos", "tool:a~0.3=slow")
@@ -116,7 +116,7 @@ def test_the_order_written_does_not_change_the_condition() -> None:
     ("tool:a#2=error + tool:a#2=error", "tool:a#2=error"),
 ])
 def test_two_spellings_of_one_condition_have_one_name(spelling: str, canonical: str) -> None:
-    """Ruling 6. Each pair behaves identically on every call, so each is one condition."""
+    """Each pair behaves identically on every call, so each is one condition."""
     c = changes()
     assert c.parse(spelling) == c.parse(canonical)
     assert c.name(c.parse(spelling)) == canonical
@@ -149,7 +149,7 @@ def test_tool_names_as_frameworks_write_them_round_trip(tool: str) -> None:
 
 
 def test_name_gives_one_change_its_own_name() -> None:
-    """Ruling 1. A stored call names the change applied to it (§6.4, `Call.change`)."""
+    """A stored call names the change applied to it (`Call.change`)."""
     c = changes()
     condition = c.parse("tool:a#2=error + input:typos")
     assert sorted(c.name(ch) for ch in condition.changes) == ["input:typos", "tool:a#2=error"]
@@ -171,7 +171,7 @@ def test_names_are_the_same_across_processes() -> None:
 
 
 def test_a_condition_refuses_assignment() -> None:
-    """The plan's types pass frozen objects (§11, rules all four share)."""
+    """The catalogue's types pass frozen objects (a rule all four interfaces share)."""
     condition = changes().parse("tool:a#2=error")
     with pytest.raises(AttributeError):
         condition.changes = ()
@@ -196,7 +196,7 @@ def test_a_condition_refuses_assignment() -> None:
 ])
 def test_a_change_holds_what_the_stored_record_names(text: str, surface: str, tool: str | None,
                                                      fault: str, call: str | None) -> None:
-    """§6.4 as ruled 2026-11-04: the call as the name writes it, sigil included; a setting's name
+    """The call as the name writes it, sigil included; a setting's name
     in `tool` and its value in `fault`. The fields fill an `Applied` as they stand, so the applier
     copies them and rewrites nothing."""
     change = one(text, env=ENV)
@@ -223,7 +223,7 @@ def test_a_change_holds_what_the_stored_record_names(text: str, surface: str, to
     ("tol:a#2=eror", "tool:a#2=error"),
 ])
 def test_a_near_miss_is_refused_and_names_the_valid_name(bad: str, control: str) -> None:
-    """Ruling 2. The suggestion is a whole valid name, one a user can type back, with the wrong
+    """The suggestion is a whole valid name, one a user can type back, with the wrong
     word mended and the rest as they wrote it. The control is what the suggestion says."""
     c = changes()
     with pytest.raises(c.ChangeError) as refused:
@@ -290,7 +290,7 @@ BAD_WITH_CONTROL = [
     ("tool:a#1.5=error", "tool:a#1=error"),
     ("tool:a#x=error", "tool:a#1=error"),
     ("tool:a#=error", "tool:a#1=error"),
-    # a rate is above 0 and at most 1 (ruling 7)
+    # a rate is above 0 and at most 1
     ("tool:a~0=error", "tool:a~0.5=error"),
     ("tool:a~0.0=error", "tool:a~0.5=error"),
     ("tool:a~1.5=error", "tool:a~1=error"),
@@ -345,7 +345,7 @@ def test_a_malformed_name_is_refused(bad: str, control: str) -> None:
     ("user:typos@1", "input:typos"),
 ])
 def test_a_word_is_only_good_on_its_own_surface(bad: str, control: str) -> None:
-    """§3.2 to §3.4 give each surface its own list; a model has no `slow`, a tool no `typos`."""
+    """Each surface has its own list; a model has no `slow`, a tool no `typos`."""
     c = changes()
     with pytest.raises(c.ChangeError):
         c.parse(bad)
@@ -365,7 +365,7 @@ def test_a_word_is_only_good_on_its_own_surface(bad: str, control: str) -> None:
     ("lang", "日本語"),
 ])
 def test_an_env_change_parses_for_what_the_settings_list(setting: str, value: str) -> None:
-    """Any name and any value the settings list (ruling 5 for how they are given). A value holding
+    """Any name and any value the settings list. A value holding
     `=` is still one value: the name ends at the first `=`."""
     c = changes()
     text = f"env:{setting}={value}"
@@ -376,8 +376,8 @@ def test_an_env_change_parses_for_what_the_settings_list(setting: str, value: st
 
 
 def test_a_listed_number_is_matched_by_its_text() -> None:
-    """Ruling 5. TOML can list `step_limit = [3, 5]`; the name is text, and a stored change holds
-    text (§6.4)."""
+    """TOML can list `step_limit = [3, 5]`; the name is text, and a stored change holds
+    text."""
     change = one("env:step_limit=5", env={"step_limit": [3, 5]})
     assert change.fault == "5"
     with pytest.raises(changes().ChangeError):
@@ -395,7 +395,7 @@ def test_a_listed_number_is_matched_by_its_text() -> None:
 ])
 def test_an_env_change_parses_for_no_other(text: str, env: dict[str, list[str]] | None) -> None:
     """The control is the test above: the same name, listed. With nothing listed, nothing parses:
-    a framework agent has no such slot (§3.4)."""
+    a framework agent has no such slot."""
     c = changes()
     with pytest.raises(c.ChangeError):
         c.parse(text, env=env)
@@ -426,7 +426,7 @@ def test_an_env_value_holding_the_join_is_never_read_as_two_changes() -> None:
 
 
 def _named(c, fault_name: str):
-    """The smallest outside fault: a name and the §11.1 members."""
+    """The smallest outside fault: a name and the members of a fault."""
     return type("Named", (), {
         "name": fault_name, "surface": "tool", "description": "does nothing to the real result",
         "parameters": {}, "real_runs": True,

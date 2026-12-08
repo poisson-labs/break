@@ -1,7 +1,7 @@
 """The words Break may not say appear in no file a user reads.
 
-Invariant held here (Break — Plan, the release pass):
-- BK11.3  The words Break may not say (spec §5.6 and the brand's list) appear in no user-facing
+Invariant held here (the release pass):
+- BK11.3  The words Break may not say (the claims rules and the brand's list) appear in no user-facing
           file; a pattern test holds it.
 
 The files a user reads: the README, every file under `docs/` and `examples/`, every verb's help
@@ -10,17 +10,17 @@ the package's source that is not a docstring, and each text file the package car
 modules.
 
 The words, each a pattern below with where it comes from:
-- Plan §2, item 7: no module id, ruling number or session name, and no project name (`Monte`,
+- No module id, no decision number, no internal work label, and no project name (`Monte`,
   `proofload`, `momus`).
-- Spec §5.6: no speed-up figure of any size, anywhere, until the search study has measured one.
-- The brand's list ("Poisson Labs — Brand & Language" §2, "Words we do not use"), every word in
+- No speed-up figure of any size, anywhere, until the search study has measured one.
+- The brand's list of words we do not use, every word in
   it that the list bans with no qualifier: the dead names, the claims (certified, signable,
   audit-grade, compliance, verified, guaranteed, proves safe), the vendor noise, the commands
   (do not ship, safe to deploy, ship it), `engagements`, the opening it bans, and HydraDB, which
   the same page keeps out of public material.
 
-Taylor's rulings (2026-11-09, `evidence/bk11/open-points.md`), held here too:
-- 11A-5: spec §5.6's three words, as `safe`, `safety`, `safely`, `robust`, `robustness`,
+Held here too:
+- 11A-5: the three words, as `safe`, `safety`, `safely`, `robust`, `robustness`,
   `reliable`, `reliably`, `reliability`, in every file the test reads, with two exceptions: the
   exact phrase `safe to repeat`, Break's own term for a write tool, and the one page on what Break
   does not claim (`docs/claims.md`, 11A-10), which may say the three words to disclaim them.
@@ -53,19 +53,19 @@ SRC = REPO / "src" / "poisson_break"
 #: Each banned pattern with where it comes from. Matched against text with its line breaks
 #: read as spaces, so a phrase split across two lines is still found.
 BANNED: dict[str, re.Pattern[str]] = {
-    # plan §2.7
+    # no internal references
     "a module id": re.compile(r"\b(?:BK|TF|PF|FD|LST|PT|CAL|MT)\d+[a-c]?\b"),
     "a ruling number": re.compile(r"\b[Rr]uling(?:s)?\s+\d"),
     "a session name": re.compile(r"\bSession\s+[AB]\b"),
     "Monte": re.compile(r"\bMonte\b"),
     "proofload": re.compile(r"\bproofload\b", re.IGNORECASE),
     "momus": re.compile(r"\bmomus\b", re.IGNORECASE),
-    # spec §5.6
+    # no speed-up figure
     "a speed-up figure": re.compile(
         r"\b\d+(?:\.\d+)?\s*(?:x|×|times|%|per\s*cent|percent)\s+(?:faster|quicker|sooner|"
         r"fewer|less|cheaper|more\s+efficient|as\s+fast)\b", re.IGNORECASE),
     "a speed-up quoted": re.compile(r"\bspeed-?ups?\s+of\s+\d", re.IGNORECASE),
-    # the brand's list, §2
+    # the brand's list
     "certified": re.compile(r"\bcertified\b", re.IGNORECASE),
     "signable": re.compile(r"\bsignable\b", re.IGNORECASE),
     "audit-grade": re.compile(r"\baudit[- ]grade\b", re.IGNORECASE),
@@ -90,8 +90,8 @@ BANNED: dict[str, re.Pattern[str]] = {
     "HydraDB": re.compile(r"\bhydra\s*db\b", re.IGNORECASE),
 }
 
-#: Spec §5.6's three words (11A-5), and the brand's words of the reader's work and of a result
-#: (11A-6). The §5.6 words are let through in the one page on what Break does not claim, and in
+#: The three words (11A-5), and the brand's words of the reader's work and of a result
+#: (11A-6). The three words are let through in the one page on what Break does not claim, and in
 #: the phrase `safe to repeat` everywhere.
 CLAIMS: dict[str, re.Pattern[str]] = {
     "safe": re.compile(r"\b(?:safe|safety|safely)\b", re.IGNORECASE),
@@ -114,7 +114,7 @@ PLANTING_MODULE = "changes.py"
 
 def hits(text: str, *, claims_page: bool = False) -> list[str]:
     """Each banned pattern the text holds, with what it matched; on the claims page the three
-    words of spec §5.6 are let through."""
+    words are let through."""
     flat = re.sub(r"\s+", " ", text)
     found = []
     for name, pattern in {**BANNED, **WORDS}.items():
@@ -204,7 +204,7 @@ def test_the_claims_page_may_say_the_three_words_and_nothing_else_banned() -> No
 
 def test_every_word_of_the_brand_list_without_a_qualifier_has_a_pattern() -> None:
     """The brand's list is read from its words here, so dropping a pattern is seen: each word
-    the list bans outright, and each name plan §2.7 keeps out, is a key above."""
+    the list bans outright, and each internal reference kept out, is a key above."""
     assert set(CAUGHT) == set(BANNED) | set(CLAIMS) | set(WORDS)
     assert {"certified", "signable", "audit-grade", "compliance", "verified", "guaranteed",
             "proves safe", "AI-powered", "cutting-edge", "revolutionary", "vibes", "magic",

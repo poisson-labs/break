@@ -1,9 +1,8 @@
 """What a stage stores: each arm a Prove run, each run a row Break decided, each row carrying its record.
 
-Plan BK5.1 (an arm is a Prove run, read by Prove's own `Store`), BK5.3 (Break decides the outcome), BK5.4 (what a run
+BK5.1 (an arm is a Prove run, read by Prove's own `Store`), BK5.3 (Break decides the outcome), BK5.4 (what a run
 records, and where), BK5.5 (arms line up by case), BK5.8 (a bare Prove target's own `cfg`), BK5.14 (seeds), BK5.16 (the
-stage in every row and in `hunt.json`), and search's BK6.13 from this side (the selection reaches the record), with the
-shapes of rulings 2, 3, 5, 10, 11 and 16 to 22 of 2026-11-05 (`evidence/bk5/open-points.md`, all ruled yes).
+stage in every row and in `hunt.json`), and search's BK6.13 from this side (the selection reaches the record).
 
 Every row here is read back through `poisson_prove.store.Store`, never through the runs module, so what is held is
 what another tool would find on disk.
@@ -73,7 +72,7 @@ def arm(h: Any, word: str = "control", cases: Any = None, text: str = "", *, rep
 
 
 def test_an_arm_is_a_prove_run_in_the_hunts_store_read_by_proves_own_store(tmp_path: Path) -> None:
-    """BK5.1, spec §6.1. One run, in `store/`, under the readable name, holding one row per case and repeat, each
+    """BK5.1. One run, in `store/`, under the readable name, holding one row per case and repeat, each
     with an outcome, as Prove's own tally counts them."""
     h = open_new(root(tmp_path), name="refund-agent-1")
     arm(h, repeats=2)
@@ -89,7 +88,7 @@ def test_an_arm_is_a_prove_run_in_the_hunts_store_read_by_proves_own_store(tmp_p
                                              ("recheck-1-2", "recheck")])
 def test_an_arm_is_named_for_the_hunt_and_its_word_and_its_stage_is_the_words_first_part(tmp_path: Path, word: str,
                                                                                          stage: str) -> None:
-    """BK5.1: "named `<hunt>-<arm>`"; spec §6.1's list of arms. Ruling 3: the stage is the arm's first word, so
+    """BK5.1: "named `<hunt>-<arm>`". The stage is the arm's first word, so
     `confirm-control` is the confirm stage's arm with no change."""
     h = open_new(root(tmp_path), name="nightly")
     arm(h, word, ["c1"])
@@ -100,7 +99,7 @@ def test_an_arm_is_named_for_the_hunt_and_its_word_and_its_stage_is_the_words_fi
 
 @pytest.mark.parametrize("word", ["search", "shrink", "warmup", "controls", "", "Control", "1-control"])
 def test_an_arm_whose_first_word_is_no_stage_of_an_arm_is_refused_before_any_run(tmp_path: Path, word: str) -> None:
-    """Ruling 3: `control`, `confirm`, `reference` and `recheck` name an arm. `search` and `shrink` are stages
+    """`control`, `confirm`, `reference` and `recheck` name an arm. `search` and `shrink` are stages
     `run_search` stores, and a word that is no stage would leave a row with no stage to carry."""
     target = desk()
     h = open_new(root(tmp_path), target=target)
@@ -110,7 +109,7 @@ def test_an_arm_whose_first_word_is_no_stage_of_an_arm_is_refused_before_any_run
 
 
 def test_a_case_the_hunt_does_not_have_is_refused_before_any_run(tmp_path: Path) -> None:
-    """Ruling 3: `cases` is case ids, and one the hunt was not opened with is refused, the known ones beside it unrun."""
+    """`cases` is case ids, and one the hunt was not opened with is refused, the known ones beside it unrun."""
     target = desk()
     h = open_new(root(tmp_path), target=target)
     with pytest.raises(hunt().HuntError):
@@ -121,12 +120,12 @@ def test_a_case_the_hunt_does_not_have_is_refused_before_any_run(tmp_path: Path)
 
 
 # ---------------------------------------------------------------------------
-# what `run_arm` and `run_search` hand back (rulings 2, 3, 5)
+# what `run_arm` and `run_search` hand back
 # ---------------------------------------------------------------------------
 
 
 def test_run_arm_hands_back_one_row_per_run_in_the_order_run(tmp_path: Path) -> None:
-    """Ruling 3. Case by case in the order given, each its repeats, and each row says what the stored row says."""
+    """Case by case in the order given, each its repeats, and each row says what the stored row says."""
     h = open_new(root(tmp_path), cases=[case("a"), case("b", does="crash"), case("c")])
     handed = arm(h, "control", ["c", "b", "a"], repeats=2)
     assert isinstance(handed, list)
@@ -140,7 +139,7 @@ def test_run_arm_hands_back_one_row_per_run_in_the_order_run(tmp_path: Path) -> 
 
 
 def test_a_row_handed_back_is_frozen_and_made_by_keyword(tmp_path: Path) -> None:
-    """Ruling 2: `RunRow` is frozen and keyword-only, with the five fields."""
+    """`RunRow` is frozen and keyword-only, with the five fields."""
     made = hunt().RunRow(condition=condition("input:typos"), case="c1", seed=7, outcome="failed", kind="wrong")
     assert (made.case, made.seed, made.outcome, made.kind) == ("c1", 7, "failed", "wrong")
     with pytest.raises(TypeError):
@@ -153,7 +152,7 @@ def test_a_row_handed_back_is_frozen_and_made_by_keyword(tmp_path: Path) -> None
 
 
 def test_a_row_not_counted_is_handed_back_in_those_words(tmp_path: Path) -> None:
-    """Ruling 2: the three outcome words are `ok`, `failed` and `not counted`, the words search's `SeenRun` takes."""
+    """The three outcome words are `ok`, `failed` and `not counted`, the words search's `SeenRun` takes."""
     h = open_new(root(tmp_path), cases=[case("a", does="instrument"), case("b")])
     assert [(r.case, r.outcome, r.kind) for r in arm(h)] == [("a", "not counted", None), ("b", "ok", None)]
 
@@ -166,7 +165,7 @@ def test_the_repeats_of_an_arm_are_given_by_keyword(tmp_path: Path) -> None:
 
 
 def test_run_search_runs_each_entry_on_its_cases_in_order_and_stores_them_in_the_search_run(tmp_path: Path) -> None:
-    """Ruling 2, spec §6.1: "the search stage is one Prove run"."""
+    """The search stage is one Prove run."""
     target = desk()
     h = open_new(root(tmp_path), target=target)
     entries = [entry("tool:lookup_order#1=error", ["c2", "c1"]), entry("input:typos", ["c3"]),
@@ -190,7 +189,7 @@ def test_run_search_runs_each_entry_on_its_cases_in_order_and_stores_them_in_the
 
 
 def test_a_condition_given_by_its_name_runs_as_the_condition_itself(tmp_path: Path) -> None:
-    """Ruling 2: an entry's `condition` is a `Condition` or its canonical name. What is handed back is the object."""
+    """An entry's `condition` is a `Condition` or its canonical name. What is handed back is the object."""
     h = open_new(root(tmp_path))
     by_text = hunt().run_search(h, [entry("tool:lookup_order#1=error", ["c1"], as_text=True)])
     assert by_text[0].condition == condition("tool:lookup_order#1=error")
@@ -214,7 +213,7 @@ def test_each_search_runs_record_holds_the_selection_of_the_entry_that_produced_
 
 @pytest.mark.parametrize("strategy", ["screen", "random", "my_pkg.search:Mine"])
 def test_an_arms_rows_carry_the_settings_strategy_at_probability_one(tmp_path: Path, strategy: str) -> None:
-    """Spec §6.4: the probability is "1 for the control". Ruling 3: every row of an arm carries the settings' strategy
+    """The probability is 1 for the control; every row of an arm carries the settings' strategy
     at 1, under a condition or not, so a reader weighting by probability leaves arms out by their stage."""
     h = open_new(root(tmp_path), search={"strategy": strategy})
     arm(h, "control", ["c1"])
@@ -224,7 +223,7 @@ def test_an_arms_rows_carry_the_settings_strategy_at_probability_one(tmp_path: P
 
 
 def test_shrinks_rows_go_to_a_prove_run_of_their_own_at_probability_one_of_the_candidates_strategy(tmp_path: Path) -> None:
-    """Ruling 17 and search's rulings 25 and 26. Shrink may run a pair the search already ran, so its rows are a run
+    """Shrink may run a pair the search already ran, so its rows are a run
     of their own, `<hunt>-shrink`, with the stage `shrink` and the selection the caller hands in."""
     target = desk()
     h = open_new(root(tmp_path), target=target)
@@ -250,7 +249,7 @@ def test_run_search_stores_only_the_search_and_the_shrink_stage(tmp_path: Path, 
 
 
 def test_a_pair_the_run_already_holds_is_not_run_again_and_its_stored_row_comes_back(tmp_path: Path) -> None:
-    """Ruling 18: a cell is run once in an arm. Asked again, in a later call or twice in one, it is not run, and the
+    """A cell is run once in an arm. Asked again, in a later call or twice in one, it is not run, and the
     row handed back is the stored one."""
     target = desk()
     h = open_new(root(tmp_path), target=target)
@@ -263,7 +262,7 @@ def test_a_pair_the_run_already_holds_is_not_run_again_and_its_stored_row_comes_
 
 
 def test_an_arm_asked_for_again_runs_nothing_and_hands_back_its_rows(tmp_path: Path) -> None:
-    """Ruling 18, for an arm: the same call on a finished arm is the arm as stored."""
+    """For an arm: the same call on a finished arm is the arm as stored."""
     target = desk()
     h = open_new(root(tmp_path), target=target, cases=[case("a"), case("b", does="crash")])
     first = arm(h, repeats=2)
@@ -272,7 +271,7 @@ def test_an_arm_asked_for_again_runs_nothing_and_hands_back_its_rows(tmp_path: P
 
 
 def test_an_arm_asked_for_again_under_something_else_is_refused(tmp_path: Path) -> None:
-    """Ruling 18's other side: an arm is one condition on its cases, and a second call cannot make it two."""
+    """The other side: an arm is one condition on its cases, and a second call cannot make it two."""
     target = desk()
     h = open_new(root(tmp_path), target=target)
     arm(h, "confirm-1", ["c1", "c2"], "tool:lookup_order#1=error")
@@ -290,7 +289,7 @@ def test_no_entries_is_no_run(tmp_path: Path) -> None:
 
 
 def test_progress_is_told_after_each_run_with_how_many_are_done_of_how_many(tmp_path: Path) -> None:
-    """Ruling 5: `on_progress(done, total)`, after each run, of the runs asked for in this call."""
+    """`on_progress(done, total)`, after each run, of the runs asked for in this call."""
     target = desk()
     h = open_new(root(tmp_path), target=target)
     seen: list[tuple[int, int, int]] = []
@@ -303,7 +302,7 @@ def test_progress_is_told_after_each_run_with_how_many_are_done_of_how_many(tmp_
 
 
 # ---------------------------------------------------------------------------
-# what is refused before any run of a call (BK5.17, ruling 30; spec §3.6)
+# what is refused before any run of a call (BK5.17)
 # ---------------------------------------------------------------------------
 
 
@@ -316,9 +315,9 @@ def test_progress_is_told_after_each_run_with_how_many_are_done_of_how_many(tmp_
 ])
 def test_a_condition_the_way_in_or_a_session_refuses_is_refused_before_any_run_of_the_call(
         tmp_path: Path, text: str, kind: str, fact: tuple[str, str]) -> None:
-    """BK5.17: "refused ... in one line, never mid-hunt", and ruling 30: each condition handed to a stage is asked
+    """BK5.17: "refused ... in one line, never mid-hunt", and each condition handed to a stage is asked
     before any run of that call, so nothing of the call is stored. The refusals are the catalogue's and the
-    session's own, with their facts (ruling 8): a change the way in cannot make, `lost_reply` on a read, a tool that
+    session's own, with their facts: a change the way in cannot make, `lost_reply` on a read, a tool that
     is off, a tool with no line."""
     wanted = getattr(changes() if kind == "NeedsAdapter" else apply_module(), kind)
     tools = {"lookup_order": "read", "check_policy": "read", "issue_refund": {"class": "write", "repeatable": True},
@@ -369,7 +368,7 @@ def test_break_decides_each_rows_outcome_from_what_the_run_did(tmp_path: Path, k
 
 
 def test_no_outcome_word_but_ok_and_failed_reaches_proves_outcome_column(tmp_path: Path) -> None:
-    """BK3.9 through this module, spec §6.1: "the outcome Prove sees is only `ok` or `failed`". The target's own words
+    """BK3.9 through this module: the outcome Prove sees is only `ok` or `failed`. The target's own words
     stay in the record."""
     cases = [case("a", outcome="resolved"), case("b", outcome="unresolved"), case("c", outcome="escalated"),
              case("d", does="crash")]
@@ -384,7 +383,7 @@ def test_no_outcome_word_but_ok_and_failed_reaches_proves_outcome_column(tmp_pat
 
 def test_a_row_not_counted_is_the_only_row_with_no_outcome_and_proves_timeout_marks_none(tmp_path: Path) -> None:
     """BK5.3: "only an instrument error is a Prove error row", and Prove's own timeout is not used, so no row is
-    marked timed out, a run past its limit included. The error is one line, not a traceback (ruling 20)."""
+    marked timed out, a run past its limit included. The error is one line, not a traceback."""
     cases = [case("fine"), case("crash", does="crash"), case("late", nap=0.25), case("broken", does="instrument")]
     h = open_new(root(tmp_path), cases=cases, fails={"run_seconds": 0.1})
     arm(h)
@@ -398,7 +397,7 @@ def test_a_row_not_counted_is_the_only_row_with_no_outcome_and_proves_timeout_ma
 
 
 def test_the_users_check_is_asked_once_for_each_run_it_may_judge(tmp_path: Path) -> None:
-    """BK5.3: "calls `judge` once per run"; spec §11.4 invariant 5: the check "is run once per run". It may be a paid
+    """BK5.3: "calls `judge` once per run", so the check is run once per run. It may be a paid
     model call, and it is not run on a run Break already failed."""
     cases = [case("a"), case("b", does="crash"), case("c")]
     h = open_new(root(tmp_path), cases=cases, fails={"own": "tests.hunt_targets:counting_check"})
@@ -409,7 +408,7 @@ def test_the_users_check_is_asked_once_for_each_run_it_may_judge(tmp_path: Path)
 
 
 def test_the_session_the_limits_and_the_failure_check_get_one_run_time(tmp_path: Path) -> None:
-    """Failure check's build note and ruling 11: the session, the `Limits` a way in is handed and `[fails]` hold the
+    """The session, the `Limits` a way in is handed and `[fails]` hold the
     same number of seconds. A run that naps past it and makes no further call is `hung` by the clock alone, which
     only holds if the check was given the number too."""
     target = desk("retries")
@@ -423,7 +422,7 @@ def test_the_session_the_limits_and_the_failure_check_get_one_run_time(tmp_path:
 
 
 def test_the_session_is_told_what_the_way_in_can_do(tmp_path: Path) -> None:
-    """Spec §11.2: a session with no capabilities given is "a plain Prove target's, tool calls only", and refuses a
+    """A session with no capabilities given is a plain Prove target's, tool calls only, and refuses a
     conversation move when it is made. A way in that can drive a conversation has said so, and the runs module hands
     that to each run's session, so the move is run and recorded and not refused."""
     target = desk(can={"conversation": True})
@@ -453,7 +452,7 @@ def test_the_way_in_the_check_and_the_record_see_the_case_as_the_run_saw_it(tmp_
 
 
 def test_the_planted_word_is_the_hunts_and_the_cases_and_reaches_the_failure_check(tmp_path: Path) -> None:
-    """Spec §6.4: the marker is "recoverable from `hunt` and `case`, by `marker(*, hunt, case)`, not stored". The
+    """The marker is recoverable from `hunt` and `case`, by `marker(*, hunt, case)`, and not stored. The
     session gets that word, an agent that obeys a planted instruction is `followed_plant`, and the word is in no row."""
     target = desk("follows_plant")
     h = open_new(root(tmp_path), target=target, name="nightly")
@@ -468,7 +467,7 @@ def test_the_planted_word_is_the_hunts_and_the_cases_and_reaches_the_failure_che
 
 def test_the_settings_tool_lines_reach_the_session_a_stand_in_among_them(tmp_path: Path) -> None:
     """BK5.8: "it adapts the settings' `[tools]` to the shape `Session` takes". A stand-in named in the file is what
-    runs in the tool's place, and a `lost_reply` then finds the duplicate on it (spec §3.6)."""
+    runs in the tool's place, and a `lost_reply` then finds the duplicate on it."""
     tools = {"lookup_order": "read", "check_policy": "read",
              "issue_refund": {"class": "write", "stand_in": "tests.hunt_targets:refund_stand_in"}}
     h = open_new(root(tmp_path), target=desk("repeats_write"), cases=[case("a")], tools=tools)
@@ -499,8 +498,8 @@ def test_the_signals_are_counted_in_every_record_and_fail_a_run_only_when_promot
 # BK5.4: what a run records, and where
 # ---------------------------------------------------------------------------
 
-# The published shape of a run's record, word for word (2026-11-05). The design document that first held it is
-# not in the repository, so the test that reads the published shape reads it from this copy.
+# The published shape of a run's record, word for word. The test that reads the published shape reads it from this
+# copy.
 PUBLISHED = """\
 poisson_break:
   schema:      "poisson_break.run/1"
@@ -527,7 +526,7 @@ poisson_break:
 
 def published() -> tuple[str, list[str], dict[str, list[str]]]:
     """The key, the top-level field names in order, and each nested table's field names in order, read from the
-    spec's block."""
+    published block."""
     lines = PUBLISHED.splitlines()
     key = lines[0].rstrip(":")
     top: list[str] = []
@@ -549,7 +548,7 @@ CALL_FIELDS = ["tool", "call", "change", "real_ran"]
 
 
 def test_the_copy_of_the_published_shape_is_the_record_types_own() -> None:
-    """A control on the test below: the copy of the spec's block and `poisson_break.records` name the same key, the
+    """A control on the test below: the copy of the published block and `poisson_break.records` name the same key, the
     same fields in the same order and the same stages, so neither can drift from the other unseen."""
     key, top, nested = published()
     assert key == records().META_KEY == "poisson_break"
@@ -565,9 +564,9 @@ def test_the_copy_of_the_published_shape_is_the_record_types_own() -> None:
 
 
 def test_every_stored_row_carries_one_record_in_the_published_shape(tmp_path: Path) -> None:
-    """BK5.4: "one `RunRecord` under the key `poisson_break` in the run's stored extra facts", "the field names and
-    shapes ... checked by a test that reads the published shape from the spec's table". Read as stored JSON, not
-    through the record type: the upload reads these names from the row."""
+    """BK5.4: one `RunRecord` under the key `poisson_break` in the run's stored extra facts, its field names and
+    shapes checked by a test that reads the published shape. Read as stored JSON, not through the record type: the
+    upload reads these names from the row."""
     key, top, nested = published()
     h = open_new(root(tmp_path), cases=[case("a"), case("b", does="crash"), case("c", does="instrument")])
     arm(h)
@@ -589,7 +588,7 @@ def test_every_stored_row_carries_one_record_in_the_published_shape(tmp_path: Pa
 
 
 def test_a_rows_extra_facts_are_the_record_and_the_case_and_nothing_of_the_targets_own(tmp_path: Path) -> None:
-    """Ruling 19, spec §6.4: "nothing in it is content: no prompt, no reply text, no tool result". `meta` holds the
+    """Nothing in it is content: no prompt, no reply text, no tool result. `meta` holds the
     record and `case_id`, which Prove copies to its own column, and what a plain Prove target put in its own
     episode's `meta` is not stored anywhere in the row."""
     settings = settings_for(root(tmp_path))
@@ -627,7 +626,7 @@ def test_a_record_says_what_the_run_ran_under_and_what_landed_where(tmp_path: Pa
 
 
 def test_the_controls_record_has_the_empty_name_and_no_change(tmp_path: Path) -> None:
-    """Spec §6.4: the condition's name is "the empty string for the control"."""
+    """The condition's name is the empty string for the control."""
     h = open_new(root(tmp_path), cases=[case("a")])
     arm(h)
     found = record(rows(h, "control")[0])
@@ -636,7 +635,7 @@ def test_the_controls_record_has_the_empty_name_and_no_change(tmp_path: Path) ->
 
 
 def test_a_run_not_counted_still_carries_its_record(tmp_path: Path) -> None:
-    """Ruling 20, and BK5.4's "every stored run": the row has no outcome and one line of error, and its `meta` still
+    """BK5.4's "every stored run": the row has no outcome and one line of error, and its `meta` still
     holds the record, with the stage, the arm, the case and the condition, and no failure kind."""
     h = open_new(root(tmp_path), cases=[case("a", does="instrument")], name="nightly")
     arm(h, "confirm-2", ["a"], "tool:lookup_order#1=error")
@@ -654,7 +653,7 @@ def test_a_run_not_counted_still_carries_its_record(tmp_path: Path) -> None:
 
 
 def test_two_arms_over_the_same_cases_have_equal_cells_whatever_their_conditions(tmp_path: Path) -> None:
-    """BK5.5, spec §6.1: "inside one arm, the cell is the case", so Trace lines arms up by case. Ruling 19: the cell
+    """BK5.5: inside one arm, the cell is the case, so Trace lines arms up by case. The cell
     is `{"case": <id>}` and nothing else, and its hash is Prove's own."""
     h = open_new(root(tmp_path))
     arm(h, "confirm-control", repeats=2)
@@ -672,7 +671,7 @@ def test_two_arms_over_the_same_cases_have_equal_cells_whatever_their_conditions
 
 
 def test_a_search_runs_cells_are_case_and_condition_pairs(tmp_path: Path) -> None:
-    """BK5.5: "a search run's cells are (case, condition) pairs". Ruling 19: `{"case": <id>, "condition": <name>}`, the
+    """BK5.5: "a search run's cells are (case, condition) pairs". A cell is `{"case": <id>, "condition": <name>}`, the
     condition by its canonical name, so the same pair is the same cell however the condition was written."""
     h = open_new(root(tmp_path))
     arm(h)
@@ -701,7 +700,7 @@ def plain_hunt(tmp_path: Path, cases: Any, **over: Any) -> Any:
 
 
 def test_a_plain_prove_target_is_handed_the_cases_own_mapping_and_none_of_breaks_keys(tmp_path: Path) -> None:
-    """BK5.8, spec §7.1: "calls it, with the case's own mapping as `cfg`". Every key of the case, the ones only the
+    """BK5.8: "calls it, with the case's own mapping as `cfg`". Every key of the case, the ones only the
     target knows among them, and nothing Break added."""
     one = {"id": "a", "input": "Where is order 7? Please refund it.", "tier": "gold", "expect": {"calls": ["lookup_order"]},
            "variants": ["Where is my order 7?"], "nested": {"deep": [1, 2]}}
@@ -731,8 +730,8 @@ def test_an_input_change_reaches_a_plain_prove_target_through_its_cfg(tmp_path: 
 ])
 def test_a_chosen_surroundings_value_is_passed_in_the_cfg_under_its_own_name(tmp_path: Path, text: str,
                                                                             expected: dict[str, Any]) -> None:
-    """BK5.8 and spec §3.4: "Break passes the chosen value to the target in its `cfg` and knows nothing else about it".
-    Ruling 22: under the setting's own name, as the settings list it, so a number stays a number, over a key of the
+    """BK5.8: "Break passes the chosen value to the target in its `cfg` and knows nothing else about it".
+    It goes under the setting's own name, as the settings list it, so a number stays a number, over a key of the
     same name the case already had, and with no other key added."""
     one = {"id": "a", "input": "Where is order 7? Please refund it.", "inventory": "full"}
     h = plain_hunt(tmp_path, [one], env=ENV)
@@ -752,7 +751,7 @@ def test_with_no_surroundings_change_the_cfg_holds_no_setting_the_case_did_not(t
 
 
 def test_a_surroundings_change_is_recorded_as_applied_with_no_call(tmp_path: Path) -> None:
-    """BK5.8: "what `applied` says for an `env:` change is this module's to say". Ruling 22: it was passed, so it
+    """BK5.8: "what `applied` says for an `env:` change is this module's to say". It was passed, so it
     applied, on no call. The session alone would have said not applied (BK2.4)."""
     h = plain_hunt(tmp_path, some_cases(1), env=ENV)
     text = "env:inventory=empty + tool:issue_refund#1=error"
@@ -764,7 +763,7 @@ def test_a_surroundings_change_is_recorded_as_applied_with_no_call(tmp_path: Pat
 
 
 def test_a_surroundings_value_reaches_any_way_in_in_the_case_it_is_handed(tmp_path: Path) -> None:
-    """Ruling 22: the value is added to the mapping `Target.run` is handed as the case, which the `rollout` kind hands
+    """The value is added to the mapping `Target.run` is handed as the case, which the `rollout` kind hands
     on as `cfg`. A way in from outside gets the same mapping."""
     target = desk()
     h = open_new(root(tmp_path), target=target, cases=some_cases(1), env=ENV)
@@ -794,8 +793,8 @@ def a_whole_hunts_seeds(h: Any) -> dict[str, dict[tuple[str, int], int]]:
 
 
 def test_no_seed_is_used_twice_in_a_hunt_within_a_stage_or_across_stages(tmp_path: Path) -> None:
-    """BK5.14: "seeds are never reused across stages of one hunt"; spec §5.1: confirmation "uses seeds discovery
-    never used". Thirty runs over six arms, every seed its own."""
+    """BK5.14: "seeds are never reused across stages of one hunt"; confirmation uses seeds discovery
+    never used. Thirty runs over six arms, every seed its own."""
     seeds = a_whole_hunts_seeds(open_new(root(tmp_path)))
     assert sorted(seeds) == ["confirm-1", "confirm-control", "control", "reference-1", "search", "shrink"]
     every = [seed for of_arm in seeds.values() for seed in of_arm.values()]
@@ -804,7 +803,7 @@ def test_no_seed_is_used_twice_in_a_hunt_within_a_stage_or_across_stages(tmp_pat
 
 
 def test_the_way_in_and_the_session_get_the_rows_own_seed(tmp_path: Path) -> None:
-    """Ruling 21: a run has one seed, the one in its stored row, and the target is handed that one."""
+    """A run has one seed, the one in its stored row, and the target is handed that one."""
     target = desk()
     h = open_new(root(tmp_path), target=target)
     handed = arm(h, repeats=2)
@@ -814,7 +813,7 @@ def test_the_way_in_and_the_session_get_the_rows_own_seed(tmp_path: Path) -> Non
 
 
 def test_every_seed_is_proves_own_from_the_arms_salt_and_the_cell(tmp_path: Path) -> None:
-    """Ruling 21 and plan §7 ruling 9: the seeds are Prove's planner's, `derive_seed` of the arm's salt, the cell's
+    """The seeds are Prove's planner's, `derive_seed` of the arm's salt, the cell's
     hash and the repeat, and each arm has a salt of its own. A reader holding the manifest can work every seed out."""
     h = open_new(root(tmp_path))
     a_whole_hunts_seeds(h)
@@ -828,7 +827,7 @@ def test_every_seed_is_proves_own_from_the_arms_salt_and_the_cell(tmp_path: Path
 
 
 def test_the_same_settings_give_the_same_seeds_under_any_hunt_name(tmp_path: Path) -> None:
-    """Ruling 21: the seeds come from `[search] seed` and the arm's own word, not from the hunt's name or its folder,
+    """The seeds come from `[search] seed` and the arm's own word, not from the hunt's name or its folder,
     so a hunt can be run again and a resumed arm compared with an unstopped one (BK5.10)."""
     first = a_whole_hunts_seeds(open_new(tmp_path / "here", name="refund-agent-1"))
     second = a_whole_hunts_seeds(open_new(tmp_path / "there", name="another-name"))
@@ -836,7 +835,7 @@ def test_the_same_settings_give_the_same_seeds_under_any_hunt_name(tmp_path: Pat
 
 
 def test_another_search_seed_gives_other_seeds(tmp_path: Path) -> None:
-    """Ruling 21: `[search] seed` is where they come from."""
+    """`[search] seed` is where they come from."""
     first = a_whole_hunts_seeds(open_new(tmp_path / "here"))
     second = a_whole_hunts_seeds(open_new(tmp_path / "there", search={"seed": 7}))
     assert not {s for of_arm in first.values() for s in of_arm.values()} & {
@@ -844,7 +843,7 @@ def test_another_search_seed_gives_other_seeds(tmp_path: Path) -> None:
 
 
 def test_a_pairs_seed_does_not_depend_on_when_the_search_reached_it(tmp_path: Path) -> None:
-    """Ruling 21: the seed is the cell's, so two searches that reach the same pair in another order, or in another
+    """The seed is the cell's, so two searches that reach the same pair in another order, or in another
     batch, run it on the same seed."""
     one, two = open_new(tmp_path / "here"), open_new(tmp_path / "there")
     a, b = entry("tool:lookup_order#1=error", ["c1", "c2"]), entry("input:typos", ["c2", "c1"])
@@ -861,8 +860,8 @@ def test_a_pairs_seed_does_not_depend_on_when_the_search_reached_it(tmp_path: Pa
 
 
 def test_the_stage_is_in_every_row_and_in_the_hunts_file_and_the_two_agree(tmp_path: Path) -> None:
-    """BK5.16, spec §6.4: "the stage is in every row as well as in `hunt.json`, so nothing is read back by run name".
-    Ruling 16: `arms` maps each Prove run to its stage, and `stages` lists each stage that has an arm, in the order
+    """BK5.16: "the stage is in every row as well as in `hunt.json`, so nothing is read back by run name".
+    `arms` maps each Prove run to its stage, and `stages` lists each stage that has an arm, in the order
     first run. A row not counted carries its stage like any other."""
     cases = [case("c1"), case("c2", does="instrument"), case("c3")]
     h = open_new(root(tmp_path), cases=cases, name="nightly")
@@ -891,7 +890,7 @@ def test_the_stage_is_in_every_row_and_in_the_hunts_file_and_the_two_agree(tmp_p
 
 
 def test_the_hunts_file_says_which_run_is_which_arm(tmp_path: Path) -> None:
-    """Spec §6.1: "which condition an arm ran under is in its name and in `hunt.json`". Ruling 16: the condition by its
+    """Which condition an arm ran under is in its name and in `hunt.json`: the condition by its
     name, the cases and the repeats."""
     h = open_new(root(tmp_path), name="nightly")
     arm(h, "confirm-control", ["c3", "c1"], repeats=2)
@@ -904,7 +903,7 @@ def test_the_hunts_file_says_which_run_is_which_arm(tmp_path: Path) -> None:
 
 
 def test_the_hunts_file_is_whole_json_with_its_first_keys_kept_after_every_stage(tmp_path: Path) -> None:
-    """Ruling 16: the file is rewritten whole, and what `open_hunt` wrote stays as it was."""
+    """The file is rewritten whole, and what `open_hunt` wrote stays as it was."""
     h = open_new(root(tmp_path), name="nightly")
     before = hunt_json(h)
     arm(h)

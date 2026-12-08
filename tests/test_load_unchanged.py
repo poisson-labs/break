@@ -1,20 +1,18 @@
-"""What wrapping at load must leave as it was, and the pages it changes (spec §12.8, §12.9).
+"""What wrapping at load must leave as it was, and the pages it changes.
 
-Invariants held here (Break — Plan, the module that wraps tools at load; spec §12.8):
+Invariants held here (the module that wraps tools at load):
 - BK15.5  Nothing leaves the machine: loading an agent with `at` lines, and running it, opens no socket. (Every test of
-          the module runs under the network guard of plan §2, item 6: `tests/conftest.py` for the test process, and
+          the module runs under the network guard: `tests/conftest.py` for the test process, and
           `tests/_guard` for every child, which `tests/load_support.py` and the commands' tests put on its path.)
-- BK15.6  Break computes no statistic: plan §2, item 5's source check passes over the source with the module in it.
+- BK15.6  Break computes no statistic: the source check passes over the source with the module in it.
 - BK15.7  The extension points are as they were: the four interface version constants are 1; the `Target` protocol,
           `Session.call`'s three arguments and the run record's schema string are as on `main`; every name this module
           adds is new.
-- BK15.1, `wrap`'s half: `wrap`'s own tests (plan BK2.14, `tests/test_apply_wrap.py` and the rest) are unchanged and
-          hold; the examples keep their `wrap` lines and the README's first screen is as released (spec §12.9, §12.11
-          question 15).
+- BK15.1, `wrap`'s half: `wrap`'s own tests (BK2.14, `tests/test_apply_wrap.py` and the rest) are unchanged and
+          hold; the examples keep their `wrap` lines and the README's first screen is as released.
 
-And spec §12.9, at Taylor's yes to question 15: "On your own agent" and the rollout page lead with `at`; the reference
-names what the module adds; "What this version cannot test" says what Break cannot reach. Each page is held to the
-facts §12.9 gives it, never to its words.
+And the pages: "On your own agent" and the rollout page lead with `at`; the reference names what the module adds;
+"What this version cannot test" says what Break cannot reach. Each page is held to its facts, never to its words.
 """
 
 from __future__ import annotations
@@ -69,7 +67,7 @@ def test_loading_and_running_an_agent_with_at_lines_opens_no_socket(tmp_path: Pa
 
 
 def test_the_source_with_wrapping_at_load_in_it_computes_no_statistic() -> None:
-    """Plan §2, item 5, over the package's source once it holds the module: no statistics library imported and no name
+    """The source check, over the package's source once it holds the module: no statistics library imported and no name
     of a test or interval, by `tests/test_package.py`'s own check."""
     from tests import test_package as package
 
@@ -129,7 +127,7 @@ def test_every_name_the_module_adds_is_new_and_none_is_taken_away() -> None:
 
 
 # ---------------------------------------------------------------------------
-# what a first-time user sees does not change (spec §12.9, question 15)
+# what a first-time user sees does not change
 # ---------------------------------------------------------------------------
 
 #: The README's first block of commands, as released in 0.1.1.
@@ -173,7 +171,7 @@ def test_the_five_examples_keep_their_wrap_lines_and_no_at() -> None:
 
 
 # ---------------------------------------------------------------------------
-# spec §12.9: the pages that change
+# the pages that change
 # ---------------------------------------------------------------------------
 
 
@@ -191,7 +189,7 @@ def _python_blocks(text: str) -> list[str]:
 
 
 def test_on_your_own_agent_leads_with_an_agent_that_holds_no_break_line() -> None:
-    """Spec §12.9: the README's example loses its `poisson_break` import and its `wrap` line; the section says that
+    """The README's example loses its `poisson_break` import and its `wrap` line; the section says that
     `init` writes where each tool is into `break.toml`, names `at` and `doctor`, and keeps the `wrap` line as the
     second way."""
     section = _section((REPO / "README.md").read_text(encoding="utf-8"), "On your own agent")
@@ -205,7 +203,8 @@ def test_on_your_own_agent_leads_with_an_agent_that_holds_no_break_line() -> Non
 
 
 def test_the_rollout_page_leads_with_at() -> None:
-    """Spec §12.9: "The function" shows the agent with no Break line, and "The settings" shows `at` on the lines."""
+    """On the rollout page, "The function" shows the agent with no Break line, and "The settings" shows `at` on the
+    lines."""
     text = (REPO / "docs" / "ways-in" / "rollout.md").read_text(encoding="utf-8")
     function = _python_blocks(_section(text, "The function"))
     assert function and "poisson_break" not in function[0] and "wrap(" not in function[0]
@@ -214,7 +213,7 @@ def test_the_rollout_page_leads_with_at() -> None:
 
 
 def test_the_reference_names_what_the_module_adds() -> None:
-    """Spec §12.9: the `[tools]` keys gain `at`; `apply` gains `wrap_at_load`, `Reached` and `Held`; `doctor`'s
+    """The reference: the `[tools]` keys gain `at`; `apply` gains `wrap_at_load`, `Reached` and `Held`; `doctor`'s
     `--json` gains `reached`; `hunt.json` gains `reached` and `later_reached`."""
     text = (REPO / "docs" / "reference.md").read_text(encoding="utf-8")
     for name in ("wrap_at_load", "Reached", "Held", "reached", "later_reached", "`at`"):
@@ -222,8 +221,9 @@ def test_the_reference_names_what_the_module_adds() -> None:
 
 
 def test_what_this_version_cannot_test_names_a_tool_it_cannot_reach() -> None:
-    """Spec §12.9: the first line is an agent Break cannot call as a Python function, or a tool it cannot reach, one
-    neither named in `break.toml` nor wrapped in your code; and a line says Break does not look for tools on its own."""
+    """The claims page: the first line is an agent Break cannot call as a Python function, or a tool it cannot reach,
+    one neither named in `break.toml` nor wrapped in your code; and a line says Break does not look for tools on its
+    own."""
     section = _section((REPO / "docs" / "claims.md").read_text(encoding="utf-8"), "What this version cannot test")
     items: list[str] = []
     for line in section.splitlines():
@@ -237,8 +237,8 @@ def test_what_this_version_cannot_test_names_a_tool_it_cannot_reach() -> None:
 
 @pytest.mark.parametrize("page", ["README.md", "docs/ways-in/rollout.md", "docs/reference.md", "docs/claims.md"])
 def test_each_page_the_module_changes_holds_no_word_break_may_not_say(page: str) -> None:
-    """BK15.24, the pages' half: plan BK11.3's patterns (`tests/test_release_words.py`, `hits`) over each page spec
-    §12.9 changes, the claims page with the exception that test gives it."""
+    """BK15.24, the pages' half: BK11.3's patterns (`tests/test_release_words.py`, `hits`) over each page the module
+    changes, the claims page with the exception that test gives it."""
     from tests.test_release_words import CLAIMS_PAGE, hits
 
     assert hits((REPO / page).read_text(encoding="utf-8"), claims_page=page == CLAIMS_PAGE) == []

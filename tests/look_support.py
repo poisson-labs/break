@@ -6,8 +6,8 @@ instead of stopping collection.
 
 **The shapes live here and in `look_results.py`, and nowhere else.** The plan names `Result`, `Plan`,
 `render(result, *, stream, mode)`, `mode_for(stdout, stderr, env, argv)`, `error(sentence, nexts)` and
-`ask(question, default)`, and leaves the rest of the shape to be ruled. Every test builds what it needs
-through the helpers below, so a different ruling on a name is one line here.
+`ask(question, default)`, and leaves the rest of the shape open. Every test builds what it needs
+through the helpers below, so a different choice of name is one line here.
 
 **How a run is reached.** A child process with a stream of its own for each of stdout, stderr and
 stdin: a pipe, a file or a pseudo-terminal of a given width. Nothing is mocked: `isatty` is what the

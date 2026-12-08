@@ -2,7 +2,7 @@
 
 Which extra a kind needs, and whether it is installed, lived only in the
 settings module's private `_WAYS_IN` and `_module_is_there`, and `load` says it only inside its refusal's text, so
-`init`'s install command (point 4) had no public name to come from. The settings module has one,
+`init`'s install command had no public name to come from. The settings module has one,
 `install_command(kind) -> str | None`: the `pip install` line when the kind's way in is not installed, else `None`.
 This file holds what it hands back.
 
@@ -29,7 +29,7 @@ from tests.hunt_support import settings_module, settings_text
 
 REPO = Path(__file__).resolve().parents[1]
 
-# Each kind whose way in is an optional extra, and that extra: spec §9.1, BK4.7 and `load`'s refusal.
+# Each kind whose way in is an optional extra, and that extra: BK4.7 and `load`'s refusal.
 EXTRAS = {"openai-agents": "openai-agents", "langgraph": "langgraph", "crewai": "crewai", "mcp": "mcp",
           "command": "mcp"}
 

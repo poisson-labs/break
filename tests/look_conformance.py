@@ -57,7 +57,7 @@ REPR = re.compile(
     r"|\bmappingproxy\("
     r"|\bNone\b(?=[,)\]])"
 )
-#: A module id, a rule number, a ruling or a session, none of which a user reads.
+#: A module id, a rule number or an internal label, none of which a user reads.
 INTERNAL = re.compile(r"\b(?:BK|TF|PF|FD|LST|PT|CAL)\d+\b|\bL1?\d\b|\b[Rr]uling \d|\bSession [AB]\b")
 #: A run of hex that reads as a hash: eight or more characters, holding a digit and a letter.
 HEX = re.compile(r"\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{8,}\b")

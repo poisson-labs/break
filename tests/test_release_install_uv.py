@@ -1,6 +1,6 @@
 """The uv install line, wherever a page a user reads says how Break installs.
 
-Invariant held here (Break — Plan, release compatibility):
+Invariant held here (release compatibility):
 - BK17.14  uv installs Break with no flag. Break requires Prove and Trace as floors, and Trace 0.1.0
            is a final release, so `uv pip install poisson-break` installs Break as `pip install
            poisson-break` does. The README and the reference's "What it depends on" give that line, and

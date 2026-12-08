@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
-# Plan BK5, "Public names (`poisson_break.hunt`)", word for word.
+# BK5, "Public names (`poisson_break.hunt`)", word for word.
 PUBLIC_NAMES = ("Hunt", "open_hunt", "latest_hunt", "run_arm", "run_search", "control", "ControlSummary", "Budget",
                 "Target", "ToolInfo", "RunResult", "TARGET_INTERFACE_VERSION")
 
@@ -89,8 +89,7 @@ def keywords_passed(source: str) -> set[str]:
 # making a hunt: settings, cases, targets
 # ---------------------------------------------------------------------------
 #
-# Everything below rests on the thirty-seven rulings of 2026-11-05 (Taylor: yes to all), which gave the runs module the
-# shapes the plan leaves out. A test names the ruling it rests on.
+# Everything below is the shapes the runs module's tests share beyond its public names.
 
 import json  # noqa: E402
 import math  # noqa: E402
@@ -193,7 +192,7 @@ def desk(agent: str = "gives_up", **over: Any) -> Any:
 
 
 def rollout(settings: Any) -> Any:
-    """The settings' own `rollout` target, loaded as `doctor` and `hunt` load it (ruling 9)."""
+    """The settings' own `rollout` target, loaded as `doctor` and `hunt` load it."""
     return hunt().load_target(settings)
 
 
@@ -215,7 +214,7 @@ def name_of(what: Any) -> str:
 
 @dataclass(frozen=True)
 class Entry:
-    """What `run_search` is handed for one condition: anything with these three (ruling 2). Search's `LogEntry` has
+    """What `run_search` is handed for one condition: anything with these three. Search's `LogEntry` has
     them; this is the tests' own, so that no test here needs the search module."""
 
     condition: Any

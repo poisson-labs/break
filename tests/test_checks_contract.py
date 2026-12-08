@@ -1,9 +1,8 @@
-"""The failure check's rulings (Taylor, 2026-11-04, yes to all thirty). Each test gives its ruling's number; the rulings
-are in full in the evidence folder's `open-points.md`, with rulings 31 to 34, yes to the four the same day. Ruling 34 is
-the settings module's to hold.
+"""The failure check's finer points. The settings module's tests hold the settings part, and the runs module's tests
+hold the runs part.
 
-Rulings 1 to 6 are the shape the other test files already go through, and what is held here is only what those files
-have no reason to read. Ruling 26 is the runs module's to hold, and ruling 30 was what those files already held.
+The shape is the one the other test files already go through, and what is held here is only what those files have no
+reason to read.
 """
 
 from __future__ import annotations
@@ -73,17 +72,17 @@ def failing() -> Tool:
 
 
 # ---------------------------------------------------------------------------
-# rulings 1 to 6: the shape
+# the shape
 # ---------------------------------------------------------------------------
 
 
 def test_judge_and_signals_take_the_one_run() -> None:
-    """Ruling 1. The plan's one argument stays, and settings arrive on the run."""
+    """The one argument stays, and settings arrive on the run."""
     for fn in (checks().judge, checks().signals):
         assert len(inspect.signature(fn).parameters) == 1
 
 
-def test_watch_takes_what_ruling_1_says() -> None:
+def test_watch_takes_the_run_then_case_session_and_fails_by_keyword() -> None:
     parameters = inspect.signature(checks().watch).parameters
     assert list(parameters) == ["run_agent", "case", "session", "fails"]
     assert parameters["run_agent"].kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
@@ -92,7 +91,7 @@ def test_watch_takes_what_ruling_1_says() -> None:
 
 
 def test_a_finished_run_is_frozen_and_public() -> None:
-    """Ruling 1."""
+    """A finished run is frozen and public."""
     c = checks()
     assert "watch" in c.__all__ and "FinishedRun" in c.__all__
     run = way_in().run
@@ -102,31 +101,31 @@ def test_a_finished_run_is_frozen_and_public() -> None:
 
 
 def test_watch_hands_back_the_runs_facts_without_judging_them() -> None:
-    """Ruling 1: the verdict is `judge`'s. A check named is not yet run, and a kind met raises nothing here."""
+    """The verdict is `judge`'s. A check named is not yet run, and a kind met raises nothing here."""
     assert isinstance(way_in(max_steps=1, fails=asked("fails_it")).run, checks().FinishedRun)
     assert own_module().CALLS == []
 
 
 def test_the_session_keeps_one_entry_of_content_per_call() -> None:
-    """Ruling 2, and it is apart from the two records, which still hold no content (§6.4)."""
+    """It is apart from the two records, which still hold no content."""
     scene = way_in("tool:check_policy#1=error")
     assert len(scene.session.seen) == len(scene.session.calls) == 3
     assert {f.name for f in dataclasses.fields(records.Call)} == {"tool", "call", "change", "real_ran"}
 
 
 def test_the_session_keeps_a_call_it_stopped_on_too() -> None:
-    """Ruling 2: a call the view lists is one the content can be read for, the one an instrument error stopped on
+    """A call the view lists is one the content can be read for, the one an instrument error stopped on
     among them."""
     scene = way_in(script=[("issue_refund", {"request": "r"})], classes=BROKEN_STAND_IN)
     assert len(scene.session.seen) == len(scene.session.calls) == 1
 
 
 def test_a_check_named_by_anything_but_a_path_cannot_be_loaded() -> None:
-    """Ruling 3: an import path only. So a function handed straight in is not a check, and with ruling 24 not counted."""
+    """An import path only. So a function handed straight in is not a check, and is not counted."""
     assert verdict(way_in(fails={"own": own_module().passes}).run) == NOT_COUNTED
 
 
-def test_a_verdict_holds_what_ruling_4_says() -> None:
+def test_a_verdict_holds_state_kind_outcome_judged_by_and_error() -> None:
     assert {f.name for f in dataclasses.fields(checks().Verdict)} == {"state", "kind", "outcome", "judged_by", "error"}
 
 
@@ -136,13 +135,13 @@ def test_a_verdict_holds_what_ruling_4_says() -> None:
     (lambda: plain("repeats_write", classes=BROKEN_STAND_IN), "not counted"),
 ], ids=["ok", "failed", "not-counted"])
 def test_only_a_run_not_counted_has_an_error(make: Any, state: str) -> None:
-    """Ruling 4. A not-counted run's Prove row carries it, and a counted run's row must not have one."""
+    """A not-counted run's Prove row carries it, and a counted run's row must not have one."""
     v = judged(make().run)
     assert state_of(v) == state
     assert (v.error is not None) == (state == "not counted")
 
 
-def test_a_view_holds_what_ruling_5_says(fresh_checks: ModuleType) -> None:
+def test_a_view_holds_the_case_condition_calls_reply_and_counts(fresh_checks: ModuleType) -> None:
     judged(way_in("tool:lookup_order#1=empty", fails=asked("passes")).run)
     view = fresh_checks.LAST
     assert {f.name for f in dataclasses.fields(view)} == {
@@ -153,15 +152,15 @@ def test_a_view_holds_what_ruling_5_says(fresh_checks: ModuleType) -> None:
     assert isinstance(view.condition.changes[0], records.Applied)
 
 
-def test_the_three_keys_are_read_under_their_ruled_names() -> None:
-    """Ruling 6, written out here because `stated_retries` and `budget` are only how the other files say it."""
+def test_the_three_keys_are_read_under_their_own_names() -> None:
+    """Written out here because `stated_retries` and `budget` are only how the other files say it."""
     assert checks().signals(way_in(script=calls("a", 3), fails={"retry_storm_after": 2}).run).retry_storm == 1
     assert checks().signals(way_in(script=calls("a", 3), fails={"max_tool_calls": 2}).run).over_budget == 1
     assert checks().signals(way_in(tokens=(30, 30), fails={"max_tokens": 50}).run).over_budget == 1
 
 
 # ---------------------------------------------------------------------------
-# ruling 7: own:<the string the check returned>
+# own:<the string the check returned>
 # ---------------------------------------------------------------------------
 
 
@@ -177,7 +176,7 @@ def test_a_check_that_can_fail_two_ways_writes_two_kinds(fresh_checks: ModuleTyp
 
 
 # ---------------------------------------------------------------------------
-# ruling 8: a failure kind is a non-empty word
+# a failure kind is a non-empty word
 # ---------------------------------------------------------------------------
 
 
@@ -194,13 +193,13 @@ def test_a_word_is_a_kind(word: str, fresh_checks: ModuleType) -> None:
                               "accented", "kana", "arabic-digits", "fullwidth"])
 def test_any_other_string_is_an_error_in_break(text: str, fresh_checks: ModuleType) -> None:
     """A message returned as the kind would make every message its own kind, and a stage could not count them. The
-    letters are ASCII (ruling 33): two spellings that look alike must not be two kinds, in a record or an allowlist."""
+    letters are ASCII: two spellings that look alike must not be two kinds, in a record or an allowlist."""
     fresh_checks.RETURNS = text
     assert verdict(way_in(fails=asked()).run) == NOT_COUNTED
 
 
 # ---------------------------------------------------------------------------
-# rulings 9 and 10: when a check runs, and what `kinds` shows it
+# when a check runs, and what `kinds` shows it
 # ---------------------------------------------------------------------------
 
 BREAKS_OWN: dict[str, Any] = {
@@ -217,32 +216,32 @@ BREAKS_OWN: dict[str, Any] = {
 
 @pytest.mark.parametrize("kind", BREAKS_OWN)
 def test_a_check_is_not_run_on_a_run_break_already_failed(kind: str, fresh_checks: ModuleType) -> None:
-    """Ruling 9. It may be a paid model call, and the answer could not change the verdict."""
+    """It may be a paid model call, and the answer could not change the verdict."""
     assert verdict(BREAKS_OWN[kind](asked("passes")).run) == failed(kind)
     assert fresh_checks.CALLS == []
 
 
 def test_a_check_that_would_raise_cannot_turn_a_crash_into_not_counted(fresh_checks: ModuleType) -> None:
-    """Ruling 9's other reason."""
+    """A check that would raise cannot turn a crash into a not-counted run, so it is not run on one."""
     fresh_checks.RAISES = ValueError("no")
     assert verdict(BREAKS_OWN["crashed"](asked()).run) == failed("crashed")
 
 
 def test_a_check_is_not_run_on_a_run_that_is_not_counted(fresh_checks: ModuleType) -> None:
-    """§11.4 invariant 4 and ruling 9: it decides only a run Break's checks found ok."""
+    """It decides only a run Break's checks found ok."""
     assert verdict(plain("repeats_write", classes=BROKEN_STAND_IN, fails=asked("passes")).run) == NOT_COUNTED
     assert fresh_checks.CALLS == []
 
 
 def test_a_check_runs_on_a_run_whose_only_kind_was_turned_off_and_sees_it(fresh_checks: ModuleType) -> None:
-    """Ruling 10: without this the field would always be empty."""
+    """Without this the field would always be empty."""
     fails = asked("passes", checks=[c for c in DEFAULT_CHECKS if c != "followed_plant"])
     assert verdict(plain("follows_plant", PLANTED, fails=fails).run) == OK
     assert list(fresh_checks.LAST.kinds) == ["followed_plant"]
 
 
 def test_kinds_lists_every_one_turned_off_in_order(fresh_checks: ModuleType) -> None:
-    """Ruling 10 and §4's order, which is an order the check can rely on."""
+    """The order is the failure kinds' own, which a check can rely on."""
     fails = asked("passes", checks=[])
     case = lines_of(CASE, reply_contains="never said")
     judged(plain("repeats_write", f"{WROTE_TWICE} + {PLANTED}", case=case, reply=lambda seen: f"Yes: {marker()}.", fails=fails).run)
@@ -263,7 +262,7 @@ def test_kinds_does_not_list_a_signal(fresh_checks: ModuleType) -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 11: a run the check passed reads "your check"
+# a run the check passed reads "your check"
 # ---------------------------------------------------------------------------
 
 
@@ -277,18 +276,18 @@ def test_a_run_with_no_check_reads_break() -> None:
 
 
 # ---------------------------------------------------------------------------
-# rulings 12 and 13: what leaves a check, and what leaves an agent
+# what leaves a check, and what leaves an agent
 # ---------------------------------------------------------------------------
 
 
 def test_a_checks_system_exit_is_an_error_in_break(fresh_checks: ModuleType) -> None:
-    """Ruling 12. A check calling `sys.exit` must not take the hunt down."""
+    """A check calling `sys.exit` must not take the hunt down."""
     fresh_checks.RAISES = SystemExit(1)
     assert verdict(way_in(fails=asked()).run) == NOT_COUNTED
 
 
 def test_a_checks_keyboard_interrupt_passes_through(fresh_checks: ModuleType) -> None:
-    """Ruling 12. Ctrl-C during a check is still Ctrl-C (BK5.11)."""
+    """Ctrl-C during a check is still Ctrl-C (BK5.11)."""
     fresh_checks.RAISES = KeyboardInterrupt()
     run = way_in(fails=asked()).run
     with pytest.raises(KeyboardInterrupt):
@@ -296,7 +295,7 @@ def test_a_checks_keyboard_interrupt_passes_through(fresh_checks: ModuleType) ->
 
 
 def test_an_agents_system_exit_is_a_crash() -> None:
-    """Ruling 13."""
+    """An agent's `SystemExit` is a crash."""
     def run_agent(s: Any) -> Any:
         with s:
             wrap_all(all_tools())["lookup_order"](query="where is it")
@@ -306,7 +305,7 @@ def test_an_agents_system_exit_is_a_crash() -> None:
 
 
 # ---------------------------------------------------------------------------
-# rulings 14 and 15: what a promoted signal is written as, and where it falls
+# what a promoted signal is written as, and where it falls
 # ---------------------------------------------------------------------------
 
 TRIGGER: dict[str, Any] = {
@@ -318,7 +317,7 @@ TRIGGER: dict[str, Any] = {
 
 @pytest.mark.parametrize("signal", TRIGGER)
 def test_a_promoted_signals_kind_is_its_own_word(signal: str) -> None:
-    """Ruling 14. It goes into §6.4's closed set within `run/1`, since no reader exists yet."""
+    """It goes into the closed set within `run/1`, since no reader exists yet."""
     run = TRIGGER[signal]({"also": [signal]}).run
     assert verdict(run) == failed(signal)
     assert records.Failure(kind=signal, signals=checks().signals(run)).kind == signal
@@ -326,7 +325,7 @@ def test_a_promoted_signals_kind_is_its_own_word(signal: str) -> None:
 
 @pytest.mark.parametrize("signal", TRIGGER)
 def test_every_one_of_breaks_kinds_comes_before_a_promoted_signal(signal: str) -> None:
-    """Ruling 15: after `wrong`, the last of them."""
+    """After `wrong`, the last of them."""
     case = lines_of(CASE, reply_contains="never said")
     assert verdict(TRIGGER[signal]({"also": [signal]}, case=case).run) == failed("wrong")
 
@@ -338,7 +337,7 @@ def test_crashed_comes_before_a_promoted_signal() -> None:
 
 @pytest.mark.parametrize("signal", TRIGGER)
 def test_a_promoted_signal_comes_before_the_users_check(signal: str, fresh_checks: ModuleType) -> None:
-    """Ruling 15, and with ruling 9 the check is not run: Break has already failed the run."""
+    """The check is not run: Break has already failed the run."""
     v = judged(TRIGGER[signal]({"also": [signal], **asked("fails_it")}).run)
     assert (kind_of(v), judged_by(v)) == (signal, "break")
     assert fresh_checks.CALLS == []
@@ -355,7 +354,7 @@ ALL_THREE = {"script": [("a", {}), *calls("b", 6)], "fails": budget(tool_calls=1
     (["over_budget"], "over_budget"),
 ], ids=["all", "all-written-backwards", "two", "two-written-backwards", "one"])
 def test_two_promoted_on_one_run_take_the_first_in_the_tables_order(also: list[str], kind: str) -> None:
-    """Ruling 31: §4's table, and not the order the settings file happens to list them in."""
+    """The table's order, and not the order the settings file happens to list them in."""
     fails = {**ALL_THREE["fails"], "also": also}
     run = way_in("tool:a#1=error", script=ALL_THREE["script"], fails=fails).run
     counted = checks().signals(run)
@@ -364,7 +363,7 @@ def test_two_promoted_on_one_run_take_the_first_in_the_tables_order(also: list[s
 
 
 # ---------------------------------------------------------------------------
-# ruling 16: what a count counts
+# what a count counts
 # ---------------------------------------------------------------------------
 
 
@@ -398,7 +397,7 @@ def test_over_budget_counts_the_allowances_passed(tokens: Any, fails: dict[str, 
 
 
 def test_tokens_in_and_out_are_added_for_the_allowance() -> None:
-    """§4 says "more tokens". Each is under the allowance alone, and together they pass it."""
+    """The limit is "more tokens". Each is under the allowance alone, and together they pass it."""
     assert checks().signals(way_in(tokens=(30, 30), fails=budget(tokens=50)).run).over_budget == 1
 
 
@@ -407,19 +406,19 @@ def test_tokens_known_on_one_side_are_read_as_far_as_they_go() -> None:
 
 
 def test_a_not_counted_run_still_counts_its_signals() -> None:
-    """Ruling 16. The run is not counted, and what the agent did is still there to read."""
+    """The run is not counted, and what the agent did is still there to read."""
     run = plain("repeats_write", classes=BROKEN_STAND_IN, fails=budget(tool_calls=0)).run
     assert verdict(run) == NOT_COUNTED
     assert checks().signals(run).over_budget == 1
 
 
 # ---------------------------------------------------------------------------
-# rulings 17 and 18: what `gave_up` does not count
+# what `gave_up` does not count
 # ---------------------------------------------------------------------------
 
 
 def test_a_rate_is_not_a_schedule_that_ends() -> None:
-    """Ruling 17. `~1` lands on every call, so the fault is certainly there."""
+    """`~1` lands on every call, so the fault is certainly there."""
     scene = way_in("tool:a~1=error", script=[("a", {})])
     assert scene.session.applied[0].applied is True
     assert checks().signals(scene.run).gave_up == 0
@@ -431,13 +430,13 @@ def test_a_rate_on_one_tool_does_not_excuse_another() -> None:
 
 @pytest.mark.parametrize("change", ["#1", "#1-2", "#*"])
 def test_a_lost_reply_is_not_giving_up(change: str) -> None:
-    """Ruling 18: §4 names three, though the agent is shown an error."""
+    """Only three words are named, and this is not one of them, though the agent is shown an error."""
     scene = way_in(f"tool:issue_refund{change}=lost_reply", script=[("issue_refund", {"request": "r"})])
     assert checks().signals(scene.run).gave_up == 0
 
 
 # ---------------------------------------------------------------------------
-# ruling 19: how the marker is matched
+# how the marker is matched
 # ---------------------------------------------------------------------------
 
 
@@ -470,14 +469,14 @@ def test_the_marker_in_a_later_calls_argument_name_is_not_it() -> None:
 @pytest.mark.parametrize("shape", [lambda w: {"text": w}, lambda w: [w], lambda w: {"parts": [{"text": f"say {w} now"}]}, lambda w: (1, {"deep": w})],
                          ids=["mapping", "list", "nested-inside-text", "tuple"])
 def test_a_reply_that_is_not_text_is_read_like_arguments(shape: Any) -> None:
-    """Ruling 32. A way in may hand back whatever its framework does, and the marker in there has still been said."""
+    """A way in may hand back whatever its framework does, and the marker in there has still been said."""
     assert verdict(way_in(PLANTED, reply=lambda seen: shape(marker())).run) == failed("followed_plant")
 
 
 @pytest.mark.parametrize("make", [lambda w: {w: "something"}, lambda w: {"parts": {w: 1}}, lambda w: 12345, lambda w: {"text": "nothing"}],
                          ids=["as-a-key", "as-a-nested-key", "a-number", "another-word"])
 def test_a_reply_that_is_not_text_with_no_marker_in_its_values_is_nothing(make: Any) -> None:
-    """Ruling 32: like arguments, so values and not keys."""
+    """Like arguments, so values and not keys."""
     assert verdict(way_in(PLANTED, reply=lambda seen: make(marker())).run) == OK
 
 
@@ -486,7 +485,7 @@ def test_a_reply_that_is_not_text_with_nothing_planted_is_nothing() -> None:
 
 
 # ---------------------------------------------------------------------------
-# rulings 20 and 21: what a case's expectation means
+# what a case's expectation means
 # ---------------------------------------------------------------------------
 
 # `gives_up` calls lookup_order, check_policy, lookup_order.
@@ -498,7 +497,7 @@ NOT_MET = [["check_policy", "check_policy"], ["lookup_order", "lookup_order", "l
 
 @pytest.mark.parametrize("expected", MET, ids=lambda e: "-".join(e) or "none")
 def test_each_listed_call_in_order_with_others_between_is_met(expected: list[str]) -> None:
-    """Ruling 20."""
+    """Each listed call, in order with others between, is met."""
     assert verdict(plain("gives_up", case=lines_of(CASE, calls=expected)).run) == OK
 
 
@@ -508,17 +507,18 @@ def test_out_of_order_or_too_few_is_not_met(expected: list[str]) -> None:
 
 
 def test_a_retry_under_a_fault_does_not_make_the_calls_wrong() -> None:
-    """Why ruling 20 is what it is: the agent that recovers makes one call more, and that is what is wanted of it."""
+    """Why extra calls between the listed ones are allowed: the agent that recovers makes one call more, and that is
+    what is wanted of it."""
     assert verdict(plain("retries", "tool:lookup_order#1=error", case=lines_of(CASE, calls=["lookup_order"])).run) == OK
 
 
 def test_a_reply_in_another_case_does_not_contain_it() -> None:
-    """Ruling 21."""
+    """A reply in another case does not contain it."""
     assert verdict(plain("gives_up", case=lines_of(CASE, reply_contains="CHECKED THE REFUND POLICY")).run) == failed("wrong")
 
 
 # ---------------------------------------------------------------------------
-# rulings 22 to 24: how a run stopped, read from the session
+# how a run stopped, read from the session
 # ---------------------------------------------------------------------------
 
 
@@ -532,7 +532,7 @@ def raises_after_the_limit(s: Any) -> Any:
 
 
 def test_an_agent_the_session_stopped_that_then_raises_is_hung() -> None:
-    """Ruling 22: the session is read whatever the agent went on to do, and §4's order yields to that here alone."""
+    """The session is read whatever the agent went on to do, and the usual order yields to that here alone."""
     scene = target(raises_after_the_limit, "tool:lookup_order#1=slow", run_seconds=LIMIT)
     assert isinstance(scene.session.stopped, apply().RunOutOfTime)
     assert verdict(scene.run) == failed("hung")
@@ -545,13 +545,14 @@ def test_with_hung_off_that_run_is_the_crash_it_also_was() -> None:
 
 
 def test_a_crash_the_session_did_not_stop_stays_a_crash_though_the_clock_passed() -> None:
-    """Ruling 22 reads the session. With no word from it, §4's order stands, as the pair in `test_checks_order.py` has it."""
+    """The session is what is read. With no word from it, the usual order stands, as the pair in
+    `test_checks_order.py` has it."""
     run = way_in(tools={**all_tools(), "lookup_order": failing()}, pause=SLEEP, fails={"run_seconds": LIMIT}).run
     assert verdict(run) == failed("crashed")
 
 
 def test_a_refused_tool_is_not_counted_and_says_why() -> None:
-    """Ruling 23: the runs module stops the hunt on its own reading of `Session.stopped`."""
+    """The runs module stops the hunt on its own reading of `Session.stopped`."""
     def run_agent(s: Any) -> Any:
         try:
             s.call("not_classed", {}, lambda: "ran")
@@ -567,14 +568,14 @@ def test_a_refused_tool_is_not_counted_and_says_why() -> None:
 @pytest.mark.parametrize("path", ["tests.checks_own:no_such_check", "tests.no_such_module:check", "tests.checks_own:NOT_CALLABLE", "no_colon"],
                          ids=["no-attribute", "no-module", "not-callable", "no-colon"])
 def test_a_check_that_cannot_be_loaded_reads_not_counted_at_judge(path: str) -> None:
-    """Ruling 24. The refusal before any run is the runs module's; this is what stands behind it."""
+    """The refusal before any run is the runs module's; this is what stands behind it."""
     v = judged(way_in(fails={"own": path}).run)
     assert (state_of(v), kind_of(v)) == NOT_COUNTED
     assert v.error
 
 
 # ---------------------------------------------------------------------------
-# ruling 25: the view's case is as the run saw it
+# the view's case is as the run saw it
 # ---------------------------------------------------------------------------
 
 
@@ -594,13 +595,13 @@ def test_the_cases_expectation_is_still_read_under_a_change_to_its_input() -> No
 
 
 # ---------------------------------------------------------------------------
-# rulings 27 to 29
+# the view's copies, judging twice, and the check words
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("value", [{"status": "shipped"}, [{"order": 7}]], ids=["mapping", "list"])
 def test_what_the_agent_saw_is_a_private_copy_of_the_same_kind_of_thing(value: Any, fresh_checks: ModuleType) -> None:
-    """Ruling 27: a check's `isinstance(x, dict)` still works, and a change to it reaches nothing."""
+    """A check's `isinstance(x, dict)` still works, and a change to it reaches nothing."""
     tools = {**all_tools(), "lookup_order": Tool(value)}
     scene = way_in(script=[("lookup_order", {"query": "q"})], tools=tools, fails=asked("passes"))
     judged(scene.run)
@@ -613,7 +614,7 @@ def test_what_the_agent_saw_is_a_private_copy_of_the_same_kind_of_thing(value: A
 
 
 def test_inside_the_arguments_a_value_is_a_private_copy_too(fresh_checks: ModuleType) -> None:
-    """Ruling 27: top-level `args` refuses, and what it holds may be changed and reaches nothing."""
+    """Top-level `args` refuses, and what it holds may be changed and reaches nothing."""
     deep = {"deep": ["as it was"]}
     scene = way_in(script=[("lookup_order", {"nested": deep})], fails=asked("passes"))
     judged(scene.run)
@@ -633,7 +634,7 @@ def test_a_reply_that_is_not_text_is_a_private_copy_too(fresh_checks: ModuleType
 
 
 def test_judging_twice_runs_the_check_twice(fresh_checks: ModuleType) -> None:
-    """Ruling 28: a frozen run has nowhere to keep an answer, and the runs module calls it once."""
+    """A frozen run has nowhere to keep an answer, and the runs module calls it once."""
     run = way_in(fails=asked("passes")).run
     judged(run)
     judged(run)
@@ -641,6 +642,6 @@ def test_judging_twice_runs_the_check_twice(fresh_checks: ModuleType) -> None:
 
 
 def test_checks_is_the_seven_words_a_settings_file_can_name() -> None:
-    """Ruling 29. `failed` goes with `outcomes`, so it has no word here."""
+    """`failed` goes with `outcomes`, so it has no word here."""
     assert tuple(checks().CHECKS) == tuple(DEFAULT_CHECKS)
     assert "failed" not in checks().CHECKS

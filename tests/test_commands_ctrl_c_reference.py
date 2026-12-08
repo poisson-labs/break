@@ -1,6 +1,6 @@
 """S3: a Ctrl-C document of `confirm` counts the reference arms of the findings the stage confirmed as the stage's own.
 
-Ruled 2026-11-09 (Break — Decisions; `evidence/bk8f/README.md` S3): `confirm` runs each confirmed finding's reference
+`confirm` runs each confirmed finding's reference
 arm as its last step, and its plan counts those runs, so a stop during one keeps them among the stage's. Held here:
 Ctrl-C during the reference arm of the finding stage 1 confirmed gives `kept` as the rows of the stage's two arms and
 of that reference arm, and `arm` as the reference arm. And the other side: a stage asked again that confirmed nothing

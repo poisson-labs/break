@@ -1,4 +1,4 @@
-"""`allowed` and `screen` (spec §5.3).
+"""`allowed` and `screen`.
 
 - BK6.2   `screen` is blind to outcomes.
 - BK6.3   `screen` covers before it repeats.
@@ -7,7 +7,6 @@
 - BK6.6   `screen` logs 1 on its fixed order.
 - BK6.10  A found failure is found: on a scripted agent with one planted weakness, `screen` within a stated budget ranks that
   condition first, under real sessions and the real checks.
-- Rulings 3, 12, 13 and 14 of `evidence/bk6/open-points.md`.
 """
 
 from __future__ import annotations
@@ -69,7 +68,7 @@ def _parts(text: str) -> tuple[str, int, str]:
 
 
 # ---------------------------------------------------------------------------
-# ruling 3  the catalogue the settings allow
+# the catalogue the settings allow
 # ---------------------------------------------------------------------------
 
 
@@ -106,7 +105,7 @@ def test_a_fault_a_session_refuses_on_a_tool_is_not_a_fault_turned_off() -> None
 
 
 def test_a_way_in_that_cannot_route_tool_calls_gets_no_tool_fault_but_keeps_inputs() -> None:
-    """§7.1: an agent reachable only as an endpoint can vary its inputs and nothing else."""
+    """An agent reachable only as an endpoint can vary its inputs and nothing else."""
     made = search().allowed(vary=vary(("error",), ("typos",)), tools={"r": READ}, capabilities=caps(tool_calls=False))
     assert _faults_on(made) == {}
     assert set(made.inputs) == {"typos"}
@@ -132,7 +131,7 @@ def test_allowed_keeps_nothing_of_the_mappings_it_was_given() -> None:
 
 
 def test_a_fault_added_from_outside_is_in_the_catalogue_when_the_settings_list_it() -> None:
-    """§11.1: told from a launch fault by nothing. It is proposed by name, and it is off by name."""
+    """Told from a launch fault by nothing. It is proposed by name, and it is off by name."""
     class Flip:
         name = "flip"
         surface = "tool"
@@ -198,7 +197,8 @@ def test_a_whole_screen_stage_is_identical_whatever_the_runs_come_back_as() -> N
 
 
 def test_screens_order_takes_nothing_from_the_generator() -> None:
-    """§5.3: 1 on its fixed order. A generator that has been drawn from, or another seed, changes nothing, and it draws nothing."""
+    """1 on its fixed order. A generator that has been drawn from, or another seed, changes nothing, and it draws
+    nothing."""
     start = seen()
     assert _screen().propose(start, 400, rng=rng(1)) == _screen().propose(start, 400, rng=rng(2))
     generator = rng(3)
@@ -208,7 +208,7 @@ def test_screens_order_takes_nothing_from_the_generator() -> None:
 
 
 # ---------------------------------------------------------------------------
-# BK6.3, ruling 14  screen covers before it repeats
+# BK6.3  screen covers before it repeats
 # ---------------------------------------------------------------------------
 
 MAPS = [
@@ -237,7 +237,7 @@ def test_every_pair_is_proposed_once_before_any_pair_at_a_second_call(control: A
 
 @pytest.mark.parametrize("control, lines, faults", MAPS)
 def test_within_the_first_max_of_tools_and_faults_every_tool_and_every_fault_has_appeared(control: Any, lines: Any, faults: Any) -> None:
-    """Ruling 14: the stronger reading of "each tool and each fault once before any repeats"."""
+    """The stronger reading of "each tool and each fault once before any repeats"."""
     start = seen(control=control, cat=catalogue(faults, tools=lines), budget=4000, cases_per_condition=1)
     sequence = [_parts(t) for t in _tool_changes(space_of(_screen(), start))]
     on = {tool: set(fs) for tool, fs in catalogue(faults, tools=lines).tools.items()}
@@ -250,14 +250,14 @@ def test_within_the_first_max_of_tools_and_faults_every_tool_and_every_fault_has
 
 
 def test_a_small_budget_touches_every_tool_before_a_tool_is_saturated() -> None:
-    """Why ruling 14: on a budget of three conditions with ten faults, all three tools have been tried."""
+    """Why that reading: on a budget of three conditions with ten faults, all three tools have been tried."""
     start = seen(control={"c1": {"a": 1, "b": 1, "w": 1}}, cat=catalogue(TOOL_FAULTS), budget=3, cases_per_condition=1)
     result = stage(_screen(), start)
     assert {_parts(t)[0] for t in by_state(result, "run")} == {"a", "b", "w"}
 
 
 def test_screen_proposes_each_reachable_single_exactly_once_and_nothing_else() -> None:
-    """§5.3: every single change the control's map makes reachable, worked out by hand."""
+    """Every single change the control's map makes reachable, worked out by hand."""
     start = seen(control={"c1": {"a": 2, "w": 1}, "c2": {"b": 1}}, cat=catalogue(("error", "lost_reply"), ("typos",), env={"inventory": ("full", "empty")}), budget=4000, cases_per_condition=1)
     sequence = space_of(_screen(), start)
     assert len(sequence) == len(set(sequence))
@@ -293,7 +293,7 @@ def test_screen_gives_probability_one_and_a_reason_of_one_line_to_all() -> None:
 
 
 def test_a_reason_says_something_about_its_own_condition() -> None:
-    """§5.3: the reason is there "so the allocation can be read afterwards", so it is not one word for all."""
+    """The reason is there so the allocation can be read afterwards, so it is not one word for all."""
     result = stage(_screen(), seen(budget=4000, cases_per_condition=1))
     assert len(result.log) > 1
     assert len({e.reason for e in result.log}) > 1
@@ -322,7 +322,7 @@ def test_a_stage_goes_on_past_conditions_that_cost_less_than_a_full_one() -> Non
 
 
 def test_handed_what_has_run_it_goes_on_from_there() -> None:
-    """A batch of repeats would end the stage (ruling 17), so a stage that starts from a `Seen` with history goes on with the fixed
+    """A batch of repeats would end the stage, so a stage that starts from a `Seen` with history goes on with the fixed
     order instead."""
     whole = space_of(_screen(), seen(budget=4000, cases_per_condition=1))
     half_way = stage(_screen(), seen(budget=len(whole) // 2, cases_per_condition=1))
@@ -331,7 +331,7 @@ def test_handed_what_has_run_it_goes_on_from_there() -> None:
 
 
 # ---------------------------------------------------------------------------
-# BK6.4, rulings 12 and 13  screen proposes only what can land
+# BK6.4  screen proposes only what can land
 # ---------------------------------------------------------------------------
 
 
@@ -400,7 +400,7 @@ def test_no_change_past_the_call_limit(max_call: int) -> None:
 
 
 def test_a_tool_only_a_set_aside_case_calls_is_not_reachable() -> None:
-    """Ruling 12: no search runs on it."""
+    """No search runs on it."""
     start = seen(control={"c1": {"a": 1}, "gone": {"b": 1}}, cat=catalogue(("error",)), set_aside=("gone",), budget=4000)
     assert set(space_of(_screen(), start)) == {"tool:a#1=error"}
 
@@ -433,7 +433,7 @@ def test_every_listed_env_value_is_proposed() -> None:
 
 @pytest.mark.parametrize("make", ["Screen", "Random"])
 def test_no_user_or_model_change_even_where_the_settings_and_the_way_in_offer_them(make: str) -> None:
-    """Ruling 13: the map holds no turns or model calls."""
+    """The map holds no turns or model calls."""
     cat = catalogue(("error",), ("typos",), capabilities=caps(model_calls=True, conversation=True),
                     conversation=["repeats"], model=["error"])
     sequence = space_of(getattr(search(), make)(), seen(cat=cat, budget=40000, cases_per_condition=1))
@@ -443,7 +443,7 @@ def test_no_user_or_model_change_even_where_the_settings_and_the_way_in_offer_th
 
 @pytest.mark.parametrize("make", ["Screen", "Random"])
 def test_no_rate_and_no_every_call_schedule(make: str) -> None:
-    """Ruling 13, §3.2: the search varies the tool, the call and the fault."""
+    """The search varies the tool, the call and the fault."""
     sequence = space_of(getattr(search(), make)(), seen(budget=40000, cases_per_condition=1))
     assert sequence
     assert not [t for t in sequence if "~" in t or "#*" in t or "-" in t.split("#")[-1].split("=")[0]]

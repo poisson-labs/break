@@ -1,12 +1,11 @@
-"""The search stage (spec §5.3, §11.3): what Break holds every strategy to, whatever the strategy returns.
+"""The search stage: what Break holds every strategy to, whatever the strategy returns.
 
 - BK6.1   No condition twice: a repeat is dropped, logged as dropped, and costs no run.
 - BK6.6   Every proposal is logged with its strategy, its reason and its probability; a bad one is refused before any run of
   its batch; the log replays to the same sequence.
 - BK6.13  The selection: what `run` is handed carries the strategy and the probability (the stored record's end-to-end test
-  waits for the runs module's names, ruling 29).
-- §11.3 invariant 7: a strategy's exception stops the stage with what was kept.
-- Rulings 4, 5, 17, 18, 19, 20, 21, 24, 25, 30 and 33 of `evidence/bk6/open-points.md`.
+  waits for the runs module's names).
+- A strategy's exception stops the stage with what was kept.
 
 `run` is a callable handed in, so the runs module goes behind it later. No refusal test here reads a message's words, except
 that a refusal of a change names the change, which is a fact it carries.
@@ -102,7 +101,7 @@ def test_a_log_entry_refuses_assignment() -> None:
 
 
 def test_the_stage_passes_propose_the_budget_left_in_runs() -> None:
-    """§11.3: `budget` is the number of runs the stage may still spend, and `seen.budget` says the same."""
+    """`budget` is the number of runs the stage may still spend, and `seen.budget` says the same."""
     strategy = Fixed([proposal(A1)], [proposal(A2)], [])
     stage(strategy, seen(budget=11, cases_per_condition=2))
     # A1 runs on both cases (c1, c2 call a); A2 only on c1, the one case calling a twice.
@@ -162,8 +161,8 @@ def test_a_dropped_repeat_is_logged_with_its_strategy_reason_and_probability() -
 
 
 def test_a_second_spelling_is_a_repeat() -> None:
-    """§3.1: two spellings of the same condition have one name. `parse` writes these as one already; ruling 20 has the stage
-    do it for a condition built by hand."""
+    """Two spellings of the same condition have one name. `parse` writes these as one already; the stage does it
+    for a condition built by hand."""
     run = Scripted()
     result = stage(Fixed([proposal(PAIR), search().Proposal(condition=_in_another_order(*PAIR_OTHER_WAY), reason="r", probability=0.5)]),
                    run=run)
@@ -172,7 +171,7 @@ def test_a_second_spelling_is_a_repeat() -> None:
 
 
 def test_a_condition_built_in_another_order_runs_under_its_canonical_name() -> None:
-    """Ruling 20: written canonically before comparing. A session treats any other order as an instrument error, so what reaches
+    """Written canonically before comparing. A session treats any other order as an instrument error, so what reaches
     `run` is the canonical condition, and a session can be made from it."""
     run = Scripted()
     result = stage(Fixed([search().Proposal(condition=_in_another_order(*PAIR_OTHER_WAY), reason="r", probability=0.5)]), run=run)
@@ -181,7 +180,7 @@ def test_a_condition_built_in_another_order_runs_under_its_canonical_name() -> N
 
 
 def test_a_condition_parse_could_not_write_is_refused() -> None:
-    """Ruling 20."""
+    """A condition that is no change `parse` could write is refused before any run, as a `SearchError`."""
     bad = changes().Condition(changes=(changes().Change(surface="tool", tool="a", fault="no_such_fault", call="#1"),))
     run = Scripted()
     result = stage(Fixed([duck(0, condition=bad)]), run=run)
@@ -190,7 +189,7 @@ def test_a_condition_parse_could_not_write_is_refused() -> None:
 
 
 def test_the_control_proposed_is_dropped_as_a_repeat() -> None:
-    """Ruling 20: the control has run."""
+    """The control has run."""
     run = Scripted()
     result = stage(Fixed([proposal("")]), run=run)
     assert run.ran == []
@@ -237,7 +236,7 @@ def test_a_repeating_strategy_loaded_by_path_is_held_too() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 17  how the stage ends
+# how the stage ends
 # ---------------------------------------------------------------------------
 
 
@@ -287,7 +286,7 @@ def test_the_stage_ends_when_the_budget_cannot_pay_for_the_next_condition() -> N
 
 
 def test_the_stage_does_not_skip_past_a_condition_it_cannot_pay_for() -> None:
-    """Ruling 17: the stage ends at the next condition the budget cannot pay for, so what follows is not run on the change left,
+    """The stage ends at the next condition the budget cannot pay for, so what follows is not run on the change left,
     even when it has few enough cases to fit."""
     run = Scripted()
     result = stage(Fixed([proposal(A1), proposal(A2)]), seen(budget=1, cases_per_condition=2), run=run)
@@ -315,8 +314,8 @@ def test_with_no_budget_nothing_runs() -> None:
 
 
 def test_a_condition_with_too_few_cases_is_still_run_on_those_it_has() -> None:
-    """Ruling 17's exception and ruling 11: fewer if fewer fit. One case calls `b`, so `tool:b#1=error` costs one run though a
-    condition is four, and one run left can pay for it."""
+    """Fewer if fewer fit, an exception to the budget rule. One case calls `b`, so `tool:b#1=error` costs one run though
+    a condition is four, and one run left can pay for it."""
     start = seen(control={"c1": {"a": 1}, "c2": {"a": 1, "b": 1}}, budget=1, cases_per_condition=4)
     run = Scripted()
     result = stage(Fixed([proposal(B1)]), start, run=run)
@@ -326,7 +325,7 @@ def test_a_condition_with_too_few_cases_is_still_run_on_those_it_has() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 24  what is held back for shrinking
+# what is held back for shrinking
 # ---------------------------------------------------------------------------
 
 
@@ -390,7 +389,7 @@ def test_a_proposal_that_did_not_run_has_no_cases() -> None:
 
 def test_each_entry_handed_to_run_carries_the_selection_its_record_must_hold() -> None:
     """The proposal that produced a run and the record's `selection` are the same two facts. The stored record's own end-to-end
-    test waits on the runs module's names (ruling 29)."""
+    test waits on the runs module's names."""
     run = Scripted()
     stage(Fixed([proposal(A1, probability=0.25), proposal(B1, probability=1)], [proposal(A2, probability=1 / 3)]), name="my.mod:Thing", run=run)
     handed = [e for batch in run.batches for e in batch]
@@ -414,7 +413,7 @@ def test_a_selection_goes_into_a_stored_record_as_it_is() -> None:
 
 
 def test_the_built_ins_selections_are_their_probabilities() -> None:
-    """§5.3: `screen` logs 1, whatever its name, and it is the name given that goes into the selection."""
+    """`screen` logs 1, whatever its name, and it is the name given that goes into the selection."""
     run = Scripted()
     stage(search().Screen(), seen(budget=8, cases_per_condition=1), name="screen", run=run)
     assert run.ran
@@ -422,7 +421,7 @@ def test_the_built_ins_selections_are_their_probabilities() -> None:
 
 
 # ---------------------------------------------------------------------------
-# BK6.6, ruling 18  a bad proposal is refused before any run of its batch
+# BK6.6: a bad proposal is refused before any run of its batch
 # ---------------------------------------------------------------------------
 
 BAD_PROBABILITIES = [None, 0, 0.0, -0.5, 1.5, 2, math.inf, -math.inf, math.nan, True, False, "0.5"]
@@ -475,7 +474,7 @@ def test_a_strategy_loaded_by_path_with_no_probability_is_refused() -> None:
 
 @pytest.mark.parametrize("bad", ["", None, 7, "two\nlines"], ids=repr)
 def test_a_returned_reason_that_is_not_one_line_is_refused_before_any_run(bad: Any) -> None:
-    """Ruling 21."""
+    """A reason that is not one line is refused before any run, as a `SearchError`."""
     made = proposal(A1)
     object.__setattr__(made, "reason", bad)
     for returned in (duck(A1, reason=bad), made):
@@ -487,7 +486,7 @@ def test_a_returned_reason_that_is_not_one_line_is_refused_before_any_run(bad: A
 
 @pytest.mark.parametrize("bad", [A1, None, 7], ids=repr)
 def test_a_returned_condition_that_is_not_a_condition_is_refused_before_any_run(bad: Any) -> None:
-    """Ruling 1."""
+    """A condition that is not a condition is refused before any run, as a `SearchError`."""
     run = Scripted()
     result = stage(Fixed([duck(0, condition=bad)]), run=run)
     assert run.ran == []
@@ -506,7 +505,7 @@ def test_an_item_that_is_no_kind_of_proposal_is_refused_before_any_run(bad: Any)
                                   lambda: proposal(A1), lambda: (proposal(A1),), lambda: iter([proposal(A1)])],
                          ids=["none", "number", "text", "mapping", "one proposal", "tuple", "generator"])
 def test_a_return_that_is_not_a_list_is_refused_before_any_run(make: Any) -> None:
-    """Ruling 18, and §11.3's forcing clause: `propose` returns a list of proposals."""
+    """`propose` returns a list of proposals."""
     run = Scripted()
     result = stage(Fixed(lambda shown: make()), run=run)
     assert run.ran == []
@@ -547,7 +546,7 @@ def test_a_refusal_is_one_line() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 19  a proposal outside what the settings allow
+# a proposal outside what the settings allow
 # ---------------------------------------------------------------------------
 
 _LINES: dict[str, Any] = {"a": "read", "w": {"class": "write", "repeatable": True}, "n": {"class": "write", "stand_in": "tests.apply_support_standin:refund"},
@@ -584,7 +583,7 @@ def test_a_proposal_outside_what_the_settings_allow_is_refused_before_any_run(te
 
 @pytest.mark.parametrize("text", ["tool:a#1=timeout", "tool:silent#1=error", "tool:a#1=lost_reply", "tool:a#4=error", "input:reordered"])
 def test_the_refusal_names_the_change(text: str) -> None:
-    """Ruling 19: "naming the change". The rest of the batch's names are not in it."""
+    """The refusal names the change. The rest of the batch's names are not in it."""
     result = stage(Fixed([proposal("tool:w#1=error"), proposal(text)]), _allowing())
     said = str(result.stopped)
     assert text in said
@@ -631,7 +630,7 @@ def test_screen_and_random_are_never_refused_by_their_own_stage() -> None:
 
 
 # ---------------------------------------------------------------------------
-# §11.3 invariant 7, ruling 18  a strategy's exception
+# a strategy's exception
 # ---------------------------------------------------------------------------
 
 
@@ -672,7 +671,7 @@ def test_a_stage_that_ended_of_itself_has_no_stop() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ruling 30  a change the settings allow and the map does not reach
+# a change the settings allow and the map does not reach
 # ---------------------------------------------------------------------------
 
 NOWHERE = "tool:w#1=error"
@@ -680,7 +679,7 @@ NO_W = {"c1": {"a": 2}, "c2": {"a": 1}}
 
 
 def test_a_call_the_control_never_saw_runs_on_the_cases_that_call_the_tool() -> None:
-    """Ruling 19 allows it, since a fault can reach a call the control did not, and ruling 30 gives it somewhere to run."""
+    """The settings allow it, since a fault can reach a call the control did not, and it is given somewhere to run."""
     run = Scripted()
     result = stage(Fixed([proposal("tool:a#3=error")]), _allowing(control={"c1": {"a": 1, "w": 1}, "c2": {"w": 1}}), run=run)
     assert result.stopped is None
@@ -719,7 +718,7 @@ def test_proposed_again_in_its_batch_it_is_dropped() -> None:
 
 
 def test_proposed_again_later_it_is_dropped_so_a_strategy_cannot_loop_on_it() -> None:
-    """The second batch holds nothing new, which ends the stage (ruling 17), so the third is never asked for."""
+    """The second batch holds nothing new, which ends the stage, so the third is never asked for."""
     strategy = Fixed([proposal(NOWHERE)], [proposal(NOWHERE)], [proposal(A1)])
     run = Scripted()
     result = stage(strategy, _allowing(control=NO_W), run=run)
@@ -730,7 +729,7 @@ def test_proposed_again_later_it_is_dropped_so_a_strategy_cannot_loop_on_it() ->
 
 
 # ---------------------------------------------------------------------------
-# ruling 33  an exception from `run` is the runs module's
+# an exception from `run` is the runs module's
 # ---------------------------------------------------------------------------
 
 
@@ -777,7 +776,7 @@ def test_after_run_raises_nothing_is_asked_again() -> None:
 
 
 # ---------------------------------------------------------------------------
-# BK6.6, ruling 5  the file, and replaying
+# BK6.6: the file, and replaying
 # ---------------------------------------------------------------------------
 
 
@@ -897,7 +896,7 @@ def test_another_search_seed_gives_random_another_log() -> None:
 
 
 def test_a_learner_written_only_against_seen_runs_a_stage_and_learns() -> None:
-    """§11.3 invariant 3: `Seen` is sufficient for a strategy that learns within the hunt. This one looks at outcomes: with
+    """`Seen` is sufficient for a strategy that learns within the hunt. This one looks at outcomes: with
     every outcome ok it goes across the tools, and after a failure it stays on the tool that failed."""
     start = seen(control={"c1": {"a": 1, "b": 1}}, budget=40, cases_per_condition=1,
                  cat=catalogue(("error", "timeout"), tools={"a": "read", "b": "read"}))

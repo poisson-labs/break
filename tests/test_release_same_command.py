@@ -1,7 +1,7 @@
 """`poisson-break` and `python -m poisson_break` are the same command, also for an agent that
 lives in the folder the command runs in.
 
-Spec §9.1: "`python -m poisson_break` is the same command." What the README's first screen runs
+`python -m poisson_break` is the same command. What the README's first screen runs
 is the installed `poisson-break` (BK11.1): `init` names an agent in the folder (`--entry
 desk_agent:agent`), and `hunt` and `confirm` then load it. `python -m` puts the folder it runs in
 first on the import path; the installed script is a program in the environment's `bin` and does

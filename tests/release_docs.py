@@ -19,7 +19,7 @@ test itself.
    command written in one is not a command shown.
 5. The clean-install job runs every marked command from the installed wheel, outside the
    checkout: each file's commands in the file's order, in one shell, each command required to
-   exit 0, or N when its last line ends in the comment `# exits N` (ruling 11A-14), in a fresh
+   exit 0, or N when its last line ends in the comment `# exits N`, in a fresh
    empty folder of the file's own, with a HOME of its own and no variable whose name says key,
    token, secret or password. In an install command (`pip`, `pip3`, `uv pip`, `pipx`, or
    `python -m pip`, followed by `install`), a word that names the requirement `poisson-break`
@@ -41,7 +41,7 @@ test itself.
    nothing on stdout and one line per refusal on stderr, each starting `FILE:LINE: `, the line
    of the block's opening fence.
 8. Each export recipe page (the one page under `docs/` whose title names LangSmith, Langfuse or
-   Phoenix; rulings 11A-12, 11A-13 and 11A-23) shows its call to the service in blocks tagged
+   Phoenix) shows its call to the service in blocks tagged
    exactly `python service`, which are shown and never run, since the call needs a key. Its
    blocks tagged exactly `python`, in order, are one program, the conversion. The same job
    writes it to `recipe.py` in a fresh folder holding a copy of the page's stored export,
@@ -260,7 +260,7 @@ def extension_pages(root: Path = REPO) -> dict[str, list[Path]]:
     return {name: [p for p in pages if named[p] == {name}] for name in INTERFACE_CONSTANTS}
 
 
-#: The three tools the docs give an export recipe for (spec §7.2).
+#: The three tools the docs give an export recipe for.
 RECIPE_TOOLS = ("LangSmith", "Langfuse", "Phoenix")
 #: The info string of a block that shows a recipe's call to its service: shown, not run.
 SERVICE = "python service"

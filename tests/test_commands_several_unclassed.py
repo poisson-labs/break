@@ -1,17 +1,16 @@
 """A stop that names several tools nobody classed: one `init` line classing all of them off.
 
-Taylor's yes to BK8 point 59 (2026-11-08). The runs module's `tools` stop carries every tool the control saw called
-that `[tools]` does not class, and there can be more than one. Point 44's line classes one tool; point 51's test meets
-one tool only. With several: the `stopped` line names them all (spec §3.6), and the first `next:` is one `init` line,
-the settings' own equivalent command with a `--tool '<tool> = "off"'` for each named tool, in the order the stop
-names them, then `--yes --force` (points 44 and 45), and the resume line comes second. The `init` line, run as
+The runs module's `tools` stop carries every tool the control saw called that `[tools]` does not class, and there
+can be more than one. A stop with one tool is held elsewhere. With several: the `stopped` line names them all, and the
+first `next:` is one `init` line, the settings' own equivalent command with a `--tool '<tool> = "off"'` for each named
+tool, in the order the stop names them, then `--yes --force`, and the resume line comes second. The `init` line, run as
 printed, writes the settings back with each of those tools `off` and nothing else changed.
 
 The desk (`tests/commands_targets.py`) calls `lookup_order` and then `check_policy` on every run. The control stage
 ran with both classed; then both lose their lines in `[tools]`, so the finished control names both when it is read
 again: by `hunt --hunt NAME`, taking the hunt up again, and by `confirm`, reading the control it confirms against. A
-stage that runs meets such a tool as the applier's own refusal, at the first call, one tool at a time, which point 51's
-test holds.
+stage that runs meets such a tool as the applier's own refusal, at the first call, one tool at a time, which
+`tests/test_commands_printed.py` holds.
 """
 
 from __future__ import annotations
@@ -72,7 +71,7 @@ def named_in_order(line: str, tools: tuple[str, ...]) -> list[str]:
 
 
 def the_next_writes_the_tools_in_as_off(proj: Project, command: str, tools: tuple[str, ...]) -> None:
-    """Points 44 and 59: `command`, run as printed in the project, exits 0 and writes a `break.toml` that reads back
+    """`command`, run as printed in the project, exits 0 and writes a `break.toml` that reads back
     equal to the settings that were there with one more line in `[tools]` for each of `tools`, classed `off`: every
     other table and key as it was. Every other file of the project is as it was, and no file is added."""
     from poisson_break.settings import loads
@@ -98,7 +97,7 @@ def the_next_writes_the_tools_in_as_off(proj: Project, command: str, tools: tupl
 @pytest.mark.parametrize("verb", ["hunt", "confirm"])
 def test_a_stop_naming_several_tools_nobody_classed_prints_one_init_line_classing_them_all_off(
         tmp_path: Path, verb: str) -> None:
-    """Point 59: a hunt whose control stage ran, then both of the desk's tools lose their line in `[tools]`. Taken up
+    """A hunt whose control stage ran, then both of the desk's tools lose their line in `[tools]`. Taken up
     again by `hunt --hunt NAME`, or confirmed, the stage stops, its `stopped` line names both tools, and exactly two
     `next:` lines follow: first one `init` command with a `--tool` line for each of the two, in the order the stop
     names them and no other `--tool` line, then the resume line. The `init` line, run as printed, writes the settings
@@ -111,7 +110,7 @@ def test_a_stop_naming_several_tools_nobody_classed_prints_one_init_line_classin
     stop = [line for line in strip(ran.out).splitlines() if line.startswith("stopped  ")]
     assert len(stop) == 1, ran
     order = named_in_order(stop[0], TOOLS)
-    assert sorted(order) == sorted(TOOLS), stop[0]  # spec §3.6: the one line names them all
+    assert sorted(order) == sorted(TOOLS), stop[0]  # the one line names them all
     lines = nexts(ran)
     assert len(lines) == 2, lines
     assert classing_nexts(ran, TOOLS[0], lines[:1]) == lines[:1], lines

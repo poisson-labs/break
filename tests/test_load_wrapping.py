@@ -1,6 +1,6 @@
-"""What loading the agent does to the tools `[tools]` places (spec §12.4), through the library.
+"""What loading the agent does to the tools `[tools]` places, through the library.
 
-Invariants held here (Break — Plan, the module that wraps tools at load; spec §12.8):
+Invariants held here (the module that wraps tools at load):
 - BK15.1  With no `at` in `[tools]`, loading replaces nothing: every loaded module holds, under every name, the object a
           plain import left there.
 - BK15.9  Every module-level holder gets the one wrapper: after loading the holders module, the defining module's
@@ -8,7 +8,7 @@ Invariants held here (Break — Plan, the module that wraps tools at load; spec 
           call through each, inside a run, reaches the run and takes one call number; `Reached.places` lists exactly
           those five, in text order.
 - BK15.10 What cannot be replaced is named: for the holders module, `held_elsewhere` holds one `Held` each for the
-          closure, the partial, the tuple and the object's attribute, with `kind` and `where` as §12.4 says; for a tool
+          closure, the partial, the tuple and the object's attribute, with their `kind` and `where`; for a tool
           with no such holder it is empty; none of them refuses anything.
 - BK15.11 Only what is named is touched: across a load, the differences in every loaded module's names, dicts and lists
           are exactly the places of BK15.9 for the tools that have an `at`; a function with no line, a tool with no
@@ -20,16 +20,16 @@ Invariants held here (Break — Plan, the module that wraps tools at load; spec 
 - BK15.18 Async is refused by `wrap`'s own check.
 - BK15.19 `wrap` refuses a wrapper Break made at load, naming the tool; `wrap` on anything else is as on `main`.
 
-And spec §12.4's names and the rules at its edges: `wrap_at_load`, `Reached`, `Held`, `RolloutTarget.reached` and
+And the names and the rules at their edges: `wrap_at_load`, `Reached`, `Held`, `RolloutTarget.reached` and
 `ToolLine.at`; identity, not the name, says what is the tool; a module imported later takes the wrapper; `how` is `wrap`
 for a tool a `wrap` line reached and `not seen` for one nothing did; `held_elsewhere` is `None` where the interpreter
-cannot list what refers to the function (§12.11, question 4).
+cannot list what refers to the function.
 
 Each load is made in a child (`tests/load_support.py` says why). A child keeps nothing of a tool's function under a
 name of its own while it loads, since its own script is a loaded module too: it holds `id`s, and reads the modules.
 
-Ruled 2026-11-19 (spec §12.11): A2 (questions 1 and 3), holders named as a note and never refused (4), a class refused
-(6), nothing of async built (18), the originals never put back (20).
+Holders are named as a note and never refused, a class is refused, nothing of async is built, and the originals are
+never put back.
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ original = {{name: id(getattr(tools_module, name))
 
 
 # ---------------------------------------------------------------------------
-# the names spec §12.4 adds
+# the names the loader adds
 # ---------------------------------------------------------------------------
 
 
@@ -183,7 +183,7 @@ def test_reached_names_each_place_replaced_in_text_order(holders_loaded: dict[st
 
 
 def test_reached_has_a_line_for_each_tool_that_is_not_off_in_the_file_s_order(holders_loaded: dict[str, Any]) -> None:
-    """Spec §12.4: `RolloutTarget.reached` is one `Reached` for each `[tools]` line that is not `off`, in the file's
+    """`RolloutTarget.reached` is one `Reached` for each `[tools]` line that is not `off`, in the file's
     order. `issue_refund` has no `at` and no `wrap` line ran for it: `not seen`."""
     assert list(holders_loaded["reached"]) == ["lookup_order", "check_policy", "issue_refund"]
     refund = holders_loaded["reached"]["issue_refund"]
@@ -196,7 +196,7 @@ def test_reached_has_a_line_for_each_tool_that_is_not_off_in_the_file_s_order(ho
 
 
 def test_the_closure_the_partial_the_tuple_and_the_object_are_each_named(holders_loaded: dict[str, Any]) -> None:
-    """Spec §12.4: `kind` is `closure`, `partial`, `container` or `object`; `where` is the function a closure belongs to
+    """`kind` is `closure`, `partial`, `container` or `object`; `where` is the function a closure belongs to
     as `module:qualified.name`, the module-level name that holds a partial or a container, or none. The closure's
     function is `make_agent`'s inner one, so its `where` is `make_agent`'s, as `doctor`'s note names it, or the inner
     function's qualified name under it."""
@@ -233,7 +233,7 @@ out({{"original": original["lookup_order"], "partial": id(agent_module.FIND.func
 
 
 def test_where_the_interpreter_cannot_list_what_refers_to_a_function_held_elsewhere_is_none() -> None:
-    """Spec §12.11, question 4: Python's own list of what refers to a function, `gc.get_referrers`. Where there is none
+    """Python's own list of what refers to a function, `gc.get_referrers`. Where there is none
     to ask, `held_elsewhere` is `None` (the check was not made), not empty (nothing found), and the load still goes."""
     said = child(HOLDERS_IMPORTED + f'''
 del gc.get_referrers
@@ -281,7 +281,7 @@ def test_a_function_with_no_line_a_tool_with_no_at_and_an_off_tool_are_what_they
 
 
 def test_the_tool_is_the_function_by_identity_not_by_its_name(tmp_path: Path) -> None:
-    """Spec §12.4: "is the function" is identity. A second function named `lookup_order`, in another module, is not
+    """Being the function is identity. A second function named `lookup_order`, in another module, is not
     the tool, and is left as it was."""
     spec_project(tmp_path, other='def lookup_order(query):\n    return "another"\n')
     said = child(f'''
@@ -303,7 +303,7 @@ KEYED = {lookup_order: "a tool used as a key"}
 
 
 def test_one_level_only_and_never_a_key(tmp_path: Path) -> None:
-    """Spec §12.4: a dict or list a module holds is gone into one level; a dict inside it is not, nor a list inside a
+    """A dict or list a module holds is gone into one level; a dict inside it is not, nor a list inside a
     list; and a key is never replaced. Each still holds the function, and none is a place."""
     spec_project(tmp_path, agents=NESTING_AGENTS)
     said = child(f'''
@@ -322,7 +322,7 @@ def test_one_level_only_and_never_a_key(tmp_path: Path) -> None:
 
 
 def test_a_module_imported_later_takes_the_wrapper(tmp_path: Path) -> None:
-    """Spec §12.4: a module imported after the load, which takes the tool from a module Break replaced it in, holds the
+    """A module imported after the load, which takes the tool from a module Break replaced it in, holds the
     wrapper, and a call through it reaches the run."""
     spec_project(tmp_path, late="from my_app.tools import lookup_order\n")
     said = child(f'''
@@ -423,7 +423,7 @@ def refund_agent(cfg, seed):
 
 
 def test_reached_says_how_each_tool_is_reached(tmp_path: Path) -> None:
-    """Spec §12.4: `at load` for a line with `at`; `wrap` for a line whose name a `wrap` line ran under, in this
+    """`at load` for a line with `at`; `wrap` for a line whose name a `wrap` line ran under, in this
     process, by the time the agent is loaded, at import or before; `not seen` for a line with neither. An `off` line
     has none. A tool reached by `wrap` has no `at` and no place."""
     spec_project(tmp_path, agents=WRAPPING_AGENTS)
@@ -460,7 +460,7 @@ def test_wrap_at_load_hands_back_one_reached_a_place_in_order(tmp_path: Path) ->
 
 
 def test_a_tool_named_otherwise_than_its_function_reaches_the_run_under_its_own_name(tmp_path: Path) -> None:
-    """Spec §12.3: `find = { class = "read", at = "my_app.tools:lookup_order" }` calls it `find` in every condition."""
+    """`find = { class = "read", at = "my_app.tools:lookup_order" }` calls it `find` in every condition."""
     spec_project(tmp_path)
     tools = {"find": {"class": "read", "at": "my_app.tools:lookup_order"}, "check_policy": "read"}
     said = child(f'''
@@ -477,7 +477,7 @@ def test_a_tool_named_otherwise_than_its_function_reaches_the_run_under_its_own_
 
 
 def test_the_replacement_lasts_and_the_original_is_not_put_back(tmp_path: Path) -> None:
-    """Spec §12.11, question 20: after a run, and after the session is closed, the module still holds the wrapper."""
+    """After a run, and after the session is closed, the module still holds the wrapper."""
     spec_project(tmp_path)
     said = child(f'''
         import my_app.agents
@@ -500,7 +500,7 @@ def test_the_replacement_lasts_and_the_original_is_not_put_back(tmp_path: Path) 
 
 @pytest.fixture(scope="module")
 def threads(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
-    """The tests of plan BK2.14 on threads and nested runs (`tests/test_apply_wrap.py`), on a tool wrapped at load."""
+    """The tests of BK2.14 on threads and nested runs (`tests/test_apply_wrap.py`), on a tool wrapped at load."""
     root = spec_project(tmp_path_factory.mktemp("threads"))
     return child(f'''
         import threading
@@ -649,7 +649,7 @@ def async_checked(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 
 @pytest.mark.parametrize("variant", list(VARIANTS))
 def test_loading_refuses_exactly_what_wrap_refuses_as_async(async_checked: list[Any], variant: str) -> None:
-    """BK15.18, spec §12.7 way 7: each thing `wrap` refuses as async is refused at load, as `ToolRefused` naming the
+    """BK15.18, way 7: each thing `wrap` refuses as async is refused at load, as `ToolRefused` naming the
     tool, and what `wrap` takes is taken: the one check, so the day `wrap` takes one, a place does too."""
     n = list(VARIANTS).index(variant)
     said = async_checked[n]
@@ -667,7 +667,7 @@ def test_loading_refuses_exactly_what_wrap_refuses_as_async(async_checked: list[
 
 
 def test_wrap_refuses_a_wrapper_made_at_load_naming_the_tool_and_takes_anything_else(tmp_path: Path) -> None:
-    """Spec §12.4: the call would pass through the run twice and take two call numbers. Under the tool's own name and
+    """The call would pass through the run twice and take two call numbers. Under the tool's own name and
     under another, `wrap` on the wrapper is `ToolRefused` naming the tool; on a plain function, and on what `wrap`
     itself made, it is as on `main`; and a call of the tool in a run still takes one number."""
     spec_project(tmp_path)
