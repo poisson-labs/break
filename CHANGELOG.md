@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.2
+
+Break takes Prove's adjustment from the module Prove lists it in, and requires Prove 0.6.0 or
+later. No command, file format or printed line changed.
+
+- **Prove's adjustment comes from `poisson_prove.stats`.** `confirm` and `recheck` adjust the
+  p-values across candidates with `poisson_prove.stats.bh`, the function Prove's Python API
+  lists, in place of `poisson_prove.diff.bh`, which Prove keeps private. The numbers are the
+  same: it is the same function.
+- **Prove 0.6.0 or later.** Break requires `poisson-prove>=0.6.0`, the first Prove whose
+  stability page promises the store names Break reads, still with no upper bound. Trace asks
+  for Prove 0.4.0 or later, so every Prove Break takes, Trace takes too.
+
 ## 0.3.1 (2026-12-07)
 
 Help that states every default, the parts of a hunt's store and of the catalogue another tool
