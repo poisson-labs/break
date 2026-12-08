@@ -68,7 +68,7 @@ class _VersionInfo(tuple):  # type: ignore[type-arg]
 
 
 _FIRST = ("poisson_prove", "poisson_prove.store", "poisson_prove.executor", "poisson_prove.sampler",
-          "poisson_prove.diff", "rich", "rich.console", "rich.table", "rich.text", "rich.live", "questionary",
+          "poisson_prove.stats", "rich", "rich.console", "rich.table", "rich.text", "rich.live", "questionary",
           "prompt_toolkit")
 
 _python = os.environ.get("BREAK_TEST_PYTHON")

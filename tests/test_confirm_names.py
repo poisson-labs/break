@@ -97,13 +97,18 @@ def test_the_module_names_no_arithmetic_of_a_test_an_interval_or_a_correction() 
 
 
 def test_the_adjustment_is_prove_s() -> None:
-    """Spec §5.5: "adjusted ... with Prove's public adjustment". The module takes `bh` from `poisson_prove.diff`."""
+    """The p-values are adjusted with Prove's public adjustment: the module takes `bh` from `poisson_prove.stats`,
+    where Prove lists it, and nothing from `poisson_prove.diff`, which Prove keeps private."""
     found = False
     for node in ast.walk(_tree()):
-        if isinstance(node, ast.ImportFrom) and node.module == "poisson_prove.diff":
+        if isinstance(node, ast.ImportFrom) and node.module == "poisson_prove.stats":
             found = found or any(a.name == "bh" for a in node.names)
         if isinstance(node, ast.ImportFrom) and node.module == "poisson_prove":
-            found = found or any(a.name == "diff" for a in node.names)
+            found = found or any(a.name == "stats" for a in node.names)
+            assert not any(a.name == "diff" for a in node.names)
+        if isinstance(node, ast.ImportFrom):
+            assert node.module != "poisson_prove.diff"
         if isinstance(node, ast.Import):
-            found = found or any(a.name == "poisson_prove.diff" for a in node.names)
+            found = found or any(a.name == "poisson_prove.stats" for a in node.names)
+            assert not any(a.name == "poisson_prove.diff" for a in node.names)
     assert found

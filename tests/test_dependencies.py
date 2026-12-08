@@ -2,12 +2,12 @@
 
 Invariants pinned here (Break — Plan, release compatibility):
 - BK17.1  Prove and Trace are floors, not pins. In `pyproject.toml` and in the built wheel's and
-          sdist's `Requires-Dist`, the requirement on Prove is exactly `poisson-prove>=0.4.0` and on
+          sdist's `Requires-Dist`, the requirement on Prove is exactly `poisson-prove>=0.6.0` and on
           Trace exactly `poisson-trace>=0.1.0; python_version < "3.14"`: no `==` and no upper bound
           on either. Rich, questionary and prompt_toolkit keep their floors, and there are five
           runtime requirements in all.
-- BK17.2  Break's Prove floor is Trace's own, read from both packages' installed metadata, never
-          from a constant.
+- BK17.2  Break's Prove floor is no lower than Trace's own, read from both packages' installed
+          metadata, never from a constant, so every Prove Break takes, Trace takes too.
 - BK17.3  (the part that runs in every CI lane) at whatever Prove is installed, at the floor or the
           newest, the names Break imports from Prove's store, planner, sampler and adjustment are
           there, under modules whose names do not start with an underscore.
@@ -34,7 +34,7 @@ import pytest
 
 from tests.conftest import REPO
 
-PROVE = "poisson-prove>=0.4.0"
+PROVE = "poisson-prove>=0.6.0"
 TRACE = 'poisson-trace>=0.1.0; python_version < "3.14"'
 # The three look packages, as on main, by their floors.
 LOOK = ("rich>=14.2.0", "questionary>=2.1.1", "prompt_toolkit>=3.0.53")
@@ -112,7 +112,7 @@ def test_no_new_runtime_requirement_and_none_on_prove_or_trace_under_an_extra(bu
 
 
 # ---------------------------------------------------------------------------
-# BK17.2  Break's Prove floor is Trace's
+# BK17.2  Break's Prove floor is no lower than Trace's
 # ---------------------------------------------------------------------------
 
 
@@ -128,16 +128,19 @@ def _prove_floor_of(distribution: str) -> str:
     return match["version"]
 
 
-def test_breaks_prove_floor_is_the_one_trace_declares() -> None:
-    """Read from both packages' installed metadata: whatever Trace is installed, Break asks no more
-    of Prove than Trace does, and no less."""
-    assert _prove_floor_of("poisson-break") == _prove_floor_of("poisson-trace")
+def test_breaks_prove_floor_is_no_lower_than_the_one_trace_declares() -> None:
+    """Read from both packages' installed metadata: whatever Trace is installed, Break asks no less
+    of Prove than Trace does, so one environment holds one Prove that both take."""
+    def key(version: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in version.split("."))
+
+    assert key(_prove_floor_of("poisson-break")) >= key(_prove_floor_of("poisson-trace"))
 
 
-def test_breaks_prove_floor_is_0_4_0() -> None:
-    """The same floor, held on its own, so the test above cannot pass on a Break that reads its
-    floor from Trace's metadata."""
-    assert _prove_floor_of("poisson-break") == "0.4.0"
+def test_breaks_prove_floor_is_0_6_0() -> None:
+    """The floor held on its own: 0.6.0 is the first Prove whose stability page promises
+    `poisson_prove.store.config_hash`, the cell key Break reads and writes."""
+    assert _prove_floor_of("poisson-break") == "0.6.0"
 
 
 # ---------------------------------------------------------------------------
@@ -150,7 +153,7 @@ def test_breaks_prove_floor_is_0_4_0() -> None:
     ("poisson_prove.store", ("Store", "StoreError", "EpisodeRecord", "RunManifest", "config_hash")),
     ("poisson_prove.executor", ("plan", "Plan")),
     ("poisson_prove.sampler", ("SweepSpec",)),
-    ("poisson_prove.diff", ("bh", "holm")),
+    ("poisson_prove.stats", ("bh", "holm")),
 ])
 def test_prove_store_planner_sampler_and_adjustment_import_from_public_modules(module: str,
                                                                                names: tuple[str, ...]) -> None:
@@ -169,7 +172,7 @@ def test_the_import_test_names_every_prove_name_the_package_imports() -> None:
     import ast
 
     held = {("poisson_prove", "Episode"), ("poisson_prove.executor", "plan"), ("poisson_prove.executor", "Plan"),
-            ("poisson_prove.sampler", "SweepSpec"), ("poisson_prove.diff", "bh"), ("poisson_prove.diff", "holm")}
+            ("poisson_prove.sampler", "SweepSpec"), ("poisson_prove.stats", "bh"), ("poisson_prove.stats", "holm")}
     held |= {("poisson_prove.store", n) for n in ("Store", "StoreError", "EpisodeRecord", "RunManifest", "config_hash")}
     found = set()
     for path in sorted((REPO / "src" / "poisson_break").rglob("*.py")):

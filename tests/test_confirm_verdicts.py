@@ -8,7 +8,7 @@ reported, and Trace's `inputs.left_out` shown), BK7.20 (the rows carry their sta
 candidate has one.
 
 "Trace's command, called directly" is the stand-in, which answers with what the pinned Trace printed for the same
-counts; "Prove's adjustment, called directly" is `poisson_prove.diff.bh`.
+counts; "Prove's adjustment, called directly" is `poisson_prove.stats.bh`.
 """
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ def test_numbers_planted_in_trace_s_answer_are_the_numbers_handed_back(tmp_path:
 SENTINEL = r'''
 import json, sys
 import numpy as np
-import poisson_prove.diff as diff
+import poisson_prove.stats as stats
 
 asked = []
 
@@ -119,7 +119,7 @@ def bh(p, q=0.05):
     asked.append({"p": [float(x) for x in np.asarray(p).reshape(-1)], "q": q})
     return np.asarray([0.0004 + 0.001 * i for i in range(np.asarray(p).size)], dtype=np.float64)
 
-diff.bh = bh
+stats.bh = bh
 from poisson_break import confirm, hunt
 from tests import confirm_support as cs, confirm_targets as ct
 h = hunt.open_hunt(cs.PLANTED.settings(sys.argv[1]), target=ct.Coin(), cases=cs.PLANTED.cases, name="planted",

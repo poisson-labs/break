@@ -3,7 +3,7 @@ the requirements, and CI's lanes.
 
 Invariants held here (Break — Plan, release compatibility):
 - BK17.3   It runs at the floors and at the newest: CI keeps the suite on 3.11, 3.12 and 3.13 at the newest Prove and
-           Trace the resolver takes, and adds one lane on 3.11 at `poisson-prove==0.4.0` and `poisson-trace==0.1.0`,
+           Trace the resolver takes, and adds one lane on 3.11 at `poisson-prove==0.6.0` and `poisson-trace==0.1.0`,
            inside the existing `ci.yml`; no workflow is added. (Whether the suite passes there is CI's to say.)
 - BK17.13  No line cites a private issue or the old pins: no file under `src`, `tests`, `docs`, `examples`,
            `scripts`, the README, or the changelog's next entry names the issue that lives only in Trace's private
@@ -110,7 +110,7 @@ def test_the_readme_says_confirm_and_recheck_need_trace_on_3_11_to_3_13() -> Non
 def test_the_reference_gives_the_floors_and_the_marker() -> None:
     depends = " ".join(_section((REPO / "docs" / "reference.md").read_text(encoding="utf-8"),
                                 "What it depends on").split())
-    for fact in ("0.4.0", "0.1.0", "3.14"):
+    for fact in ("poisson-prove>=0.6.0", "0.1.0", "3.14"):
         assert fact in depends, (fact, depends)
 
 
@@ -186,13 +186,13 @@ def test_the_docs_say_finding_1_is_stable(page: str) -> None:
 # BK17.16  the release check reads floors
 # ---------------------------------------------------------------------------
 
-FLOORS = ('"poisson-prove>=0.4.0"', '"poisson-trace>=0.1.0; python_version < \'3.14\'"')
+FLOORS = ('"poisson-prove>=0.6.0"', '"poisson-trace>=0.1.0; python_version < \'3.14\'"')
 REQUIREMENTS = [
     pytest.param(FLOORS, None, id="the floors"),
-    pytest.param(('"poisson-prove==0.5.0"', FLOORS[1]), "poisson-prove", id="prove pinned"),
+    pytest.param(('"poisson-prove==0.6.0"', FLOORS[1]), "poisson-prove", id="prove pinned"),
     pytest.param((FLOORS[0], '"poisson-trace==0.1.0; python_version < \'3.14\'"'), "poisson-trace",
                  id="trace pinned"),
-    pytest.param(('"poisson-prove>=0.4.0,<0.6"', FLOORS[1]), "poisson-prove", id="prove capped"),
+    pytest.param(('"poisson-prove>=0.6.0,<0.7"', FLOORS[1]), "poisson-prove", id="prove capped"),
     pytest.param((FLOORS[0], '"poisson-trace>=0.1.0,<0.2; python_version < \'3.14\'"'), "poisson-trace",
                  id="trace capped"),
     pytest.param((FLOORS[0], '"poisson-trace>=0.1.0"'), "poisson-trace", id="trace with no marker"),
@@ -274,10 +274,10 @@ def test_ci_runs_the_suite_on_3_11_to_3_13() -> None:
 
 
 def test_ci_runs_the_suite_on_3_11_at_the_floors() -> None:
-    """One lane at `poisson-prove==0.4.0` and `poisson-trace==0.1.0` on 3.11, as its own job or as an entry of the
+    """One lane at `poisson-prove==0.6.0` and `poisson-trace==0.1.0` on 3.11, as its own job or as an entry of the
     suite's matrix: the job that names the two floors runs pytest and names 3.11."""
     jobs = _jobs((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
-    floor = [text for text in jobs.values() if "poisson-prove==0.4.0" in text and "poisson-trace==0.1.0" in text]
+    floor = [text for text in jobs.values() if "poisson-prove==0.6.0" in text and "poisson-trace==0.1.0" in text]
     assert len(floor) == 1, list(jobs)
     (text,) = floor
     assert "3.11" in text and "pytest" in text, text
