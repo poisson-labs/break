@@ -84,7 +84,7 @@ from types import MappingProxyType
 from typing import Any, Final
 
 from poisson_prove import Episode
-from poisson_prove.diff import bh
+from poisson_prove.stats import bh
 from poisson_prove.store import EpisodeRecord, RunManifest, Store
 
 from poisson_break import records
