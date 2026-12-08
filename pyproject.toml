@@ -29,7 +29,8 @@ classifiers = [
     "Typing :: Typed",
 ]
 # Prove and Trace are real dependencies, each a floor with no upper bound. Break's Prove floor is
-# the one Trace declares, so Break installs beside any Prove that Trace admits and one
+# 0.6.0, the first Prove whose stability page promises the store names Break reads; it is no
+# lower than the one Trace declares, so every Prove Break takes, Trace takes too, and one
 # environment holds one Prove for all three tools. The Trace floor is the oldest Trace whose
 # `fix-check` document Break reads; a later Trace that changes that document changes its schema
 # name, and `confirm` and `recheck` refuse it before any run. A floor rises only in the release
@@ -47,7 +48,7 @@ classifiers = [
 # declares, and on 15.0.0, with questionary 2.1.1 on prompt_toolkit 3.0.53. Nothing below them
 # is claimed.
 dependencies = [
-    "poisson-prove>=0.4.0",
+    "poisson-prove>=0.6.0",
     "poisson-trace>=0.1.0; python_version < '3.14'",
     "rich>=14.2.0",
     "questionary>=2.1.1",

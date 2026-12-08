@@ -96,7 +96,7 @@ jobs:
       - name: Install, with Prove and Trace held at the lowest versions
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install --quiet -e ".[dev]" "poisson-prove==0.4.0" "poisson-trace==0.1.0"
+          .venv/bin/python -m pip install --quiet -e ".[dev]" "poisson-prove==0.6.0" "poisson-trace==0.1.0"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: The Prove and Trace installed are the lowest versions
         run: |
@@ -104,7 +104,7 @@ jobs:
           import importlib.metadata as m
           found = {name: m.version(name) for name in ("poisson-prove", "poisson-trace")}
           print(found)
-          assert found == {"poisson-prove": "0.4.0", "poisson-trace": "0.1.0"}, found
+          assert found == {"poisson-prove": "0.6.0", "poisson-trace": "0.1.0"}, found
           PY
       - name: Mypy
         if: matrix.part == 'library'

@@ -308,7 +308,7 @@ do, and the other commands work as they do on 3.13.
 
 Break is on [PyPI](https://pypi.org/project/poisson-break/) as `poisson-break`, and its page on
 the site is [poissonlabs.ai/tools/break](https://poissonlabs.ai/tools/break/). It depends on Prove
-0.4.0 or later and Trace 0.1.0 or later, with no upper bound on either, so it installs beside
+0.6.0 or later and Trace 0.1.0 or later, with no upper bound on either, so it installs beside
 the newest of both, and `pip` installs both from PyPI with it. With uv the line is
 `uv pip install poisson-break`.
 

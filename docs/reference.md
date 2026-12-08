@@ -1069,10 +1069,11 @@ entries, no field or key listed here is renamed or removed, and others are only 
 ## What it depends on
 
 Prove (`poisson-prove`) and Trace (`poisson-trace`), each from a lowest version up, with no
-upper bound: `poisson-prove>=0.4.0` and `poisson-trace>=0.1.0; python_version < "3.14"`. Break's
-lowest Prove is the one Trace itself asks for, so Break installs beside any Prove that Trace
-takes, and one environment holds one Prove for all three tools. A lowest version rises only in
-the Break release that starts reading something a newer Prove or Trace adds.
+upper bound: `poisson-prove>=0.6.0` and `poisson-trace>=0.1.0; python_version < "3.14"`. Break's
+lowest Prove is 0.6.0, the first Prove whose stability page promises the store names Break
+reads. It is no lower than the Prove Trace asks for, so every Prove Break takes, Trace
+takes too, and one environment holds one Prove for all three tools. A lowest version rises only
+in the Break release that starts reading something a newer Prove or Trace adds.
 `pip install poisson-break` installs both from PyPI, and with uv the line is
 `uv pip install poisson-break`.
 

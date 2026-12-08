@@ -83,8 +83,8 @@ WRITTEN_0_2_0 = (
     '"no outcome on the old version" = 0\n"no outcome on the new version" = 0\n'
 )
 
-REQUIRES_0_2_0 = [
-    "poisson-prove>=0.4.0",
+REQUIRES = [
+    "poisson-prove>=0.6.0",
     "poisson-trace>=0.1.0; python_version < '3.14'",
     "rich>=14.2.0",
     "questionary>=2.1.1",
@@ -144,7 +144,7 @@ def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return built
 
 
-def test_bk18_27_the_wheel_requires_what_0_2_0_required(wheel: Path) -> None:
+def test_bk18_27_the_wheel_requires_the_five_floors(wheel: Path) -> None:
     with zipfile.ZipFile(wheel) as archive:
         name = next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))
         meta = Parser().parsestr(archive.read(name).decode())
@@ -153,7 +153,7 @@ def test_bk18_27_the_wheel_requires_what_0_2_0_required(wheel: Path) -> None:
         name, rest = re.match(r"([A-Za-z0-9_.-]+)(.*)", line).groups()  # type: ignore[union-attr]
         return re.sub(r"[-_.]+", "-", name).lower() + rest.replace('"', "'").replace(" ;", ";")
 
-    assert sorted(norm(r) for r in requires) == sorted(norm(r) for r in REQUIRES_0_2_0)
+    assert sorted(norm(r) for r in requires) == sorted(norm(r) for r in REQUIRES)
     assert len(requires) == 5
 
 

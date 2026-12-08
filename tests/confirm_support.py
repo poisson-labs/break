@@ -308,7 +308,7 @@ def trace_document(h: Any, old: str, new: str, *, max_mde: float = 0.2) -> dict[
 
 def adjusted(ps: Sequence[float], q: float = 0.05) -> list[float]:
     """Prove's Benjamini-Hochberg adjustment of `ps`, called directly."""
-    from poisson_prove.diff import bh
+    from poisson_prove.stats import bh
 
     return [float(x) for x in bh(list(ps), q)]
 
