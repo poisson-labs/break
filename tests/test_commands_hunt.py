@@ -129,7 +129,7 @@ def test_the_found_sentence_counts_the_candidates_and_the_runs_spent(found: tupl
     assert made == rows
     assert holds_number(sentence, str(made)), sentence
     assert holds_number(sentence, str(len(candidates(proj, name)))), sentence
-    assert "$" not in ran.out, "no prices, so no dollars (spec §9.3, question 8)"
+    assert "$" not in ran.out, "no prices, so no dollars"
 
 
 def test_the_control_and_search_stages_are_detail_lines_with_their_runs(found: tuple[Project, Any]) -> None:
@@ -538,7 +538,7 @@ def test_a_hunt_stopped_by_its_dollar_cap_prints_what_was_kept_and_exits_3(tmp_p
     assert len(stored(proj, name, "control")) == 1
     assert re.search(r"\bdollars?\b", text), text
     assert holds_number(text, "1"), text
-    assert nexts(ran) == [f"{PROG} hunt --hunt {name}"], "point 7: a stop gives the command that goes on with it"
+    assert nexts(ran) == [f"{PROG} hunt --hunt {name}"], "a stop gives the command that goes on with it"
     assert "Traceback" not in ran.err
 
 
