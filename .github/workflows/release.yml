@@ -35,7 +35,9 @@
 #   those files and that they install and run the first screen, and install-check runs every
 #   lane again on the version as PyPI serves it.
 # Before each install from an index, pip's index is asked until it lists the version, for at
-# most ten minutes: just after an upload it can lag the index's JSON by a few seconds.
+# most ten minutes: just after an upload it can lag the index's JSON by a few seconds. Before
+# install-check's uv lanes, uv is asked the same way until it resolves the exact version with
+# the index read afresh, since uv's view of the index can trail pip's.
 # By hand with install_check_only (any ref): publishes nothing and asks for no token; only
 # install-check runs, on the version PyPI serves and on the wheel its tag's run built.
 #
@@ -442,7 +444,7 @@ jobs:
         run: |
           python scripts/install_check.py --wheel "$(ls dist/*.whl)" --work "$RUNNER_TEMP/wheel" \
             --python "$PY" --interpreter "$PY=$FOUND" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Every lane on the version PyPI serves, once pip's index lists it
+      - name: Every lane on the version PyPI serves, once pip's index lists it and uv resolves it
         if: github.event_name == 'workflow_dispatch'
         env:
           PY: ${{ matrix.python }}
