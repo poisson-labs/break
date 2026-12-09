@@ -646,7 +646,9 @@ def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, st
 
 def _beside_its_hunt(path: Path, number: int, hunt: str) -> Path | None:
     """The hunt's folder, when the file is a hunt's own ``findings/<n>.toml`` and the
-    ``hunt.json`` beside that folder reads as the hunt the finding names; else ``None``."""
+    ``hunt.json`` beside that folder reads as the hunt the finding names; else ``None``. A
+    relative path is read from the folder the process runs in."""
+    path = Path(os.path.abspath(path))
     if path.name != f"{number}.toml" or path.parent.name != "findings":
         return None
     folder = path.parent.parent
@@ -662,13 +664,22 @@ def _beside_its_hunt(path: Path, number: int, hunt: str) -> Path | None:
 
 def _arm_rows(path: Path, folder: Path, arm: str) -> list[tuple[str, int, str | None]]:
     """The confirm arm's stored rows, in the store's order, each as its case, its seed and its
-    outcome (``None`` for a row that was not counted). A hunt with no store yet has none."""
+    outcome (``None`` for a row that was not counted). A store that holds no run for the arm
+    has none: a hunt with no store yet, or a store with nothing at the arm's place. A store
+    that is there and cannot be read is refused: one that is not a folder, or an arm whose
+    place holds no run Prove's store reads."""
     where = folder / "store"
-    if not where.is_dir():
+    if not os.path.lexists(where):
         return []
     try:
+        if not where.is_dir():
+            raise NotADirectoryError(f"{where} is not a folder")
+        if not os.path.lexists(where / arm):
+            return []
         store = importlib.import_module("poisson_prove.store").Store(where)
-        if arm not in store.runs() or not store.count(arm):
+        if arm not in store.runs():
+            raise FileNotFoundError(f"{where / arm} holds no manifest.json")
+        if not store.count(arm):
             return []
         rows = []
         for row in store.read(arm).to_dict("records"):
