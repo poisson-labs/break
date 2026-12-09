@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.3
+
+`poisson_break.reapply` refuses as its reference says, and the reference lists everything the
+module makes public. No command, file format or printed line changed.
+
+- **The reference lists the module's whole public surface.** `REAPPLIED_SCHEMA` and
+  `REAPPLIED_KEY` with their values, `Conditioned.condition`, `.last` and `.reached` (both
+  `None` before the first call), every field of `Chosen` with `finding` among them, `why_not`'s
+  three words, `seed_from` being `None` whenever `seed` is, `ReapplyError.suggestion`, `.tool`
+  and `__cause__`, and the keys of each of a record's `changes` and `calls`.
+- **A refused condition name carries the catalogue's error.** A name the catalogue does not
+  read (`bad condition`) and a fault word still unknown at the call (`unknown change`) now
+  carry the `ChangeError` as `__cause__`, as every other refusal that comes from one already
+  did.
+- **`chosen` reads a relative path from the working folder.** `chosen("1.toml")` run from a
+  hunt's `findings/` folder reads the hunt beside it and gives its seed, as the absolute path
+  does.
+- **`chosen` refuses a damaged store beside the finding.** A `store` that is a file, an arm's
+  folder that is a file, or an arm with no `manifest.json` is `unknown finding`, in place of a
+  case with no seed. A store that holds no run for the arm still gives no seed.
+- **The Prove floor's reason, worded as Prove promises it.** The reference and the
+  `pyproject.toml` comment say Prove 0.6.0 is the first whose stability page promises `Store`,
+  `Store.read`, `Store.manifest` and `config_hash`, which Break reads.
+
 ## 0.3.2 (2026-12-08)
 
 Break takes Prove's adjustment from the module Prove lists it in, and requires Prove 0.6.0 or
