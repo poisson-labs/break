@@ -284,18 +284,17 @@ def _judged(name: object) -> tuple[str | None, list[str], list[str]]:
     return None, pieces, kinds
 
 
-def _whats_wrong(piece: str) -> str:
-    """The catalogue's own words for why ``piece`` does not read."""
-    if piece == "":
-        return "an empty change stands between two joins"
+def _whats_wrong(piece: str) -> tuple[str, ChangeError | None]:
+    """The catalogue's own words for why ``piece`` does not read, and the ``ChangeError`` it
+    raised for it. An empty piece is read as the catalogue reads one between two joins."""
     try:
-        parse(piece)
+        parse(piece or _JOIN)
     except ChangeError as wrong:
         text = str(wrong)
         if wrong.suggestion is not None:
             text = text.removesuffix(f'; did you mean "{wrong.suggestion}"')
-        return text
-    return "it is not a change"
+        return text, wrong
+    return "it is not a change", None
 
 
 def _unknown(name: str, what: str, *, own: bool) -> ReapplyError:
@@ -327,8 +326,11 @@ def _refused_name(name: object, reason: str, pieces: list[str], kinds: list[str]
         if name == "":
             return ReapplyError("the condition's name is empty, which is the control: a run "
                                 "under no condition needs no wrapper", reason=reason)
-        return ReapplyError(f'"{name}" is not a condition Break can read: '
-                            f"{_whats_wrong(pieces[kinds.index(_BAD)])}", reason=reason)
+        text, cause = _whats_wrong(pieces[kinds.index(_BAD)])
+        refusal = ReapplyError(f'"{name}" is not a condition Break can read: {text}',
+                               reason=reason)
+        refusal.__cause__ = cause
+        return refusal
     assert isinstance(name, str)
     if reason == "not a tool change":
         piece = pieces[kinds.index(_OTHER)]
@@ -476,12 +478,12 @@ class Conditioned:
             if self._condition is None:
                 try:
                     self._condition = parse(self._name)
-                except ChangeError:
+                except ChangeError as wrong:
                     waiting = next(piece for piece in self._name.split(_JOIN)
                                    if _piece(piece) == _WAITS)
                     raise _unknown(self._name,
                                    f'names the fault "{waiting.rpartition("=")[2]}"',
-                                   own=True) from None
+                                   own=True) from wrong
             return _Run(self._condition, seed=seed, tools=self._lines,
                         marker=self._marker), reached
         except ToolRefused as wrong:
