@@ -284,18 +284,17 @@ def _judged(name: object) -> tuple[str | None, list[str], list[str]]:
     return None, pieces, kinds
 
 
-def _whats_wrong(piece: str) -> str:
-    """The catalogue's own words for why ``piece`` does not read."""
-    if piece == "":
-        return "an empty change stands between two joins"
+def _whats_wrong(piece: str) -> tuple[str, ChangeError | None]:
+    """The catalogue's own words for why ``piece`` does not read, and the ``ChangeError`` it
+    raised for it. An empty piece is read as the catalogue reads one between two joins."""
     try:
-        parse(piece)
+        parse(piece or _JOIN)
     except ChangeError as wrong:
         text = str(wrong)
         if wrong.suggestion is not None:
             text = text.removesuffix(f'; did you mean "{wrong.suggestion}"')
-        return text
-    return "it is not a change"
+        return text, wrong
+    return "it is not a change", None
 
 
 def _unknown(name: str, what: str, *, own: bool) -> ReapplyError:
@@ -327,8 +326,11 @@ def _refused_name(name: object, reason: str, pieces: list[str], kinds: list[str]
         if name == "":
             return ReapplyError("the condition's name is empty, which is the control: a run "
                                 "under no condition needs no wrapper", reason=reason)
-        return ReapplyError(f'"{name}" is not a condition Break can read: '
-                            f"{_whats_wrong(pieces[kinds.index(_BAD)])}", reason=reason)
+        text, cause = _whats_wrong(pieces[kinds.index(_BAD)])
+        refusal = ReapplyError(f'"{name}" is not a condition Break can read: {text}',
+                               reason=reason)
+        refusal.__cause__ = cause
+        return refusal
     assert isinstance(name, str)
     if reason == "not a tool change":
         piece = pieces[kinds.index(_OTHER)]
@@ -476,12 +478,12 @@ class Conditioned:
             if self._condition is None:
                 try:
                     self._condition = parse(self._name)
-                except ChangeError:
+                except ChangeError as wrong:
                     waiting = next(piece for piece in self._name.split(_JOIN)
                                    if _piece(piece) == _WAITS)
                     raise _unknown(self._name,
                                    f'names the fault "{waiting.rpartition("=")[2]}"',
-                                   own=True) from None
+                                   own=True) from wrong
             return _Run(self._condition, seed=seed, tools=self._lines,
                         marker=self._marker), reached
         except ToolRefused as wrong:
@@ -644,7 +646,9 @@ def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, st
 
 def _beside_its_hunt(path: Path, number: int, hunt: str) -> Path | None:
     """The hunt's folder, when the file is a hunt's own ``findings/<n>.toml`` and the
-    ``hunt.json`` beside that folder reads as the hunt the finding names; else ``None``."""
+    ``hunt.json`` beside that folder reads as the hunt the finding names; else ``None``. A
+    relative path is read from the folder the process runs in."""
+    path = Path(os.path.abspath(path))
     if path.name != f"{number}.toml" or path.parent.name != "findings":
         return None
     folder = path.parent.parent
@@ -660,13 +664,22 @@ def _beside_its_hunt(path: Path, number: int, hunt: str) -> Path | None:
 
 def _arm_rows(path: Path, folder: Path, arm: str) -> list[tuple[str, int, str | None]]:
     """The confirm arm's stored rows, in the store's order, each as its case, its seed and its
-    outcome (``None`` for a row that was not counted). A hunt with no store yet has none."""
+    outcome (``None`` for a row that was not counted). A store that holds no run for the arm
+    has none: a hunt with no store yet, or a store with nothing at the arm's place. A store
+    that is there and cannot be read is refused: one that is not a folder, or an arm whose
+    place holds no run Prove's store reads."""
     where = folder / "store"
-    if not where.is_dir():
+    if not os.path.lexists(where):
         return []
     try:
+        if not where.is_dir():
+            raise NotADirectoryError(f"{where} is not a folder")
+        if not os.path.lexists(where / arm):
+            return []
         store = importlib.import_module("poisson_prove.store").Store(where)
-        if arm not in store.runs() or not store.count(arm):
+        if arm not in store.runs():
+            raise FileNotFoundError(f"{where / arm} holds no manifest.json")
+        if not store.count(arm):
             return []
         rows = []
         for row in store.read(arm).to_dict("records"):

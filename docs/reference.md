@@ -889,30 +889,55 @@ condition, the seed and the call's position among that tool's calls. Make the wr
 recording and for every replay from the same condition, settings, hunt and case, and call it
 on the same seed: each call then meets the same change.
 
-**The record.** `wrapped.last` is a `Reapplied`, the record of the latest call, and `to_dict()`
-gives it as plain data with seven keys: `schema`, `condition` (the canonical name), `seed`,
-`changes` (one entry per change, saying whether it applied and on which call), `calls` (every
-tool call in order, with the change that landed on it), `landed` (true when every change
-applied) and `limits`. `limits` lists what the run could not hold fixed: `held elsewhere` when
-a tool the condition names is also held by something Break could not replace, so that calls
-through it miss the run, and `threads` when calls of a tool the condition names came from more
-than one thread, so that their order is the agent's own. The record holds no argument, no
-result, no planted word and no path. `wrapped.reached` says how each tool is reached, as
-`doctor` does, once a call has run.
+**The wrapper.** A `Conditioned` has `condition`, `last` and `reached`. `condition` is the
+condition's canonical name; while a fault word the catalogue does not hold yet waits on the
+first call, it is the name as it was given. `last` is the record of the latest call that
+opened a run, and `reached` says how each tool is reached, as `doctor` does: a tuple of
+`poisson_break.apply.Reached`, one for each `[tools]` line that is not `off`, as the latest
+call found them. Before the first call both are `None`: `reached` until a call has reached the
+tools, and `last` until a call has opened a run.
+
+**The record.** `wrapped.last` is a `Reapplied`, frozen, and `to_dict()` gives it as plain
+data. A `Reapplied` has `schema`, `condition`, `seed`, `changes`, `calls`, `landed` and
+`limits`, and `to_dict()` gives them as seven keys in that order. `schema` is the shape's name,
+`condition` the canonical name and `seed` the call's seed. `changes` has one entry per change,
+in the condition's order, saying whether it applied and on which call: a tuple of
+`poisson_break.records.Applied`, and in plain data a list. Each of its `changes` has
+`surface`, `tool`, `fault`, `call`, `applied` and `applied_call`. `call` is the change's call
+as its name writes it (`#1`, `~0.5`, or `None`), and `applied_call` the number of the call it
+first landed on, or `None` when it did not apply. `calls` has every tool call in order: a
+tuple of `poisson_break.records.Call`, and in plain data a list. Each of its `calls` has
+`tool`, `call`, `change` and `real_ran`. `call` is the call's number for its tool, from 1,
+`change` the name of the change that landed on it or `None`, and `real_ran` whether the real
+tool ran. `landed` is true when every change applied. `limits` lists what the run could not
+hold fixed: `held elsewhere` when a tool the condition names is also held by something Break
+could not replace, so that calls through it miss the run, and `threads` when calls of a tool
+the condition names came from more than one thread, so that their order is the agent's own; in
+plain data it is a list. The record holds no argument, no result, no planted word and no path.
 
 The record's shape is named `poisson_break.reapplied/1`, and it is stable: within one schema
-number no key is renamed or removed, and keys are only added.
+number no key is renamed or removed, and keys are only added. The module holds both names:
+`REAPPLIED_SCHEMA` is the shape's name, `poisson_break.reapplied/1`, the record's `schema`, and
+`REAPPLIED_KEY` is the key a returned Episode's `meta` holds the record under,
+`poisson_break_reapplied`.
 
-**`chosen(finding, *, case=None)`** reads a finding's file and gives a `Chosen`: the finding's
-number, `hunt`, `condition`, `cases` and `judged_by`, and the `case` and `seed` it is replayed
-on, which are the ones `poisson-break replay` picks. With no `case`, that is the first of the
-finding's cases with the most failed runs, on the seed of its first failed run; with a `case`,
-that case on the seed of its first run. `seed_from` says which: `first failed run` or
-`first run`. The seed is read from the hunt's store, so it is there when the file is the
-hunt's own `break-runs/<hunt>/findings/<n>.toml`; a copy of the file anywhere else carries no
-seed, `seed` is `None`, and you pick one. `pinnable` says whether `conditioned` takes the
-condition, and `why_not` gives the reason when it does not. `chosen` runs nothing, loads no
-agent and no settings, and writes nothing.
+**`chosen(finding, *, case=None)`** reads a finding's file and gives a `Chosen`, frozen. A
+`Chosen` has `finding`, `hunt`, `condition`, `cases`, `judged_by`, `case`, `seed`,
+`seed_from`, `pinnable` and `why_not`. `finding` is the finding's number; `hunt`, `condition`,
+`cases` and `judged_by` are as the file holds them. `case` and `seed` are the case and seed it
+is replayed on, which are the ones `poisson-break replay` picks. With no `case`, that is the
+first of the finding's cases with the most failed runs, on the seed of its first failed run;
+with a `case`, that case on the seed of its first run. `seed_from` says which: `first failed
+run` or `first run`. The seed is read from the hunt's store, so it is there when the file is
+the hunt's own `break-runs/<hunt>/findings/<n>.toml`, given by any path to it, a relative one
+read from the folder the process runs in; a copy of the file anywhere else carries no seed. A
+store that holds no run of the case to take a seed from gives none either. With no seed,
+`seed` and `seed_from` are both `None`, and you pick one. A store beside the finding that is
+there and cannot be read is refused, `unknown finding`: `chosen` never gives a seed it could
+not check. `pinnable` says whether `conditioned` takes the condition, judged from its name.
+`why_not` is `None` when it does, and otherwise the reason: `bad condition`, `not a tool
+change` or `unknown change`. `chosen` runs nothing, loads no agent and no settings, and writes
+nothing.
 
 **Tool changes only.** A condition holding an input, surroundings, conversation or model change
 is refused: those are not applied from around a call, and applying only the tool changes of
@@ -923,10 +948,16 @@ on every run, the replays among them.
 
 Every refusal of the module is a `ReapplyError`, a `ValueError` of one line with a `reason`:
 `bad target`, `already conditioned`, `bad condition`, `not a tool change`, `unknown change`,
-`no marker`, `no settings`, `tool refused`, `bad seed`, `already running`, `stopped`,
-`unknown finding`, or `unknown case`. `unknown change` is a name this version's catalogue does
-not hold: a condition recorded with a later Break needs that Break, and a fault of your own is
-registered from a module the agent imports.
+`no marker`, `no settings`, `tool refused`, `bad seed`, `already running`, `stopped`, `unknown
+finding`, or `unknown case`. `unknown change` is a name this version's catalogue does not hold:
+a condition recorded with a later Break needs that Break, and a fault of your own is registered
+from a module the agent imports. A `ReapplyError` has `reason`, `suggestion` and `tool`.
+`suggestion` is the nearest valid condition name when the catalogue has one, and `None`
+otherwise; `tool` is the tool a refused tool line or a stopped call names, and `None`
+otherwise. Where the refusal comes from something Break raised, that is its `__cause__`: the
+catalogue's `ChangeError` for a name it does not read (`bad condition`, but for a name that is
+not text and the empty name) and for `unknown change`, the loader's `SettingsError` for `no
+settings`, the `ToolRefused` for `tool refused`, and what stopped the run for `stopped`.
 
 ## How Break prints
 
@@ -1070,12 +1101,12 @@ entries, no field or key listed here is renamed or removed, and others are only 
 
 Prove (`poisson-prove`) and Trace (`poisson-trace`), each from a lowest version up, with no
 upper bound: `poisson-prove>=0.6.0` and `poisson-trace>=0.1.0; python_version < "3.14"`. Break's
-lowest Prove is 0.6.0, the first Prove whose stability page promises the store names Break
-reads. It is no lower than the Prove Trace asks for, so every Prove Break takes, Trace
-takes too, and one environment holds one Prove for all three tools. A lowest version rises only
-in the Break release that starts reading something a newer Prove or Trace adds.
-`pip install poisson-break` installs both from PyPI, and with uv the line is
-`uv pip install poisson-break`.
+lowest Prove is 0.6.0, the first Prove whose stability page promises `Store`, `Store.read`,
+`Store.manifest` and `config_hash`, which Break reads. It is no lower than the Prove Trace asks
+for, so every Prove Break takes, Trace takes too, and one environment holds one Prove for all
+three tools. A lowest version rises only in the Break release that starts reading something a
+newer Prove or Trace adds. `pip install poisson-break` installs both from PyPI, and with uv the
+line is `uv pip install poisson-break`.
 
 The Python condition on Trace is there because Trace runs on Python 3.11 to 3.13. On Python
 3.14 an installer takes Break and Prove and leaves Trace out; `confirm` and `recheck` then
