@@ -28,13 +28,13 @@ classifiers = [
     "Topic :: Software Development :: Testing",
     "Typing :: Typed",
 ]
-# Prove and Trace are real dependencies, each a floor with no upper bound. Break's Prove floor is
-# 0.6.0, the first Prove whose stability page promises the store names Break reads; it is no
-# lower than the one Trace declares, so every Prove Break takes, Trace takes too, and one
-# environment holds one Prove for all three tools. The Trace floor is the oldest Trace whose
-# `fix-check` document Break reads; a later Trace that changes that document changes its schema
-# name, and `confirm` and `recheck` refuse it before any run. A floor rises only in the release
-# that starts reading what a newer Prove or Trace adds.
+# Prove and Trace are real dependencies, each a floor with no upper bound. Break's Prove floor
+# is 0.6.0, the first Prove whose stability page promises `Store` and `config_hash`, which
+# Break reads; it is no lower than the one Trace declares, so every Prove Break takes, Trace
+# takes too, and one environment holds one Prove for all three tools. The Trace floor is the
+# oldest Trace whose `fix-check` document Break reads; a later Trace that changes that
+# document changes its schema name, and `confirm` and `recheck` refuse it before any run. A
+# floor rises only in the release that starts reading what a newer Prove or Trace adds.
 #
 # Trace runs on Python 3.11 to 3.13, so its requirement carries the marker: on Python 3.14 an
 # installer takes this Break without Trace, where with no marker pip would go back to an older
