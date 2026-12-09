@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.3
+## 0.3.3 (2026-12-09)
 
 `poisson_break.reapply` refuses as its reference says, and the reference lists everything the
 module makes public. No command, file format or printed line changed.
