@@ -168,9 +168,9 @@ def init(folder: Path, *, object_format: str | None = None) -> Repo:
 
 def desk_project(where: Path, outside: Path, case_list: Sequence[Mapping[str, Any]] | None = None,
                  **settings: Any) -> Project:
-    """The desk project in the folder `where`: `break.toml` and `cases.jsonl` as the commands' tests write them, the cases
-    `WEAK_TO_ERROR` unless others are given. Its home and the targets' run log are in `outside`, which is no part of
-    any repository a test builds."""
+    """The desk project in the folder `where`: `break.toml` and `cases.jsonl` as the commands' tests write them,
+    the cases `WEAK_TO_ERROR` unless others are given. Its home and the targets' run log are in `outside`, which is
+    no part of any repository a test builds."""
     where.mkdir(parents=True, exist_ok=True)
     outside.mkdir(parents=True, exist_ok=True)
     (outside / "home").mkdir(exist_ok=True)
@@ -457,9 +457,9 @@ def words_in(text: str, words: Sequence[str]) -> list[str]:
 
 
 __all__ = [
-    "COMMIT_KEYS", "CONFIRMED_CASES", "CONFIRMED_SETTINGS", "ERROR", "FORMS", "GIT", "KEYS_0_3_3", "LATER_KEYS", "LOUD", "PREFIX", "REMOVED", "SET",
-    "SLEEP_SECONDS", "WHY_NOT", "Call", "Repo", "Shim", "as_0_3_3", "commit_of", "control", "desk_plain",
-    "desk_project", "desk_repo", "every_file", "git", "hunt_file", "hunt_path", "init", "keys_anywhere", "make",
-    "no_commit", "no_git_path", "quiet_env", "real_git", "reopen", "run_some", "same_folder", "shut_out", "strict",
-    "terminal_on_stdin", "with_a_finding", "words_in", "write_hunt_file",
+    "COMMIT_KEYS", "CONFIRMED_CASES", "CONFIRMED_SETTINGS", "ERROR", "FORMS", "GIT", "KEYS_0_3_3", "LATER_KEYS",
+    "LOUD", "PREFIX", "REMOVED", "SET", "SLEEP_SECONDS", "WHY_NOT", "Call", "Repo", "Shim", "as_0_3_3", "commit_of",
+    "control", "desk_plain", "desk_project", "desk_repo", "every_file", "git", "hunt_file", "hunt_path", "init",
+    "keys_anywhere", "make", "no_commit", "no_git_path", "quiet_env", "real_git", "reopen", "run_some", "same_folder",
+    "shut_out", "strict", "terminal_on_stdin", "with_a_finding", "words_in", "write_hunt_file",
 ]

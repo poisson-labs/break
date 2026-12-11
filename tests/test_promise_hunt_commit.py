@@ -10,8 +10,9 @@ Invariants held here:
            `poisson_break.hunt.COMMIT_WHY_NOT`, in order, and that tuple is the four words; it says the list is closed,
            that a hunt without the key was made before 0.3.4, and that the schema is `poisson_break.hunt/1`. The code
            to the page: the `commit` written in a repository, in a folder in none, before a first commit, with no git
-           and under a failing git holds exactly the page's three keys and, where `why_not` is not null, one of the
-           page's words; a `later_commits` entry holds exactly the page's four keys.
+           and under a git whose status fails, that answers no commit id or that sleeps past the limit holds exactly
+           the page's three keys and, where `why_not` is not null, one of the page's words; a `later_commits` entry
+           holds exactly the page's four keys.
 - BK19.21  "A hunt's runs, stored on Prove" holds the part "The commit a hunt ran on." and its line for `hunt.json`
            names the commit; the changelog's section for 0.3.4 stands above 0.3.3's, is the first while it is undated,
            and names `commit`, `later_commits` and `poisson_break.hunt/1`; none of the added text holds a word the
@@ -163,12 +164,29 @@ def _under_a_failing_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any
     return commit_of(proj)
 
 
+def _under_a_git_that_answers_no_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    _, proj = desk_repo(tmp_path)
+    Shim(tmp_path / "shim", "no_id").put_first(monkeypatch)
+    make(proj)
+    return commit_of(proj)
+
+
+def _under_a_git_that_sleeps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    _, proj = desk_repo(tmp_path)
+    monkeypatch.setattr(hunt(), "_GIT_SECONDS", 1)
+    Shim(tmp_path / "shim", "sleep").put_first(monkeypatch)
+    make(proj)
+    return commit_of(proj)
+
+
 WRITTEN = {
     "in a repository": (_in_a_repository, None),
     "in no repository": (_in_no_repository, "not a git repository"),
     "before a first commit": (_before_a_first_commit, "no commit yet"),
     "with no git": (_with_no_git, "git not found"),
-    "under a failing git": (_under_a_failing_git, "git failed"),
+    "under a git whose status fails": (_under_a_failing_git, "git failed"),
+    "under a git that answers no commit id": (_under_a_git_that_answers_no_id, "git failed"),
+    "under a git that sleeps past the limit": (_under_a_git_that_sleeps, "git failed"),
 }
 
 

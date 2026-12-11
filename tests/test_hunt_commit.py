@@ -15,9 +15,10 @@ Invariants held here:
            was read, and when it prints what is no commit id; the hunt is made each time. The sleeping git is killed
            within three limits and a margin. A git that writes to its error stream and answers gives the real reading,
            and none of its line is in what Break prints or raises.
-- BK19.6   `clean`, case by case: tracked changes, staged only, deleted and a mode changed make it false; untracked,
-           ignored and touched-but-the-same files leave it true; a submodule's own untracked files leave it true and
-           the submodule on another commit makes it false. `sha` is `HEAD` and `why_not` null throughout.
+- BK19.6   `clean`, case by case: tracked changes, staged only (left as staged, or put back), deleted and a mode
+           changed make it false; untracked, ignored and touched-but-the-same files leave it true; a submodule's own
+           untracked files leave it true and the submodule on another commit makes it false. `sha` is `HEAD` and
+           `why_not` null throughout.
 - BK19.7   The hunt's own folder does not count: inside the repository and not ignored, it is untracked, and a second
            hunt reads `clean` true.
 - BK19.8   A detached `HEAD`: `sha` is the commit checked out, not the branch's tip, and no value names the branch.
@@ -253,6 +254,12 @@ def _edited(tmp_path: Path, repo: Repo) -> None:
     repo.edit()
 
 
+def _staged(tmp_path: Path, repo: Repo) -> None:
+    repo.edit()
+    repo.git("add", "notes.txt")
+    assert repo.git("diff", "--quiet", check=False).returncode == 0, "the working tree differs from the index"
+
+
 def _staged_and_put_back(tmp_path: Path, repo: Repo) -> None:
     repo.edit()
     repo.git("add", "notes.txt")
@@ -296,6 +303,7 @@ def _submodule_other_commit(tmp_path: Path, repo: Repo) -> None:
 
 CLEAN_CASES = {
     "a tracked file edited": (_edited, False),
+    "a change staged, the file as staged": (_staged, False),
     "a change staged and the file put back": (_staged_and_put_back, False),
     "a tracked file deleted": (_deleted, False),
     "a tracked file's mode changed": (_mode_changed, False),
