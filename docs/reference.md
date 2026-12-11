@@ -480,7 +480,7 @@ A hunt is a folder. Every run in it is a row of a Prove run, so Prove's `report`
 ```text
 break-runs/
   refund-agent-1/              the hunt, named by you or numbered from the target's name
-    hunt.json                  the settings as resolved, how each tool was reached, the stages run, which run is which arm
+    hunt.json                  the settings as resolved, the commit it ran on, how each tool was reached, the stages run, which run is which arm
     proposals.jsonl            what a search proposed (written by the search, not here)
     candidates.json            the candidates a hunt hands to confirm, best first
     confirm.json               each confirm stage's design, written before its first run
@@ -523,6 +523,26 @@ again where any of that differs adds the new answer and the time to `later_reach
 starts its first run under it, as `later_settings` holds settings that changed. The schema stays
 `poisson_break.hunt/1`, each line's `at` is in `settings` too, and a run's record says nothing of
 how a tool was reached: a tool wrapped at load writes the record a wrapped tool writes.
+
+**The commit a hunt ran on.** A new hunt's `hunt.json` holds `commit`, beside `settings`, with
+three keys: `sha`, the full id of `HEAD` in lower-case hex (40 characters, or 64 in a
+repository made with SHA-256 objects); `clean`, `true` when no tracked file differs from
+`HEAD` and `false` when one does; and `why_not`, `null` when there is a commit. The repository
+is the one holding the folder the command runs in, the folder that holds `break.toml`, from
+wherever that folder sits in it; the hunt's own folder and the `output` setting play no part.
+Untracked and ignored files do not count, nor does what a submodule holds untracked; every
+tracked file counts, anywhere in the repository, a hunt folder you have committed among them.
+A detached `HEAD` is the commit checked out. When there is no commit to name, `sha` and `clean`
+are `null` and `why_not` says why: "not a git repository" for a folder in no repository,
+"no commit yet" for a repository before its first commit, "git not found" when no git is on
+the path or it cannot be started, and "git failed" when git did not answer within ten seconds
+or answered something else. Git is optional: a hunt never stops, refuses or prints a line for
+want of it, and its own error output is dropped. Break runs only `rev-parse` and `status`, with
+no prompt and no network, and writes nothing into the repository. `commit` is written once,
+when the hunt is made. A hunt opened again reads the commit once, before its first run, and
+when that differs from the last one recorded it adds an entry to `later_commits`, a list absent
+until then, whose entries hold `at` (the time, UTC) and the same `sha`, `clean` and `why_not`;
+`commit` stays as the hunt was made. The schema stays `poisson_break.hunt/1`.
 
 **Opening a hunt runs nothing, and refuses what could not work.** `open_hunt` makes the folder
 and writes `hunt.json`. Before it makes anything it refuses, in one line each: a control stage
@@ -1096,6 +1116,17 @@ its `changes` has `surface` and `name`, and with `--labels` also `labels`, the l
 Break's table gives that change, empty where it gives none. Each of a change's `labels` has
 `scheme`, `id`, `title` and `source`. Within `poisson_break.catalog-result/1`, and for `CATALOG`'s
 entries, no field or key listed here is renamed or removed, and others are only added.
+
+**The commit in `hunt.json`.** A hunt's `hunt.json`, named by its first key, `schema`, as
+`poisson_break.hunt/1`, holds `commit`: the commit the hunt was made on, with `sha`, `clean` and
+`why_not`. Either `sha` is the commit's full id, `clean` is `true` or `false` and `why_not` is
+`null`, or `sha` and `clean` are `null` and `why_not` is one of "not a git repository",
+"no commit yet", "git not found" and "git failed". That list of words is closed: a fifth would
+come only with a new number. A hunt with no `commit` key was made before Break 0.3.4, and its
+commit is not recorded. `later_commits`, when present, lists what later runs of the hunt ran
+on, each entry with `at`, `sha`, `clean` and `why_not`; read `commit` for the commit the hunt
+was made on. Within `poisson_break.hunt/1` no key listed here is renamed or removed, and keys
+are only added.
 
 ## What it depends on
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.4
+
+A hunt records the commit it ran on, so a test made from one of its findings can check the
+code before a fix against the code after it. No command, option or printed line changed.
+
+- **`hunt.json` gains `commit`.** A new hunt holds the `HEAD` of the repository holding the
+  folder the command runs in, as `sha` (the full id), `clean` (whether any tracked file differs
+  from it; untracked and ignored files do not count) and `why_not`, which is `null` when there
+  is a commit and otherwise one of four words: not a git repository, no commit yet, git not
+  found, git failed. It is written once, when the hunt is made.
+- **`hunt.json` gains `later_commits`.** A hunt opened again reads the commit before its first
+  run and, when it differs from the last one recorded, adds an entry with `at` and the same
+  three keys. A hunt made by an earlier version has no `commit` and is never given one; its
+  first run under this version adds a `later_commits` entry.
+- **Git is optional.** With no git, or one that fails or takes more than ten seconds, a hunt
+  runs and prints exactly what it does with git, and the reading says why there is no commit.
+  Break runs only `git rev-parse` and `git status`, with no prompt and no network, and writes
+  nothing into the repository.
+- **The schema id does not change.** The file stays `poisson_break.hunt/1`, as keys are only
+  added; earlier versions of Break read a hunt this version writes.
+
 ## 0.3.3 (2026-12-09)
 
 `poisson_break.reapply` refuses as its reference says, and the reference lists everything the
