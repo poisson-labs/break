@@ -470,8 +470,7 @@ class Hunt:
 
     def __init__(self, *, name: str, folder: Path, settings: Settings,
                  cases: tuple[Mapping[str, Any], ...], target: Target, plan: HuntPlan,
-                 listed: tuple[str, ...], capabilities: Capabilities,
-                 commit: dict[str, Any] | None = None) -> None:
+                 listed: tuple[str, ...], capabilities: Capabilities) -> None:
         search = settings.search
         held: dict[str, Any] = {
             "name": name,
@@ -497,7 +496,7 @@ class Hunt:
             "_since": {},
             # The commit this opening of the hunt runs on, read once: a new hunt holds the
             # reading it was made with; a hunt opened again reads it before its first run.
-            "_commit": [] if commit is None else [commit],
+            "_commit": [],
         }
         for field, value in held.items():
             object.__setattr__(self, field, value)
@@ -911,8 +910,12 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
             about["reached"] = reached
         _write_file(folder, about)
     assert name is not None
-    return Hunt(name=name, folder=folder, settings=settings, cases=held, target=target,
-                plan=plan, listed=listed, capabilities=capabilities, commit=commit)
+    opened = Hunt(name=name, folder=folder, settings=settings, cases=held, target=target,
+                  plan=plan, listed=listed, capabilities=capabilities)
+    if commit is not None:
+        # A hunt made here runs on the reading it was made with and takes no second one.
+        opened._commit.append(commit)
+    return opened
 
 
 def _same_hunt(data: Mapping[str, Any], settings: Settings, ids: tuple[str, ...],
