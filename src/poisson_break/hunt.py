@@ -32,6 +32,13 @@ The tenth is judged over the runs this opening of the hunt has stored in the arm
 stored ten, so a hunt opened again after the cause is mended goes on from where it stopped.
 Ctrl-C passes through as it is. ``HuntError`` is this module's own refusal, before any run.
 
+**The commit a hunt ran on.** A new hunt's ``hunt.json`` holds ``commit``: the ``HEAD`` of the
+repository holding the folder the process runs in, whether any tracked file differs from it,
+and, when there is no commit to name, why not (``COMMIT_WHY_NOT``). It is written once. A hunt
+opened again reads the commit once, before its first run, and adds an entry to
+``later_commits`` when it differs from the last one recorded. Git is optional: without it, or
+with one that fails, the hunt runs the same and the reading says why.
+
 **A way in** is any object with the shape of ``Target``. ``RolloutTarget`` is the first: a plain
 Prove target, ``(cfg, seed) -> Episode``, whose tools are wrapped with
 ``poisson_break.apply.wrap``. ``load_target`` makes one from the settings.
@@ -130,6 +137,18 @@ SEARCH_STAGES: Final = ("search", "shrink")
 
 REASONS: Final = ("runs", "dollars", "hours", "not counted", "refused", "tools")
 """Why a stage stopped short, as ``HuntStopped.reason`` says it."""
+
+COMMIT_WHY_NOT: Final = ("not a git repository", "no commit yet", "git not found", "git failed")
+"""Why ``hunt.json``'s ``commit`` holds no commit, as its ``why_not`` says it: a closed list."""
+
+# How long one run of git may take, in seconds, before it is killed and the reading is
+# "git failed". Read at each run, not bound once.
+_GIT_SECONDS = 10
+# Variables that would point git at another repository than the folder's own: a hunt started
+# from inside a git hook still reads the repository of the folder it runs in.
+_GIT_ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+                  "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE")
+_COMMIT_ID = re.compile(rb"([0-9a-f]{40}|[0-9a-f]{64})\n?")
 
 _BUDGETED = ("control", "search", "shrink")
 _HUNT_FILE = "hunt.json"
@@ -429,7 +448,7 @@ class Hunt:
 
     __slots__ = ("name", "folder", "store", "proposals", "settings", "cases", "target", "plan",
                  "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
-                 "_since")
+                 "_since", "_commit")
 
     name: str
     folder: Path
@@ -447,6 +466,7 @@ class Hunt:
     _env: Mapping[str, tuple[Any, ...]]
     _read: dict[str, list[_Kept]]
     _since: dict[str, list[int]]
+    _commit: list[dict[str, Any]]
 
     def __init__(self, *, name: str, folder: Path, settings: Settings,
                  cases: tuple[Mapping[str, Any], ...], target: Target, plan: HuntPlan,
@@ -474,6 +494,9 @@ class Hunt:
             # For each arm, how many runs this opening of the hunt has stored in it and how
             # many of those were not counted: what the tenth is judged over.
             "_since": {},
+            # The commit this opening of the hunt runs on, read once: a new hunt holds the
+            # reading it was made with; a hunt opened again reads it before its first run.
+            "_commit": [],
         }
         for field, value in held.items():
             object.__setattr__(self, field, value)
@@ -651,6 +674,84 @@ def latest_hunt(settings: Settings) -> str | None:
     return max(found)[1] if found else None
 
 
+# --- the commit a hunt ran on --------------------------------------------------------------
+
+
+def _no_commit(why: str) -> dict[str, Any]:
+    return {"sha": None, "clean": None, "why_not": why}
+
+
+def _commit_reading() -> dict[str, Any]:
+    """The commit of the repository holding the folder this process runs in, as ``hunt.json``
+    holds it: ``sha`` (the full id of ``HEAD``), ``clean`` (no tracked file differs from it)
+    and ``why_not`` (one of ``COMMIT_WHY_NOT`` when there is no commit to name).
+
+    Git is optional, and nothing here raises, prints or stops a hunt. At most three runs of
+    git, each with no shell, no input, no prompt, its own error stream taken and dropped, and a
+    time limit of ``_GIT_SECONDS``. Untracked and ignored files do not count, nor does what a
+    submodule holds untracked. ``--no-optional-locks`` keeps ``status`` from rewriting the
+    index, so the repository is only read."""
+    import shutil
+    import subprocess
+
+    git = shutil.which("git")
+    if git is None:
+        return _no_commit("git not found")
+    try:
+        folder = os.getcwd()
+    except OSError:
+        # The folder this process runs in is gone, so no repository holds it.
+        return _no_commit("not a git repository")
+    env = {key: value for key, value in os.environ.items() if key not in _GIT_ELSEWHERE}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+
+    def run(*words: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(
+            [git, "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", folder, *words],
+            stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=_GIT_SECONDS,
+            check=False)
+
+    try:
+        inside = run("rev-parse", "--is-inside-work-tree")
+        if inside.returncode < 0:
+            return _no_commit("git failed")
+        if inside.returncode != 0 or inside.stdout.strip() != b"true":
+            return _no_commit("not a git repository")
+        head = run("rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+        if head.returncode == 1 and not head.stdout:
+            return _no_commit("no commit yet")
+        found = _COMMIT_ID.fullmatch(head.stdout)
+        if head.returncode != 0 or found is None:
+            return _no_commit("git failed")
+        status = run("status", "--porcelain=v1", "--untracked-files=no",
+                     "--ignore-submodules=untracked")
+        if status.returncode != 0:
+            return _no_commit("git failed")
+    except subprocess.TimeoutExpired:
+        return _no_commit("git failed")
+    except OSError:
+        # A git on the path that cannot be started.
+        return _no_commit("git not found")
+    except subprocess.SubprocessError:
+        return _no_commit("git failed")
+    return {"sha": found.group(1).decode("ascii"), "clean": not status.stdout,
+            "why_not": None}
+
+
+_COMMIT_KEYS = ("sha", "clean", "why_not")
+
+
+def _recorded(value: object, *, at: bool = False) -> dict[str, Any] | None:
+    """A commit as ``hunt.json`` holds it, made ready to compare with a reading: its three keys
+    (a ``later_commits`` entry less its ``at``), or ``None`` for anything of another shape,
+    which reads as "not recorded" and differs from every reading."""
+    keys = {*_COMMIT_KEYS, "at"} if at else set(_COMMIT_KEYS)
+    if not isinstance(value, dict) or set(value) != keys:
+        return None
+    return {key: value[key] for key in _COMMIT_KEYS}
+
+
 # --- what is refused before a hunt is made -------------------------------------------------
 
 
@@ -760,7 +861,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     (``SettingsError``); a tool the way in lists with no line in ``[tools]``, and a check that
     cannot be loaded or called, are each a ``HuntError``; a ``[vary]`` entry the way in cannot
     make is ``NeedsAdapter``, naming the change; a stand-in a session refuses is
-    ``ToolRefused``. A new hunt then has its folder and its ``hunt.json``.
+    ``ToolRefused``. A new hunt then has its folder and its ``hunt.json``, which holds the
+    commit of the folder this process runs in; a hunt opened again runs no git here.
 
     A hunt that is there is opened under the settings handed in, which apply from then on, so a
     raised cap lets a stopped hunt go on. Its seed and its case ids must be the hunt's own."""
@@ -785,8 +887,10 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     listed, capabilities = _asked_of(target, settings)
     _loads(settings, _tool_lines(settings.tools), capabilities)
 
+    commit: dict[str, Any] | None = None
     if not existing:
         folder, name = _make_folder(root, name, settings)
+        commit = _commit_reading()
         made = datetime.datetime.now(datetime.UTC)
         others = [when for when, other in _hunts(root) if other != name]
         if others and made <= max(others):
@@ -796,6 +900,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
             "name": name,
             "created": made.isoformat(),
             "settings": _settings_data(settings),
+            "commit": dict(commit),
             "cases": list(ids),
             "stages": [],
             "arms": {},
@@ -805,8 +910,12 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
             about["reached"] = reached
         _write_file(folder, about)
     assert name is not None
-    return Hunt(name=name, folder=folder, settings=settings, cases=held, target=target,
-                plan=plan, listed=listed, capabilities=capabilities)
+    opened = Hunt(name=name, folder=folder, settings=settings, cases=held, target=target,
+                  plan=plan, listed=listed, capabilities=capabilities)
+    if commit is not None:
+        # A hunt made here runs on the reading it was made with and takes no second one.
+        opened._commit.append(commit)
+    return opened
 
 
 def _same_hunt(data: Mapping[str, Any], settings: Settings, ids: tuple[str, ...],
@@ -1300,6 +1409,25 @@ def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: st
                                      {"from": datetime.datetime.now(datetime.UTC).isoformat(),
                                       "reached": reached}]
             changed = True
+    if not hunt._commit:
+        # Read once for this opening, before its first run; a hunt made in this opening already
+        # holds the reading it was made with.
+        hunt._commit.append(_commit_reading())
+    reading = hunt._commit[0]
+    commits = data.get("later_commits")
+    if isinstance(commits, list) and commits:
+        last = _recorded(commits[-1], at=True)
+    elif "later_commits" not in data or isinstance(commits, list):
+        last = _recorded(data.get("commit"))
+    else:
+        last = None
+    if reading != last:
+        # The same for the commit it runs on. What it was made on stays in ``commit``; a hunt
+        # made before the commit was recorded is never given one.
+        data["later_commits"] = [*(commits if isinstance(commits, list) else []),
+                                 {"at": datetime.datetime.now(datetime.UTC).isoformat(),
+                                  **reading}]
+        changed = True
     if changed:
         _write_file(hunt.folder, data)
     if run_id in store.runs():
