@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.4
+## 0.3.4 (2026-12-11)
 
 A hunt records the commit it ran on, so a test made from one of its findings can check the
 code before a fix against the code after it. No command, option or printed line changed.
