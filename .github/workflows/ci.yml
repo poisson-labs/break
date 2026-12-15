@@ -1,11 +1,13 @@
-# On every pull request and every push to main: the test suite on Python 3.11, 3.12 and 3.13, in
-# two parts run side by side on each (the commands' tests, and ruff, mypy and every other test),
-# with the newest Prove and Trace that pip resolves; the same suite once more on Python 3.11 with
-# the oldest Prove and Trace that Break admits, so the lowest versions it declares are tested and
-# not only claimed; then a clean install of the wheel built from the tree into a fresh
-# environment outside the checkout, where the command is run, and with it every command the
-# README, the docs and the examples' page show, each page's program and each export recipe's
-# conversion (scripts/clean_install.py).
+# On every pull request and every push to main, and by hand: the test suite on Python 3.11 to
+# 3.14, in two parts run side by side on each (the commands' tests, and ruff, mypy and every
+# other test), with the newest Prove and Trace that pip resolves, and on 3.14 with no Trace, as
+# Break installs there; the same suite once more on Python 3.11 with every requirement at the
+# lowest version the project file declares, so those versions are tested and not only claimed;
+# a clean install of the wheel built from the tree into a fresh environment outside the
+# checkout, where the command is run, and with it every command the README, the docs and the
+# examples' page show, each page's program and each export recipe's conversion
+# (scripts/clean_install.py); and an install of the source distribution built from the tree,
+# with the first screen run from it.
 #
 # The suite itself runs under a guard that fails any connection the code under test makes
 # (tests/conftest.py), and carries the check that no statistic is computed locally
@@ -20,6 +22,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # by hand, on any branch: main can be checked again when something it depends on has a new
+  # release, with no commit
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
@@ -41,7 +46,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13"]
+        # 3.14 has no Trace (the requirement's marker leaves it out), so there the tests of the
+        # installed Trace hold what Break promises without one.
+        python: ["3.11", "3.12", "3.13", "3.14"]
         part: ["library", "commands"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -55,8 +62,16 @@ jobs:
           python -m venv .venv
           .venv/bin/python -m pip install --quiet -e ".[dev]"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - name: The Prove and Trace installed
-        run: python -c "import importlib.metadata as m; print('poisson-prove', m.version('poisson-prove')); print('poisson-trace', m.version('poisson-trace'))"
+      - name: The Prove and Trace installed, and no Trace on 3.14
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          import sys
+          found = {d.metadata["Name"]: d.version for d in m.distributions()}
+          print({name: found.get(name) for name in ("poisson-prove", "poisson-trace")})
+          assert "poisson-prove" in found
+          assert ("poisson-trace" in found) == (sys.version_info < (3, 14)), sys.version
+          PY
       - name: Ruff
         if: matrix.part == 'library'
         run: ruff check .
@@ -75,12 +90,13 @@ jobs:
           fi
 
   floors:
-    name: the ${{ matrix.part }} tests on 3.11 with the oldest Prove and Trace
+    name: the ${{ matrix.part }} tests on 3.11 with every lowest version
     runs-on: ubuntu-24.04
-    # Break requires Prove and Trace from a lowest version up, with no upper bound. The jobs
-    # above run with the newest of each; this one holds both at the lowest versions the project
-    # file declares, on the oldest Python, in the same two parts. When a lowest version rises
-    # in pyproject.toml, it rises here in the same change.
+    # Break requires each of its dependencies, and each tool the suite runs with, from a lowest
+    # version up, with no upper bound. The jobs above run with the newest of each; this one holds
+    # every one at the lowest version the project file declares, on the oldest Python, in the
+    # same two parts. When a lowest version rises in pyproject.toml, it rises here and in
+    # release.yml in the same change (tests/test_workflow_jobs.py).
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -93,19 +109,32 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
           python-version: "3.11"
-      - name: Install, with Prove and Trace held at the lowest versions
+      - name: Install, with every requirement held at its lowest version
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install --quiet -e ".[dev]" "poisson-prove==0.7.1" "poisson-trace==0.1.0"
+          .venv/bin/python -m pip install --quiet -e ".[dev]" \
+            "poisson-prove==0.7.1" "poisson-trace==0.1.0" \
+            "rich==14.2.0" "questionary==2.1.1" "prompt_toolkit==3.0.53" \
+            "pytest==9.1.1" "mypy==2.3.1" "ruff==0.16.7" "hatchling==1.27.0" "pyte==0.8.2" \
+            "packaging==24.2"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - name: The Prove and Trace installed are the lowest versions
+      - name: What is installed is the lowest version pyproject.toml declares, for each
         run: |
           python - <<'PY'
           import importlib.metadata as m
-          found = {name: m.version(name) for name in ("poisson-prove", "poisson-trace")}
+          import tomllib
+          from packaging.requirements import Requirement
+          project = tomllib.load(open("pyproject.toml", "rb"))["project"]
+          declared = [Requirement(r) for r in
+                      project["dependencies"] + project["optional-dependencies"]["dev"]]
+          lowest = {r.name: str(r.specifier).removeprefix(">=") for r in declared}
+          found = {name: m.version(name) for name in lowest}
           print(found)
-          assert found == {"poisson-prove": "0.7.1", "poisson-trace": "0.1.0"}, found
+          assert found == lowest, {n: (found[n], lowest[n]) for n in lowest if found[n] != lowest[n]}
           PY
+      - name: Ruff
+        if: matrix.part == 'library'
+        run: ruff check .
       - name: Mypy
         if: matrix.part == 'library'
         run: mypy
@@ -140,3 +169,32 @@ jobs:
       # with its own HOME. Then each page's marked commands, in a folder of the page's own.
       - name: Install the wheel in a fresh environment, run the command and every command the pages show
         run: python scripts/clean_install.py --wheel "$(ls dist/*.whl)" --work "$RUNNER_TEMP/clean-install"
+
+  sdist-install:
+    name: install of the source distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Build the source distribution
+        run: |
+          python -m pip install --quiet "hatchling>=1.27.0"
+          python -m hatchling build -t sdist -d dist
+      # pip builds the wheel from the source distribution alone, with the build requirements it
+      # names from PyPI: what an installer does where it takes no wheel.
+      - name: Install the source distribution in a fresh environment and run the first screen
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/python" -m pip install --quiet "$(ls "$PWD"/dist/*.tar.gz)"
+          "$RUNNER_TEMP/clean/bin/python" -m pip check
+          mkdir "$RUNNER_TEMP/desk" && cd "$RUNNER_TEMP/desk"
+          export PATH="$RUNNER_TEMP/clean/bin:$PATH"
+          poisson-break --version
+          poisson-break init --example desk
+          poisson-break hunt --yes
+          poisson-break confirm --yes

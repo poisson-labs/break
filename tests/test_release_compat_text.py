@@ -2,9 +2,11 @@
 the requirements, and CI's lanes.
 
 Invariants held here (release compatibility):
-- BK17.3   It runs at the floors and at the newest: CI keeps the suite on 3.11, 3.12 and 3.13 at the newest Prove and
-           Trace the resolver takes, and adds one lane on 3.11 at `poisson-prove==0.7.1` and `poisson-trace==0.1.0`,
-           inside the existing `ci.yml`; no workflow is added. (Whether the suite passes there is CI's to say.)
+- BK17.3   It runs at the floors and at the newest: CI keeps the suite on 3.11, 3.12, 3.13 and 3.14 at the newest
+           Prove and Trace the resolver takes (no Trace on 3.14), and adds one lane on 3.11 at
+           `poisson-prove==0.7.1` and `poisson-trace==0.1.0`, inside the existing `ci.yml`; no workflow is added.
+           (Whether the suite passes there is CI's to say. The other floors, and the release's jobs, are held in
+           `tests/test_workflow_jobs.py`.)
 - BK17.13  No line cites a private issue or the old pins: no file under `src`, `tests`, `docs`, `examples`,
            `scripts`, the README, or the changelog's next entry names the issue that lives only in Trace's private
            archive, or that archive; no page a user reads says Prove or Trace is pinned or at one exact version, or
@@ -267,11 +269,11 @@ def test_no_workflow_is_added() -> None:
     assert sorted(p.name for p in WORKFLOWS.iterdir()) == ["ci.yml", "release.yml"]
 
 
-def test_ci_runs_the_suite_on_3_11_to_3_13() -> None:
+def test_ci_runs_the_suite_on_3_11_to_3_14() -> None:
     jobs = _jobs((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
-    newest = [text for text in jobs.values() if re.search(r'python:\s*\["3\.11",\s*"3\.12",\s*"3\.13"\]', text)
+    newest = [text for text in jobs.values() if re.search(r'python:\s*\["3\.11",\s*"3\.12",\s*"3\.13",\s*"3\.14"\]', text)
               and "pytest" in text]
-    assert newest, "no job runs the suite on 3.11, 3.12 and 3.13"
+    assert newest, "no job runs the suite on 3.11, 3.12, 3.13 and 3.14"
 
 
 def test_ci_runs_the_suite_on_3_11_at_the_floors() -> None:

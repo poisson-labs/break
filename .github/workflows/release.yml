@@ -16,17 +16,21 @@
 #   required from a lowest version up with no upper bound, Trace alone under its Python marker;
 #   the wheel holds the package alone, and neither file an absolute path or a key. Kept
 #   as `dist`.
-# - tests: the suite on Python 3.11, 3.12 and 3.13, in the two parts CI runs it in, with ruff and
-#   mypy (.github/workflows/ci.yml).
+# - tests: the suite on Python 3.11 to 3.14, in the two parts CI runs it in, with ruff and mypy
+#   (.github/workflows/ci.yml).
+# - floors: the same suite on Python 3.11 with every requirement at the lowest version the
+#   project file declares, as CI runs it.
 # - clean-install: the built wheel installed into a fresh environment outside the checkout, the
 #   command run there and every command the README, the docs and the examples' page show
 #   (scripts/clean_install.py).
-# - testpypi: uploads `dist` to TestPyPI by trusted publishing; testpypi-check then checks
-#   TestPyPI serves those files byte for byte, and that Break installed from there, with PyPI
-#   for what it requires, runs the README's first screen.
-# - install-check: every lane of scripts/install_check.py on the built wheel, one job for each
+# - sdist-install: the built source distribution installed into a fresh environment, and the
+#   README's first screen run there.
+# - wheel-check: every lane of scripts/install_check.py on the built wheel, one job for each
 #   of Python 3.11 to 3.14: Break beside the packages it is used with, by pip and by uv, then
 #   used end to end.
+# - testpypi: once every job above has passed, uploads `dist` to TestPyPI by trusted publishing;
+#   testpypi-check then checks TestPyPI serves those files byte for byte, and that Break
+#   installed from there, with PyPI for what it requires, runs the README's first screen.
 # By hand on the tag (workflow_dispatch, version typed in):
 # - check, as above, and the version typed is the tag's.
 # - pypi-ready: a run on this tag's push passed every job; its `dist` is the one TestPyPI
@@ -72,6 +76,7 @@ concurrency:
 env:
   BUILD_VERSION: "1.6.1"
   TWINE_VERSION: "7.0.0"
+  UV_VERSION: "0.13.9"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 # bash with pipefail: a check piped through tee into the summary fails its step when it fails.
@@ -161,7 +166,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13"]
+        # 3.14 has no Trace (the requirement's marker leaves it out), so there the tests of the
+        # installed Trace hold what Break promises without one.
+        python: ["3.11", "3.12", "3.13", "3.14"]
         part: ["library", "commands"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -175,8 +182,73 @@ jobs:
           python -m venv .venv
           .venv/bin/python -m pip install --quiet -e ".[dev]"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - name: The Prove and Trace installed
-        run: python -c "import importlib.metadata as m; print('poisson-prove', m.version('poisson-prove')); print('poisson-trace', m.version('poisson-trace'))"
+      - name: The Prove and Trace installed, and no Trace on 3.14
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          import sys
+          found = {d.metadata["Name"]: d.version for d in m.distributions()}
+          print({name: found.get(name) for name in ("poisson-prove", "poisson-trace")})
+          assert "poisson-prove" in found
+          assert ("poisson-trace" in found) == (sys.version_info < (3, 14)), sys.version
+          PY
+      - name: Ruff
+        if: matrix.part == 'library'
+        run: ruff check .
+      - name: Mypy
+        if: matrix.part == 'library'
+        run: mypy
+      - name: Tests
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = commands ]; then
+            python -m pytest -q tests/test_commands_*.py tests/test_look_conformance.py
+          else
+            python -m pytest -q --ignore-glob='tests/test_commands_*.py' \
+              --ignore=tests/test_look_conformance.py
+          fi
+
+  floors:
+    name: the ${{ matrix.part }} tests on 3.11 with every lowest version
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["library", "commands"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.11"
+      - name: Install, with every requirement held at its lowest version
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --quiet -e ".[dev]" \
+            "poisson-prove==0.7.1" "poisson-trace==0.1.0" \
+            "rich==14.2.0" "questionary==2.1.1" "prompt_toolkit==3.0.53" \
+            "pytest==9.1.1" "mypy==2.3.1" "ruff==0.16.7" "hatchling==1.27.0" "pyte==0.8.2" \
+            "packaging==24.2"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: What is installed is the lowest version pyproject.toml declares, for each
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          import tomllib
+          from packaging.requirements import Requirement
+          project = tomllib.load(open("pyproject.toml", "rb"))["project"]
+          declared = [Requirement(r) for r in
+                      project["dependencies"] + project["optional-dependencies"]["dev"]]
+          lowest = {r.name: str(r.specifier).removeprefix(">=") for r in declared}
+          found = {name: m.version(name) for name in lowest}
+          print(found)
+          assert found == lowest, {n: (found[n], lowest[n]) for n in lowest if found[n] != lowest[n]}
+          PY
       - name: Ruff
         if: matrix.part == 'library'
         run: ruff check .
@@ -214,9 +286,74 @@ jobs:
       - name: Install the built wheel in a fresh environment, run the command and every command the pages show
         run: python scripts/clean_install.py --wheel "$(ls dist/*.whl)" --work "$RUNNER_TEMP/clean-install"
 
+  sdist-install:
+    name: install of the built source distribution
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      # pip builds the wheel from the source distribution alone, with the build requirements it
+      # names from PyPI: what an installer does where it takes no wheel.
+      - name: Install the source distribution in a fresh environment and run the first screen
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/python" -m pip install --quiet "$(ls "$PWD"/dist/*.tar.gz)"
+          "$RUNNER_TEMP/clean/bin/python" -m pip check
+          mkdir "$RUNNER_TEMP/desk" && cd "$RUNNER_TEMP/desk"
+          export PATH="$RUNNER_TEMP/clean/bin:$PATH"
+          poisson-break --version
+          poisson-break init --example desk
+          poisson-break hunt --yes
+          poisson-break confirm --yes
+
+  # Every lane of scripts/install_check.py on the wheel this run built, one job for each Python,
+  # with what it requires from PyPI: before the upload, so a wheel that does not install beside
+  # the packages it is used with uses up no version number on TestPyPI.
+  wheel-check:
+    name: install check of the built wheel on ${{ matrix.python }}
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: uv, at one version
+        run: |
+          python -m pip install --quiet "uv==$UV_VERSION"
+          uv --version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Every lane on the wheel
+        env:
+          PY: ${{ matrix.python }}
+          FOUND: ${{ steps.python.outputs.python-path }}
+        run: |
+          python scripts/install_check.py --wheel "$(ls dist/*.whl)" --work "$RUNNER_TEMP/wheel" \
+            --python "$PY" --interpreter "$PY=$FOUND" | tee -a "$GITHUB_STEP_SUMMARY"
+
   testpypi:
     if: github.event_name == 'push'
-    needs: [build, tests, clean-install]
+    needs: [build, tests, floors, clean-install, sdist-install, wheel-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment:
@@ -310,7 +447,7 @@ jobs:
         run: python .github/release/release_check.py index testpypi dist "${GITHUB_REF_NAME#v}" | tee -a "$GITHUB_STEP_SUMMARY"
 
   pypi:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.install_check_only
     needs: pypi-ready
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -329,9 +466,14 @@ jobs:
           github-token: ${{ github.token }}
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33  # v1.14.2
+        with:
+          # an upload that stopped after one of the two files can be run again: the file that is
+          # there is left, and the other goes up. pypi-check still holds PyPI's files to the
+          # build, byte for byte, so a file that was there and is not the build's is caught
+          skip-existing: true
 
   pypi-check:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.install_check_only
     needs: [pypi-ready, pypi]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -366,19 +508,18 @@ jobs:
           poisson-break hunt --yes
           poisson-break confirm --yes
 
-  # Every lane of scripts/install_check.py, on GitHub's runners, one job for each Python. On the
-  # tag's push: the wheel this run built, once TestPyPI has it, and what it requires from PyPI.
-  # By hand after pypi: the version as PyPI serves it. By hand with install_check_only: both,
-  # the wheel being the one the tag's own push run built. Nothing here publishes or asks for a
-  # token.
+  # Every lane of scripts/install_check.py, by hand only, one job for each Python. After pypi: the
+  # version as PyPI serves it. With install_check_only: that, and the wheel the tag's own push run
+  # built. (On the tag's push the wheel is checked by wheel-check, before the upload.) pypi is
+  # skipped with install_check_only, and a job that needs a skipped one is skipped too unless its
+  # own condition says otherwise, so this one says when it runs. Nothing here publishes or asks
+  # for a token.
   install-check:
     name: install check on ${{ matrix.python }}
-    needs: [testpypi, pypi]
+    needs: pypi
     if: >-
-      !cancelled() && (
-        (github.event_name == 'push' && needs.testpypi.result == 'success') ||
-        (github.event_name == 'workflow_dispatch' && !inputs.install_check_only && needs.pypi.result == 'success') ||
-        (github.event_name == 'workflow_dispatch' && inputs.install_check_only))
+      !cancelled() && github.event_name == 'workflow_dispatch' &&
+      (inputs.install_check_only || needs.pypi.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -388,8 +529,6 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.11", "3.12", "3.13", "3.14"]
-    env:
-      UV_VERSION: "0.13.9"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -406,15 +545,9 @@ jobs:
         id: which
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
           TYPED: ${{ inputs.version }}
           ONLY: ${{ inputs.install_check_only }}
         run: |
-          if [ "$EVENT" = push ]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-            echo "wheel-run=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           echo "version=$TYPED" >> "$GITHUB_OUTPUT"
           if [ "$ONLY" = true ]; then
             ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$TYPED" --jq '.object.type + " " + .object.sha')
@@ -445,7 +578,6 @@ jobs:
           python scripts/install_check.py --wheel "$(ls dist/*.whl)" --work "$RUNNER_TEMP/wheel" \
             --python "$PY" --interpreter "$PY=$FOUND" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Every lane on the version PyPI serves, once pip's index lists it and uv resolves it
-        if: github.event_name == 'workflow_dispatch'
         env:
           PY: ${{ matrix.python }}
           FOUND: ${{ steps.python.outputs.python-path }}
