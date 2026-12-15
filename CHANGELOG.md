@@ -2,8 +2,25 @@
 
 ## 0.3.5
 
-Break needs Prove 0.7.1 or later. No command, file format or printed line changed.
+The lines that hand you Trace's command print a short store path, the reference promises the
+target's own outcome word to other tools, and Break needs Prove 0.7.1 or later. No command,
+option or file format changed.
 
+- **A short store path on the `next:` lines (#23).** `findings N` and `recheck` end with the
+  `poisson-trace fix-check` command behind each finding. The path after `--store` is now taken
+  from the folder the command runs in when that folder holds the store, such as
+  `break-runs/desk-1/store`, so the line works from that folder. When the hunts are kept
+  elsewhere it is the full path, as before. The finding's file, its `trace` in Python, and
+  `trace` and `next` under `--json` keep the full path, for use from any folder.
+- **The pages show those lines.** "Reading a finding", "Checking a fix" and the examples' page
+  left them out, since each held a full path.
+- **`target_outcome` is promised.** The reference lists `meta["poisson_break"]["target_outcome"]`,
+  the outcome the target itself reported for a run, among what another tool may read. It also says
+  that `meta["poisson_break"]["failure"]["signals"]` is private, and gives a table of how Break's
+  failure kinds read in Trace.
+- **NOTICE corrected (#68).** Prove and Trace are required from a lowest version up, not pinned
+  to one. The packages that arrive through them are listed with their licences, in place of a
+  line that said Prove's NOTICE documents them.
 - **Prove 0.7.1 or later.** Break requires `poisson-prove>=0.7.1`, still with no upper bound: it
   is the first Prove that documents as public every Prove name Break imports, where `SweepSpec`
   and `executor.plan` were private before. `pip` and uv bring it in when they upgrade Break.
