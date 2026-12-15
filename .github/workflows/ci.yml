@@ -82,10 +82,12 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: |
+          # -rs: why each skipped test was skipped. --durations: where the time went.
+          show="-rs --durations=25"
           if [ "$PART" = commands ]; then
-            python -m pytest -q tests/test_commands_*.py tests/test_look_conformance.py
+            python -m pytest -q $show tests/test_commands_*.py tests/test_look_conformance.py
           else
-            python -m pytest -q --ignore-glob='tests/test_commands_*.py' \
+            python -m pytest -q $show --ignore-glob='tests/test_commands_*.py' \
               --ignore=tests/test_look_conformance.py
           fi
 
@@ -142,10 +144,12 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: |
+          # -rs: why each skipped test was skipped. --durations: where the time went.
+          show="-rs --durations=25"
           if [ "$PART" = commands ]; then
-            python -m pytest -q tests/test_commands_*.py tests/test_look_conformance.py
+            python -m pytest -q $show tests/test_commands_*.py tests/test_look_conformance.py
           else
-            python -m pytest -q --ignore-glob='tests/test_commands_*.py' \
+            python -m pytest -q $show --ignore-glob='tests/test_commands_*.py' \
               --ignore=tests/test_look_conformance.py
           fi
 
