@@ -10,7 +10,11 @@ the page:
   and for one not counted;
 - the kinds the page lists are exactly Break's own (`records.KINDS`) and the promoted signals'
   (`records.SIGNALS`), with `own:<word>` for the user's check;
-- the record's schema there is `poisson_break.run/1`, and the page states the additive rule.
+- the record's schema there is `poisson_break.run/1`, and the page states the additive rule;
+- the target's own word is at `meta["poisson_break"]["target_outcome"]`, a string, or `None` when it
+  reported none;
+- the signals beside the kind are named as not promised;
+- the table of how Break's kinds read in Trace gives each of Break's kinds once, and no other word.
 """
 
 from __future__ import annotations
@@ -42,6 +46,9 @@ def _part(lead: str) -> str:
 
 
 ROWS = "A row in a Prove store."
+WORD = "The target's own word."
+SIGNALS = "The signals are not promised."
+IN_TRACE = "How Break's kinds read in Trace."
 
 
 @pytest.fixture(autouse=True)
@@ -69,6 +76,29 @@ def test_the_kinds_the_page_lists_are_the_kinds_break_writes() -> None:
     assert words == [*records().KINDS, *records().SIGNALS, f"{records().OWN_PREFIX}<word>"], words
 
 
+def test_the_page_names_the_place_and_the_type_of_the_target_s_own_word() -> None:
+    part = _part(WORD)
+    assert '`meta["poisson_break"]["target_outcome"]` is a string' in part, part
+    assert "or `None`" in part, part
+
+
+def test_the_page_says_the_signals_are_not_promised_and_names_each() -> None:
+    part = _part(SIGNALS)
+    assert '`meta["poisson_break"]["failure"]["signals"]`' in part, part
+    assert "can change in any release" in part and "no other tool should read it" in part, part
+    assert all(f"`{word}`" in part for word in records().SIGNALS), part
+
+
+def test_the_table_of_trace_s_kinds_gives_each_of_break_s_kinds_once() -> None:
+    section = _section(PAGE.read_text(encoding="utf-8"), SECTION)
+    _, _, after = section.partition(f"**{IN_TRACE}**")
+    assert after, IN_TRACE
+    table = after.split("\n\n")[1].splitlines()
+    assert table[0] == "| Break's kind | Trace's kind |", table
+    words = [word for row in table[2:] for word in re.findall(r"`([^`]+)`", row.split("|")[1])]
+    assert sorted(words) == sorted([*records().KINDS, *records().SIGNALS, f"{records().OWN_PREFIX}<word>"]), words
+
+
 # ---------------------------------------------------------------------------
 # the store
 # ---------------------------------------------------------------------------
@@ -87,6 +117,19 @@ def test_a_stored_row_says_ok_failed_or_nothing_and_its_kind_is_where_the_page_s
     assert found == {"a": ("ok", None, "poisson_break.run/1"),
                      "b": ("failed", "crashed", "poisson_break.run/1"),
                      "c": (None, None, "poisson_break.run/1")}
+
+
+def test_a_stored_row_keeps_the_target_s_own_word_where_the_page_says(tmp_path: Path) -> None:
+    """Kept on an `ok` row and on a failed one; on a row whose kind is `failed` it is a word the settings list; and
+    `None` where the target raised before it reported one."""
+    h = open_new(tmp_path / "break-runs", fails={"outcomes": ["unresolved"]},
+                 cases=[case("a", outcome="resolved"), case("b", outcome="unresolved"), case("c", does="crash"),
+                        case("d", does="instrument")])
+    hunt().run_arm(h, "control", ["a", "b", "c", "d"], condition(""), repeats=1)
+    found = {row["case_id"]: (row["outcome"], _kind(row), row["meta"]["poisson_break"]["target_outcome"])
+             for row in rows(h, "control")}
+    assert found == {"a": ("ok", None, "resolved"), "b": ("failed", "failed", "unresolved"),
+                     "c": ("failed", "crashed", None), "d": (None, None, None)}
 
 
 def test_every_kind_a_failure_record_takes_is_one_the_page_lists() -> None:

@@ -38,12 +38,14 @@ names only, which a test holds by reading this file. It reads no key and opens n
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import functools
 import json
 import os
 import platform
 import random
+import shlex
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -137,6 +139,43 @@ def _ours(prog: str, *words: str) -> str:
     return look.command(prog, *(look.word(word) for word in words))
 
 
+def _from_here(store: Path) -> str | None:
+    """``store`` as a path from the folder the command runs in, when that folder holds it, else
+    ``None``. Folders are compared as the places they are, not by name, so one reached through a
+    symlink is the folder it leads to. A path of one word starts with ``./``: Trace's ``--store``
+    also takes the name of a store ``trace.toml`` names, and a name holds no slash. So does one
+    that opens with a dash, which would read as an option."""
+    if not store.is_absolute():
+        return None
+    with contextlib.suppress(OSError, RuntimeError):  # a loop of links, or a folder gone
+        for path in (store, store.resolve()):
+            for folder in path.parents:
+                short = path.relative_to(folder)
+                if ".." not in short.parts and folder.exists() and folder.samefile(Path()):
+                    bare = len(short.parts) > 1 and not str(short).startswith("-")
+                    return str(short) if bare else f"./{short}"
+    return None
+
+
+def _trace_line(call: _Call, command: str) -> str:
+    """Trace's command behind a finding, as its ``next:`` line prints it: the path after
+    ``--store`` short where :func:`_from_here` has one, and every other word as it was. Under
+    ``--json`` the command is left whole, so that a program can run it from any folder."""
+    if call.args.json:
+        return command
+    try:
+        words = shlex.split(command)
+    except ValueError:  # a finding's file edited into something a shell cannot read
+        return command
+    if "--store" not in words[:-1]:
+        return command
+    at = words.index("--store") + 1
+    short = _from_here(Path(words[at]))
+    if short is None:
+        return command
+    return shlex.join([*words[:at], short, *words[at + 1:]])
+
+
 def _n(count: int, noun: str) -> str:
     """A count and its noun, as every line says it: the noun singular for one."""
     return f"{look.fmt_count(count)} {noun if count == 1 else noun + 's'}"
@@ -195,6 +234,9 @@ class _Parser(argparse.ArgumentParser):
     def __init__(self, *args: Any, verb: str | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.verb = verb
+        # From Python 3.14 argparse colours the help it draws on a terminal, and --plain could
+        # not turn that off. The help is plain text on every Python.
+        self.color = False
 
     def parse_known_args(self, args: Any = None, namespace: Any = None) -> Any:
         """A verb's parser refuses words it does not know itself, where argparse would hand
@@ -1623,7 +1665,8 @@ def _one_finding(call: _Call, hunt: Any, finding: Any) -> look.Result:
             "finding": {field.name: _plain(getattr(finding, field.name))
                         for field in dataclasses.fields(finding)}}
     return look.Result("ok", f"finding {finding.number}: {finding.condition}", detail=detail,
-                       nexts=(replay, finding.trace), schema=_schema("findings"), data=data)
+                       nexts=(replay, _trace_line(call, finding.trace)),
+                       schema=_schema("findings"), data=data)
 
 
 def _plain(value: Any) -> Any:
@@ -1810,7 +1853,8 @@ def _recheck(call: _Call) -> int:
     fail = "fails" if less == 1 else "fail"
     look.show(look.Result("rechecked", f"{look.fmt_count(less)} of {_n(len(done), 'finding')} "
                                        f"now {fail} less",
-                          detail=tuple(detail), nexts=tuple(one.trace for one in done),
+                          detail=tuple(detail),
+                          nexts=tuple(_trace_line(call, one.trace) for one in done),
                           schema=_schema("recheck"),
                           data={"hunt": hunt.name, "findings": listed, "old": args.old,
                                 "check": bool(args.check), "strict": bool(args.strict),
