@@ -18,6 +18,8 @@ option or file format changed.
   the outcome the target itself reported for a run, among what another tool may read. It also says
   that `meta["poisson_break"]["failure"]["signals"]` is private, and gives a table of how Break's
   failure kinds read in Trace.
+- **Plain help on Python 3.14 (#76).** Python 3.14 colours a command's help on a terminal by
+  itself, and `--plain` did not turn that off. The help is plain text there, as on 3.11 to 3.13.
 - **NOTICE corrected (#68).** Prove and Trace are required from a lowest version up, not pinned
   to one. The packages that arrive through them are listed with their licences, in place of a
   line that said Prove's NOTICE documents them.

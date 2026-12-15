@@ -9,6 +9,8 @@ Invariants held here (the commands module and BK0):
 - Verbs   A verb's own options follow the verb, and only the tool's own (`--plain`, `--debug`) may come first; no
           abbreviated flag; an unknown verb or flag is one `error:` line and exit 2.
 - BK0.2   `main(argv, prog=P)` renders every command it names from `P`: each verb's help.
+- Help    On a terminal the help is the text a pipe gets, with and without `--plain`: no colour, on any Python, where
+          3.14's argparse colours what it prints by itself.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ import pytest
 
 from tests.commands_support import CODES, PROG, VERBS, cli, nexts, project, refused_once, verdict
 from tests.conftest import REPO
-from tests.look_support import strip
+from tests.look_support import TERMINALS, strip
 
 PACKAGE = REPO / "src" / "poisson_break"
 #: The library's own modules, each built and tested by its own module's sessions; the command is everything else.
@@ -291,3 +293,16 @@ def test_the_tool_s_help_names_every_verb(tmp_path: Path) -> None:
     text = strip(cli(project(tmp_path), "--help").out)
     for verb in VERBS:
         assert verb in text, verb
+
+
+# ---------------------------------------------------------------------------
+# the help's colour
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("words", [(), ("--help",), ("--plain", "--help"), *((verb, "--help") for verb in VERBS)],
+                         ids=lambda words: " ".join(words) or "no words")
+def test_the_help_on_a_terminal_carries_no_colour(tmp_path: Path, words: tuple[str, ...]) -> None:
+    ran = cli(project(tmp_path, write=False), *words, streams=TERMINALS)
+    assert ran.exit == CODES["done"], ran
+    assert "usage: " in ran.out and "\x1b" not in ran.out + ran.err, ran
