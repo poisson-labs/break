@@ -9,7 +9,9 @@ reported as another Python is the real interpreter in every other way. Break is 
 
 **A Python Trace does not run on.** The suite runs on Python 3.14 too, where Break's requirement on Trace does not
 apply and no Trace is installed. `TRACE_RUNS_HERE` says which side this interpreter is on. A test of the installed
-Trace holds, on the other side, what Break promises there, beginning with `held_trace_is_left_out()`.
+Trace holds, on the other side, what Break promises there, beginning with `held_trace_is_left_out()`. A test of what
+Break prints and stores from Trace's answers runs there as it does elsewhere, on answers Trace gave for the same runs
+(`tests/trace_replay`), which every child the tests start finds on such a Python unless Trace is hidden from it.
 
 **No Trace.** `trace="missing"` is Trace not installed, as far as Break can tell: its module cannot be imported, by
 Break or by the `python -m poisson_trace` Break starts, and `importlib.metadata` finds no `poisson-trace`. Any other
@@ -21,9 +23,9 @@ value of `trace` is the stand-in of `tests/trace_stand_in`, answering `--version
 from __future__ import annotations
 
 import importlib.metadata
-import importlib.util
 import json
 import os
+import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -57,8 +59,11 @@ def held_trace_is_left_out() -> None:
     assert not trace.marker.evaluate(), str(trace)
     for python in (LOWEST, HIGHEST):
         assert trace.marker.evaluate({"python_version": python}), (str(trace), python)
-    assert importlib.util.find_spec("poisson_trace") is None, "a Trace is installed on a Python Break leaves it out of"
-    assert "poisson-trace" not in {d.metadata["Name"] for d in importlib.metadata.distributions()}
+    # asked of a fresh interpreter: a stand-in for Trace may be on this process's own import path
+    asked = ("import importlib.metadata as m, importlib.util as u; "
+             "print(u.find_spec('poisson_trace'), 'poisson-trace' in {d.metadata['Name'] for d in m.distributions()})")
+    done = subprocess.run([sys.executable, "-I", "-c", asked], capture_output=True, text=True, timeout=60)
+    assert done.stdout.split() == ["None", "False"], (done.stdout, done.stderr)
 
 
 def env(tmp_path: Path, *, python: str | None = None, trace: str | None = None,

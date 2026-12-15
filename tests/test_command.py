@@ -20,6 +20,7 @@ import re
 import pytest
 
 from tests.conftest import PROGS, run_command, run_module
+from tests.release_compat_support import TRACE_RUNS_HERE, held_trace_is_left_out
 
 VERSION_LINE = re.compile(
     r"^poisson-break (?P<break>\S+) \(poisson-prove (?P<prove>[^,)]+), "
@@ -61,10 +62,15 @@ def test_version_is_one_line_with_break_prove_and_python() -> None:
 
 def test_version_names_the_installed_trace() -> None:
     """The fourth version on the line is the installed `poisson-trace`'s. Trace is a
-    dependency of Break (a floor, test_dependencies.py); this fails while it is absent."""
+    dependency of Break (a floor, test_dependencies.py); this fails while it is absent, but on a
+    Python no Trace runs on, where Break installs without it and the line says so."""
     ran = run_command(["--version"])
     match = VERSION_LINE.match(ran.stdout.strip())
     assert match, ran.stdout
+    if not TRACE_RUNS_HERE:
+        held_trace_is_left_out()
+        assert match["trace"] == "not installed"
+        return
     assert match["trace"] == _version_of("poisson-trace")
 
 

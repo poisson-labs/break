@@ -69,6 +69,7 @@ from tests.commands_support import (
     verdict,
 )
 from tests.commands_lines import classing_nexts, the_next_writes_the_tool_in_as_off
+from tests.release_compat_support import TRACE_RUNS_HERE
 from tests.look_support import Streams, strip
 
 ENTRY = "tests.commands_targets:desk"
@@ -147,7 +148,8 @@ def test_the_replay_line_run_as_printed_replays_once_and_stores_nothing(confirme
 def test_trace_s_line_run_as_printed_from_any_folder_reports_and_changes_nothing(
         confirmed: tuple[Project, Any], tmp_path: Path) -> None:
     """The finding's Trace command, through a shell, from the project's folder and from another: it exits 0 and
-    leaves the project as it was. Trace is installed with Break, so its command is on the path beside Break's."""
+    leaves the project as it was. Trace is installed with Break, so its command is on the path beside Break's. On a
+    Python no Trace runs on it is not, and there the same line finds no command and leaves the project as it was."""
     proj, _ = confirmed
     shown = cli(proj, "findings", "1")
     (command,) = [c for c in nexts(shown) if shlex.split(c)[0] != PROG]
@@ -156,8 +158,13 @@ def test_trace_s_line_run_as_printed_from_any_folder_reports_and_changes_nothing
         before = files_under(proj.folder)
         done = subprocess.run(command, shell=True, cwd=where, env={**os.environ, "PATH": path}, capture_output=True,
                               text=True, timeout=240)
-        assert done.returncode == 0, (where, done.stdout, done.stderr)
-        assert done.stdout.strip(), done
+        if TRACE_RUNS_HERE:
+            assert done.returncode == 0, (where, done.stdout, done.stderr)
+            assert done.stdout.strip(), done
+        else:
+            assert shlex.split(command)[0] == "poisson-trace"
+            assert not (Path(sys.executable).parent / "poisson-trace").exists()
+            assert done.returncode == 127 and done.stdout == "", (where, done.stdout, done.stderr)
         assert files_under(proj.folder) == before
 
 
