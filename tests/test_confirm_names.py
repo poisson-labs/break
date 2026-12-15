@@ -14,6 +14,7 @@ import importlib.metadata
 from pathlib import Path
 
 from tests.confirm_support import PUBLIC_NAMES, confirm_module
+from tests.release_compat_support import TRACE_RUNS_HERE, held_trace_is_left_out
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "poisson_break"
 CONFIRM = SRC / "confirm.py"
@@ -43,11 +44,14 @@ def test_confirm_error_is_a_value_error() -> None:
 
 def test_the_installed_trace_is_at_or_above_trace_version() -> None:
     """`TRACE_VERSION` is the oldest Trace this module reads, and the Trace installed beside Break is that one or
-    later, compared as PEP 440 orders versions (`packaging`, which the tests have through hatchling, is the reference
-    here; Break itself does not depend on it). Red while no Trace is installed, as the other tests that read Trace
-    are."""
+    later, compared as PEP 440 orders versions (`packaging`, a dev requirement, is the reference here; Break itself
+    does not depend on it). Red while no Trace is installed on a Python Trace runs on, as the other tests that read
+    Trace are; on a later one, Break's requirement leaves Trace out, and that is held."""
     from packaging.version import Version
 
+    if not TRACE_RUNS_HERE:
+        held_trace_is_left_out()
+        return
     floor = confirm_module().TRACE_VERSION
     assert Version(importlib.metadata.version("poisson-trace")) >= Version(floor)
 

@@ -9,7 +9,9 @@ Invariants pinned here (release compatibility):
 - BK17.2  Break's Prove floor is no lower than the one the oldest Trace it accepts declares, and in
           every lane the installed Prove is at or above the floor of both Break and the installed
           Trace, read from installed metadata. A newer Trace may ask for a newer Prove than Break
-          does: that is the installer's to settle, and no failure of Break's.
+          does: that is the installer's to settle, and no failure of Break's. On a Python later than
+          any Trace runs on, where the marker leaves Trace out, no Trace is installed for a Prove to
+          suit, and that is what is held there.
 - BK17.3  (the part that runs in every CI lane) at whatever Prove is installed, at the floor or the
           newest, the names Break imports from Prove's store, planner, sampler and adjustment are
           there, under modules whose names do not start with an underscore.
@@ -37,6 +39,7 @@ from packaging.requirements import Requirement
 from packaging.version import Version
 
 from tests.conftest import REPO
+from tests.release_compat_support import TRACE_RUNS_HERE, held_trace_is_left_out
 
 PROVE = "poisson-prove>=0.7.1"
 TRACE = 'poisson-trace>=0.1.0; python_version < "3.14"'
@@ -124,19 +127,24 @@ def test_no_new_runtime_requirement_and_none_on_prove_or_trace_under_an_extra(bu
 OLDEST_TRACE, OLDEST_TRACE_PROVE_FLOOR = "0.1.0", "0.4.0"
 
 
-def _requirements_on(distribution: str, tool: str) -> list[Requirement]:
-    """What the installed `distribution` requires of `tool` on this Python, outside any extra."""
+def _declared_on(distribution: str, tool: str) -> list[Requirement]:
+    """What the installed `distribution` requires of `tool` on any Python, outside any extra."""
     try:
         declared = importlib.metadata.requires(distribution) or []
     except importlib.metadata.PackageNotFoundError:
         pytest.fail(f"{distribution} is not installed, so its metadata cannot be read")
-    read = [Requirement(r) for r in _ordinary(declared) if _name(r) == tool]
-    return [r for r in read if r.marker is None or r.marker.evaluate()]
+    return [Requirement(r) for r in _ordinary(declared) if _name(r) == tool]
 
 
-def _floor_of(distribution: str, tool: str) -> str:
-    """The lowest `tool` the installed `distribution` declares, when it declares that and nothing more."""
-    found = _requirements_on(distribution, tool)
+def _requirements_on(distribution: str, tool: str) -> list[Requirement]:
+    """What the installed `distribution` requires of `tool` on this Python, outside any extra."""
+    return [r for r in _declared_on(distribution, tool) if r.marker is None or r.marker.evaluate()]
+
+
+def _floor_of(distribution: str, tool: str, *, here: bool = True) -> str:
+    """The lowest `tool` the installed `distribution` declares, when it declares that and nothing more. With `here`,
+    what it declares for this Python; without, whatever Python its marker names."""
+    found = _requirements_on(distribution, tool) if here else _declared_on(distribution, tool)
     assert len(found) == 1, f"{distribution} declares {[str(r) for r in found]} on {tool}"
     match = FLOOR.match(f"{found[0].name}{found[0].specifier}")
     assert match, f"{distribution} does not declare a floor on {tool}: {str(found[0])!r}"
@@ -147,9 +155,12 @@ def test_breaks_prove_floor_is_no_lower_than_the_one_the_oldest_trace_declares()
     """Break asks no less of Prove than the oldest Trace it accepts does. That Trace is installed only in
     the lane that holds the lowest versions, so the floor it declares is written above; where it is
     installed, what is written is held to its metadata. A newer Trace may ask for a newer Prove than
-    Break does: an installer then picks a Prove that suits both, which the next test holds."""
-    assert _floor_of("poisson-break", "poisson-trace") == OLDEST_TRACE
-    if Version(importlib.metadata.version("poisson-trace")) == Version(OLDEST_TRACE):
+    Break does: an installer then picks a Prove that suits both, which the next test holds. The floors are
+    the same on a Python no Trace runs on, where the marker leaves Trace out."""
+    assert _floor_of("poisson-break", "poisson-trace", here=TRACE_RUNS_HERE) == OLDEST_TRACE
+    if not TRACE_RUNS_HERE:
+        held_trace_is_left_out()
+    elif Version(importlib.metadata.version("poisson-trace")) == Version(OLDEST_TRACE):
         assert _floor_of("poisson-trace", "poisson-prove") == OLDEST_TRACE_PROVE_FLOOR
     assert Version(_floor_of("poisson-break", "poisson-prove")) >= Version(OLDEST_TRACE_PROVE_FLOOR)
 
@@ -157,7 +168,10 @@ def test_breaks_prove_floor_is_no_lower_than_the_one_the_oldest_trace_declares()
 @pytest.mark.parametrize("distribution", ["poisson-break", "poisson-trace"])
 def test_the_installed_prove_is_one_that_break_and_the_installed_trace_both_accept(distribution: str) -> None:
     """One environment holds one Prove, and the one under test is at or above the floor of each tool, read
-    from that tool's installed metadata."""
+    from that tool's installed metadata. On a Python no Trace runs on there is no installed Trace to suit."""
+    if distribution == "poisson-trace" and not TRACE_RUNS_HERE:
+        held_trace_is_left_out()
+        return
     prove = importlib.metadata.version("poisson-prove")
     refused = [str(r) for r in _requirements_on(distribution, "poisson-prove")
                if not r.specifier.contains(prove, prereleases=True)]

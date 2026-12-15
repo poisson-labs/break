@@ -7,11 +7,11 @@ only the first `sitecustomize` it finds, so this one runs the guard's first, the
   when they are not installed.
 - `BREAK_TEST_BLOCKED` (top-level module names, comma-separated): importing them fails as a missing module does.
 - `BREAK_TEST_PYTHON` (for example `3.14.0`): the interpreter reports that version. `sys.version_info` and
-  `sys.version` say it, and so `platform.python_version()`, which reads `sys.version`, says it too. CI has no
-  Python 3.14, and this is how the tests show what Break does on one: everything else in the child is the real
-  interpreter. The packages Break imports that are not its own (Prove, and through it NumPy, pandas, pyarrow and
-  SciPy; Rich, questionary and prompt_toolkit) are imported first, under the real version: SciPy takes another path
-  on 3.14, one that needs 3.14's own standard library. Break's own modules load after, under the version reported.
+  `sys.version` say it, and so `platform.python_version()`, which reads `sys.version`, says it too. This is how the
+  tests show, on any Python, what Break does on another: everything else in the child is the real interpreter. The
+  packages Break imports that are not its own (Prove, and through it NumPy, pandas, pyarrow and SciPy; Rich,
+  questionary and prompt_toolkit) are imported first, under the real version: SciPy takes another path on 3.14, one
+  that needs 3.14's own standard library. Break's own modules load after, under the version reported.
 """
 
 from __future__ import annotations

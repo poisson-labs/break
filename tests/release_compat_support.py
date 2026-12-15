@@ -2,9 +2,14 @@
 the stand-in for Trace at any version.
 
 **The child's Python and packages.** `tests/_reported/sitecustomize.py`, first on the child's `PYTHONPATH`, runs the
-network guard and then reports the interpreter as `python` (for example `3.14.0`) and hides what `hidden` names. CI
-runs no Python 3.14; a child reported as 3.14 is the real interpreter in every other way. Break is held to read the
-running Python from `sys.version_info` or `platform.python_version()`, which is what that file changes.
+network guard and then reports the interpreter as `python` (for example `3.14.0`) and hides what `hidden` names. So
+what Break does on 3.14 is held on every Python the suite runs on, and what it does on 3.13 is held on 3.14; a child
+reported as another Python is the real interpreter in every other way. Break is held to read the running Python from
+`sys.version_info` or `platform.python_version()`, which is what that file changes.
+
+**A Python Trace does not run on.** The suite runs on Python 3.14 too, where Break's requirement on Trace does not
+apply and no Trace is installed. `TRACE_RUNS_HERE` says which side this interpreter is on. A test of the installed
+Trace holds, on the other side, what Break promises there, beginning with `held_trace_is_left_out()`.
 
 **No Trace.** `trace="missing"` is Trace not installed, as far as Break can tell: its module cannot be imported, by
 Break or by the `python -m poisson_trace` Break starts, and `importlib.metadata` finds no `poisson-trace`. Any other
@@ -15,12 +20,16 @@ value of `trace` is the stand-in of `tests/trace_stand_in`, answering `--version
 
 from __future__ import annotations
 
+import importlib.metadata
+import importlib.util
 import json
 import os
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from packaging.requirements import Requirement
 
 from tests.commands_support import Project, cli
 from tests.conftest import GUARD, REPO
@@ -32,6 +41,24 @@ RECORDED = REPO / "tests" / "trace_recorded" / "fix_check_7e6fef6.jsonl"
 
 #: The Pythons Trace runs on, as the lines that name the range carry them.
 LOWEST, HIGHEST = "3.11", "3.13"
+
+#: Whether Trace runs on the Python the tests run on, and so is installed beside Break.
+TRACE_RUNS_HERE = sys.version_info[:2] <= tuple(int(part) for part in HIGHEST.split("."))
+
+
+def held_trace_is_left_out() -> None:
+    """On a Python later than any Trace runs on: the installed Break requires Trace under a marker that is false here
+    and true on the Pythons Trace runs on, and no Trace is installed. So an installer left Trace out because Break
+    told it to, and not by accident."""
+    assert not TRACE_RUNS_HERE, sys.version
+    (trace,) = [r for r in map(Requirement, importlib.metadata.requires("poisson-break") or [])
+                if r.name == "poisson-trace"]
+    assert trace.marker is not None, str(trace)
+    assert not trace.marker.evaluate(), str(trace)
+    for python in (LOWEST, HIGHEST):
+        assert trace.marker.evaluate({"python_version": python}), (str(trace), python)
+    assert importlib.util.find_spec("poisson_trace") is None, "a Trace is installed on a Python Break leaves it out of"
+    assert "poisson-trace" not in {d.metadata["Name"] for d in importlib.metadata.distributions()}
 
 
 def env(tmp_path: Path, *, python: str | None = None, trace: str | None = None,
