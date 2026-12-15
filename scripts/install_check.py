@@ -26,15 +26,15 @@ with pip.
 **The lanes.** Each is one fresh environment and one install line.
 
   * `beside`: on Python 3.11, 3.12 and 3.13, with pip and with uv (six lanes), Break beside the
-    newest Prove and Trace this release was tested with and the packages an agent's own code
-    commonly brings (BESIDE, below). The install succeeds; `pip check` (`uv pip check` for uv)
-    reports nothing; the installed Break, Prove and Trace are the versions named;
-    `poisson-break --version` prints one line whose first two words are `poisson-break` and the
-    version; and in an empty folder `init --example desk`, `hunt --yes` and `confirm --yes` end
-    with findings written, with no key in the environment, so the installed Trace is taken end
-    to end.
-  * `oldest`: the same line with Prove at the lowest version Break admits, on Python 3.11 with
-    pip, held to the same checks.
+    newest Prove and Trace this release was tested with (PROVE and TRACE, below) and the
+    packages an agent's own code commonly brings (BESIDE, below). The install succeeds; `pip
+    check` (`uv pip check` for uv) reports nothing; the installed Break, Prove and Trace are the
+    versions named; `poisson-break --version` prints one line whose first two words are
+    `poisson-break` and the version; and in an empty folder `init --example desk`, `hunt --yes`
+    and `confirm --yes` end with findings written, with no key in the environment, so the
+    installed Trace is taken end to end.
+  * `oldest`: the same line with Prove and Trace both at the lowest versions Break admits
+    (OLDEST_PROVE and OLDEST_TRACE, below), on Python 3.11 with pip, held to the same checks.
   * `no-trace`: on Python 3.14, with pip and with uv (two lanes), Break alone. The install
     brings this release and not an older one, and no Trace, since Trace runs on Python 3.11 to
     3.13; `--version`'s first two words hold; `init --example desk` and `hunt --yes` work; and
@@ -68,8 +68,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 NAME = "poisson-break"
-# The newest Prove and Trace this release was tested with, and the lowest Prove it admits.
-PROVE, TRACE, OLDEST_PROVE = "0.7.0", "0.5.0", "0.6.0"
+# The newest Prove and Trace this release was tested with.
+PROVE, TRACE = "0.7.1", "0.5.1"
+# The lowest Prove and Trace it admits, as pyproject.toml declares them.
+OLDEST_PROVE, OLDEST_TRACE = "0.7.1", "0.1.0"
 # What an agent's own code commonly brings into the same environment.
 BESIDE = ("mcp>=2.3,<3", "openai>=3.60", "httpx>=0.29", "requests>=2.34", "opentelemetry-api",
           "opentelemetry-sdk>=1.45")
@@ -287,15 +289,16 @@ class Lane:
         return sorted(folder.glob("break-runs/*/findings/*.toml"))
 
 
-def beside(lane: Lane, given: dict[str, str], break_as: str, version: str, prove: str) -> None:
+def beside(lane: Lane, given: dict[str, str], break_as: str, version: str, prove: str,
+           trace: str) -> None:
     if not lane.make(given):
         return
-    if not lane.install([break_as, f"poisson-prove=={prove}", f"poisson-trace=={TRACE}",
+    if not lane.install([break_as, f"poisson-prove=={prove}", f"poisson-trace=={trace}",
                          *BESIDE]):
         return
-    want = {"poisson-break": version, "poisson-prove": prove, "poisson-trace": TRACE}
+    want = {"poisson-break": version, "poisson-prove": prove, "poisson-trace": trace}
     got = lane.installed()
-    lane.check(got == want, f"Break {version}, Prove {prove} and Trace {TRACE} are installed "
+    lane.check(got == want, f"Break {version}, Prove {prove} and Trace {trace} are installed "
                             f"({got})")
     lane.version_line(version)
     folder = lane.hunted()
@@ -403,10 +406,10 @@ def main() -> int:
         for installer in installers:
             if "beside" in lanes and python in pythons:
                 beside(Lane("beside", python, installer, work, results), given, break_as,
-                       version, PROVE)
+                       version, PROVE, TRACE)
     if "oldest" in lanes and WITH_TRACE[0] in pythons and "pip" in installers:
         beside(Lane("oldest", WITH_TRACE[0], "pip", work, results), given, break_as, version,
-               OLDEST_PROVE)
+               OLDEST_PROVE, OLDEST_TRACE)
     for installer in installers:
         if "no-trace" in lanes and WITHOUT_TRACE in pythons:
             no_trace(Lane("no-trace", WITHOUT_TRACE, installer, work, results), given, alone,
