@@ -84,7 +84,7 @@ WRITTEN_0_2_0 = (
 )
 
 REQUIRES = [
-    "poisson-prove>=0.6.0",
+    "poisson-prove>=0.7.1",
     "poisson-trace>=0.1.0; python_version < '3.14'",
     "rich>=14.2.0",
     "questionary>=2.1.1",
