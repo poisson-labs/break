@@ -59,10 +59,14 @@ rechecked  3 of 3 findings now fail less
   2  tool:lookup_order#1=timeout       fails less  1.000 before · 0.000 now
   3  tool:lookup_order#1=rate_limited  fails less  1.000 before · 0.000 now
   gap  0.0 days since the reference runs
+next: poisson-trace fix-check order-desk-1-reference-1 order-desk-1-recheck-1-1 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
+next: poisson-trace fix-check order-desk-1-reference-2 order-desk-1-recheck-1-2 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
+next: poisson-trace fix-check order-desk-1-reference-3 order-desk-1-recheck-1-3 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
 ```
 
-Three more `next:` lines follow, left out here because each holds a full path on the machine it
-ran on: the `poisson-trace fix-check` command for each finding's whole report.
+Each `next:` line is the `poisson-trace fix-check` command for one finding's whole report. Run it
+from the same folder: the path after `--store` starts there. When the hunts are kept outside that
+folder the line gives the store's full path, and `--json` always does.
 
 The plan comes first, as it does before anything that spends runs. Each finding is run over the
 cases and repeats of its reference run, here 6 cases × 3 repeats, 18 runs a finding. Each row
