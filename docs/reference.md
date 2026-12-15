@@ -1161,13 +1161,14 @@ are only added.
 ## What it depends on
 
 Prove (`poisson-prove`) and Trace (`poisson-trace`), each from a lowest version up, with no
-upper bound: `poisson-prove>=0.6.0` and `poisson-trace>=0.1.0; python_version < "3.14"`. Break's
-lowest Prove is 0.6.0, the first Prove whose stability page promises `Store`, `Store.read`,
-`Store.manifest` and `config_hash`, which Break reads. It is no lower than the Prove Trace asks
-for, so every Prove Break takes, Trace takes too, and one environment holds one Prove for all
-three tools. A lowest version rises only in the Break release that starts reading something a
-newer Prove or Trace adds. `pip install poisson-break` installs both from PyPI, and with uv the
-line is `uv pip install poisson-break`.
+upper bound: `poisson-prove>=0.7.1` and `poisson-trace>=0.1.0; python_version < "3.14"`. Break's
+lowest Prove is 0.7.1, the first Prove that documents as public every Prove name Break imports:
+`SweepSpec` and `executor.plan` were private before it. It is no lower than the Prove that the
+oldest Trace Break reads asks for. A newer Trace may ask for a newer Prove than Break does; the
+installer then picks versions that suit all of them, and one environment holds one Prove for all
+three tools. A lowest version rises only in the Break release that starts relying on something a
+newer Prove or Trace adds or promises. `pip install poisson-break` installs both from PyPI, and
+with uv the line is `uv pip install poisson-break`.
 
 The Python condition on Trace is there because Trace runs on Python 3.11 to 3.13. On Python
 3.14 an installer takes Break and Prove and leaves Trace out; `confirm` and `recheck` then

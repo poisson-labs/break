@@ -2,8 +2,9 @@
 
 ## 0.3.5
 
-The lines that hand you Trace's command print a short store path, and the reference promises the
-target's own outcome word to other tools. No command, option or file format changed.
+The lines that hand you Trace's command print a short store path, the reference promises the
+target's own outcome word to other tools, and Break needs Prove 0.7.1 or later. No command,
+option or file format changed.
 
 - **A short store path on the `next:` lines (#23).** `findings N` and `recheck` end with the
   `poisson-trace fix-check` command behind each finding. The path after `--store` is now taken
@@ -20,6 +21,9 @@ target's own outcome word to other tools. No command, option or file format chan
 - **NOTICE corrected (#68).** Prove and Trace are required from a lowest version up, not pinned
   to one. The packages that arrive through them are listed with their licences, in place of a
   line that said Prove's NOTICE documents them.
+- **Prove 0.7.1 or later.** Break requires `poisson-prove>=0.7.1`, still with no upper bound: it
+  is the first Prove that documents as public every Prove name Break imports, where `SweepSpec`
+  and `executor.plan` were private before. `pip` and uv bring it in when they upgrade Break.
 
 ## 0.3.4 (2026-12-11)
 
