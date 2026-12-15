@@ -232,14 +232,16 @@ def test_one_finding_shown_carries_its_cases_repeats_and_who_judged_it(shown: tu
 def test_one_finding_shown_gives_the_command_that_replays_it_and_trace_s_full_report(
         shown: tuple[Project, Any, Any]) -> None:
     """The replay command, run as printed, replays this finding; the Trace command is the finding's own, whole on one
-    line, naming runs and no hash."""
+    line, with the store's path taken from the project's folder, naming runs and no hash."""
     proj, ran, f = shown
     commands = [shlex.split(c) for c in nexts(ran)] + [shlex.split(line.strip()) for line in strip(ran.out).splitlines()
                                                        if line.strip().startswith(PROG + " replay")]
     replays = [c for c in commands if c[:3] == [PROG, "replay", "1"]]
     assert replays, ran
     assert replays[0][3:] in ([], ["--hunt", "desk-1"])
-    assert any(f.trace == line.strip() or f.trace in line for line in strip(ran.out).splitlines()), ran
+    whole, short = f" --store {proj.hunt('desk-1') / 'store'}", " --store break-runs/desk-1/store"
+    assert f.trace.endswith(whole), f.trace
+    assert f"next: {f.trace.removesuffix(whole)}{short}" in strip(ran.out).splitlines(), ran
     no_hash(ran, proj)
 
 

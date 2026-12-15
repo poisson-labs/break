@@ -74,11 +74,13 @@ ok  finding 1: tool:lookup_order#1=timeout
   arms        desk-1-confirm-1 against desk-1-confirm-control
   reference   desk-1-reference-1
 next: poisson-break replay 1 --hunt desk-1
+next: poisson-trace fix-check desk-1-confirm-control desk-1-confirm-1 --inputs all --event failed --max-mde 0.2 --store break-runs/desk-1/store
 ```
 
-The output ends with one more `next:` line, left out here because it holds a full path on the
-machine it ran on: the `poisson-trace fix-check` command that prints Trace's whole report for
-this finding.
+The last line is the `poisson-trace fix-check` command that prints Trace's whole report for this
+finding. Run it from the same folder: the path after `--store` starts there. When the hunts are
+kept outside that folder the line gives the store's full path, and so do the finding's file and
+`findings 1 --json` always.
 
 | Line | What it says |
 |---|---|
