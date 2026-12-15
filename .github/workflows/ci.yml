@@ -82,8 +82,9 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: |
-          # -rs: why each skipped test was skipped. --durations: where the time went.
-          show="-rs --durations=25"
+          # -rs: why each skipped test was skipped. --durations: where the time went. One process
+          # for each of the runner's cores, and each test file whole in one of them.
+          show="-rs --durations=25 -n auto --dist loadfile"
           if [ "$PART" = commands ]; then
             python -m pytest -q $show tests/test_commands_*.py tests/test_look_conformance.py
           else
@@ -118,7 +119,7 @@ jobs:
             "poisson-prove==0.7.1" "poisson-trace==0.1.0" \
             "rich==14.2.0" "questionary==2.1.1" "prompt_toolkit==3.0.53" \
             "pytest==9.1.1" "mypy==2.3.1" "ruff==0.16.7" "hatchling==1.27.0" "pyte==0.8.2" \
-            "packaging==24.2"
+            "packaging==24.2" "pytest-xdist==3.9.0"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: What is installed is the lowest version pyproject.toml declares, for each
         run: |
@@ -144,8 +145,9 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: |
-          # -rs: why each skipped test was skipped. --durations: where the time went.
-          show="-rs --durations=25"
+          # -rs: why each skipped test was skipped. --durations: where the time went. One process
+          # for each of the runner's cores, and each test file whole in one of them.
+          show="-rs --durations=25 -n auto --dist loadfile"
           if [ "$PART" = commands ]; then
             python -m pytest -q $show tests/test_commands_*.py tests/test_look_conformance.py
           else
