@@ -29,12 +29,14 @@ classifiers = [
     "Typing :: Typed",
 ]
 # Prove and Trace are real dependencies, each a floor with no upper bound. Break's Prove floor
-# is 0.6.0, the first Prove whose stability page promises `Store` and `config_hash`, which
-# Break reads; it is no lower than the one Trace declares, so every Prove Break takes, Trace
-# takes too, and one environment holds one Prove for all three tools. The Trace floor is the
-# oldest Trace whose `fix-check` document Break reads; a later Trace that changes that
-# document changes its schema name, and `confirm` and `recheck` refuse it before any run. A
-# floor rises only in the release that starts reading what a newer Prove or Trace adds.
+# is 0.7.1, the first Prove that documents as public every Prove name Break imports:
+# `SweepSpec` and `executor.plan` were private before it. It is no lower than the one the
+# oldest Trace Break reads declares. A newer Trace may ask for a newer Prove than Break does;
+# an installer then picks versions that suit all of them, and one environment holds one Prove
+# for all three tools. The Trace floor is the oldest Trace whose `fix-check` document Break
+# reads; a later Trace that changes that document changes its schema name, and `confirm` and
+# `recheck` refuse it before any run. A floor rises only in the release that starts relying on
+# what a newer Prove or Trace adds or promises.
 #
 # Trace runs on Python 3.11 to 3.13, so its requirement carries the marker: on Python 3.14 an
 # installer takes this Break without Trace, where with no marker pip would go back to an older
@@ -48,7 +50,7 @@ classifiers = [
 # declares, and on 15.0.0, with questionary 2.1.1 on prompt_toolkit 3.0.53. Nothing below them
 # is claimed.
 dependencies = [
-    "poisson-prove>=0.6.0",
+    "poisson-prove>=0.7.1",
     "poisson-trace>=0.1.0; python_version < '3.14'",
     "rich>=14.2.0",
     "questionary>=2.1.1",

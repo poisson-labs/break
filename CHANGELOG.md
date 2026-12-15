@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.5
+
+Break needs Prove 0.7.1 or later. No command, file format or printed line changed.
+
+- **Prove 0.7.1 or later.** Break requires `poisson-prove>=0.7.1`, still with no upper bound: it
+  is the first Prove that documents as public every Prove name Break imports, where `SweepSpec`
+  and `executor.plan` were private before. `pip` and uv bring it in when they upgrade Break.
+
 ## 0.3.4 (2026-12-11)
 
 A hunt records the commit it ran on, so a test made from one of its findings can check the
