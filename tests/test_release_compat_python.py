@@ -26,7 +26,6 @@ import email.parser
 import json
 import platform
 import re
-import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -49,7 +48,6 @@ from tests.commands_support import (
     prepared,
     project,
 )
-from tests.conftest import REPO
 from tests.release_compat_support import HIGHEST, LOWEST, RECORDED, TRACE_RUNS_HERE, env, files_of, run
 
 #: A document Trace printed: `different`, failed more in the new run. With it the stand-in answers every check the
@@ -80,12 +78,7 @@ def found(tmp_path_factory: pytest.TempPathFactory) -> Project:
 
 
 @pytest.fixture(scope="module")
-def wheel_metadata(tmp_path_factory: pytest.TempPathFactory) -> email.message.Message:
-    out = tmp_path_factory.mktemp("wheel")
-    done = subprocess.run([sys.executable, "-m", "hatchling", "build", "-t", "wheel", "-d", str(out)],
-                          cwd=REPO, capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, done.stdout + done.stderr
-    (wheel,) = out.glob("*.whl")
+def wheel_metadata(wheel: Path) -> email.message.Message:
     with zipfile.ZipFile(wheel) as z:
         name = next(n for n in z.namelist() if n.endswith(".dist-info/METADATA"))
         return email.parser.Parser().parsestr(z.read(name).decode("utf-8"))

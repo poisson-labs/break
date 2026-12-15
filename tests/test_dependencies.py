@@ -28,8 +28,6 @@ import email.parser
 import importlib
 import importlib.metadata
 import re
-import subprocess
-import sys
 import tarfile
 import tomllib
 import zipfile
@@ -38,7 +36,7 @@ import pytest
 from packaging.requirements import Requirement
 from packaging.version import Version
 
-from tests.conftest import REPO
+from tests.conftest import REPO, Dist
 from tests.release_compat_support import TRACE_RUNS_HERE, held_trace_is_left_out
 
 PROVE = "poisson-prove>=0.7.1"
@@ -74,18 +72,12 @@ def _check_floors(requirements: list[str], where: str) -> None:
 
 
 @pytest.fixture(scope="module")
-def built(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[str]]:
+def built(dist: Dist) -> dict[str, list[str]]:
     """The `Requires-Dist` of the wheel and of the sdist built from this tree."""
-    out = tmp_path_factory.mktemp("dist")
-    done = subprocess.run([sys.executable, "-m", "hatchling", "build", "-t", "wheel", "-t", "sdist", "-d", str(out)],
-                          cwd=REPO, capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, done.stdout + done.stderr
-    (wheel,) = out.glob("*.whl")
-    (sdist,) = out.glob("*.tar.gz")
-    with zipfile.ZipFile(wheel) as z:
+    with zipfile.ZipFile(dist.wheel) as z:
         name = next(n for n in z.namelist() if n.endswith(".dist-info/METADATA"))
         wheel_meta = email.parser.Parser().parsestr(z.read(name).decode("utf-8"))
-    with tarfile.open(sdist) as t:
+    with tarfile.open(dist.sdist) as t:
         member = next(m for m in t.getmembers() if m.name.count("/") == 1 and m.name.endswith("/PKG-INFO"))
         handle = t.extractfile(member)
         assert handle is not None
