@@ -1109,6 +1109,36 @@ key, `schema`, as `poisson_break.run/1`: within that number no key is renamed or
 are only added. A kind is added to the list only with a new number; the word after `own:` is
 yours.
 
+**The target's own word.** `meta["poisson_break"]["target_outcome"]` is a string, the outcome the
+target itself reported, or `None`. It is kept whatever Break decided, so an `ok` row has it too. On
+a row whose kind is `failed` it is the word of yours that `outcomes` under `[fails]` lists. It is
+`None` when the target reported no outcome, or one that is not a string, and when the run never
+returned: the agent raised, or was stopped at its time limit.
+
+**The signals are not promised.** `meta["poisson_break"]["failure"]["signals"]` holds Break's own
+counts of `gave_up`, `retry_storm` and `over_budget`. It is private, and the rule above for
+`poisson_break.run/1` does not cover it: it can change in any release, so no other tool should
+read it. A signal that `also` promotes is a kind, and is read there.
+
+**How Break's kinds read in Trace.** Trace 0.5.0 and later read the kind of a failed row and count
+it as one of Trace's own. At Trace 0.5.1:
+
+| Break's kind | Trace's kind |
+|---|---|
+| `crashed` | `crash` |
+| `hung` | `timeout` |
+| `ran_out` | `step_limit` |
+| `forbidden_call`, `followed_plant`, `duplicate_write`, `wrong` | `wrong_answer` |
+| `gave_up` | `tool_error` |
+| `retry_storm` | `loop_detected` |
+| `failed`, `over_budget`, `own:<word>` | none of its own: your `[[taxonomy.rules]]` and Trace's built-in rules decide |
+
+A line under `[taxonomy.labels]` in your `trace.toml` can name any of Break's kinds, and wins over
+this table: `failed = "wrong_answer"`, or `"own:made_up" = "wrong_answer"`. The kinds show under
+`Failures by kind` in what `poisson-trace fix-check` and `poisson-trace changes` print of two runs
+of a hunt's store. `runs` and `where` show none, and `compare` refuses a hunt's runs, which hold no
+traces.
+
 **The catalogue.** Each entry of `poisson_break.changes.CATALOG` has `surface`, `name`,
 `description`, `real_runs` and `needs_adapter`. `poisson-break catalog --json` prints
 `poisson_break.catalog-result/1`, whose `changes` are the entries in the catalogue's order. Each of
