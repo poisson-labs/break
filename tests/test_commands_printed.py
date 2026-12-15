@@ -59,6 +59,7 @@ from tests.commands_support import (
     files_under,
     holds_number,
     hunt_names,
+    json_document,
     nexts,
     results,
     prepared,
@@ -69,6 +70,7 @@ from tests.commands_support import (
     verdict,
 )
 from tests.commands_lines import classing_nexts, the_next_writes_the_tool_in_as_off
+from tests.release_compat_support import TRACE_RUNS_HERE
 from tests.look_support import Streams, strip
 
 ENTRY = "tests.commands_targets:desk"
@@ -144,20 +146,28 @@ def test_the_replay_line_run_as_printed_replays_once_and_stores_nothing(confirme
     assert files_under(proj.folder) == before
 
 
-def test_trace_s_line_run_as_printed_from_any_folder_reports_and_changes_nothing(
+def test_trace_s_line_run_as_printed_reports_and_changes_nothing(
         confirmed: tuple[Project, Any], tmp_path: Path) -> None:
-    """The finding's Trace command, through a shell, from the project's folder and from another: it exits 0 and
-    leaves the project as it was. Trace is installed with Break, so its command is on the path beside Break's."""
+    """The finding's Trace command, through a shell: the line as printed from the project's folder, which it was
+    printed in, and the one `--json` holds from that folder and from another. Each exits 0 and leaves the project as it
+    was. Trace is installed with Break, so its command is on the path beside Break's. On a Python no Trace runs on it
+    is not, and there the same lines find no command and leave the project as it was."""
     proj, _ = confirmed
     shown = cli(proj, "findings", "1")
-    (command,) = [c for c in nexts(shown) if shlex.split(c)[0] != PROG]
+    (printed,) = [c for c in nexts(shown) if shlex.split(c)[0] != PROG]
+    whole = json_document(cli(proj, "findings", "1", "--json"))["next"][-1]
     path = os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")])
-    for where in (proj.folder, tmp_path):
+    for command, where in ((printed, proj.folder), (whole, proj.folder), (whole, tmp_path)):
         before = files_under(proj.folder)
         done = subprocess.run(command, shell=True, cwd=where, env={**os.environ, "PATH": path}, capture_output=True,
                               text=True, timeout=240)
-        assert done.returncode == 0, (where, done.stdout, done.stderr)
-        assert done.stdout.strip(), done
+        if TRACE_RUNS_HERE:
+            assert done.returncode == 0, (where, done.stdout, done.stderr)
+            assert done.stdout.strip(), done
+        else:
+            assert shlex.split(command)[0] == "poisson-trace"
+            assert not (Path(sys.executable).parent / "poisson-trace").exists()
+            assert done.returncode == 127 and done.stdout == "", (where, done.stdout, done.stderr)
         assert files_under(proj.folder) == before
 
 

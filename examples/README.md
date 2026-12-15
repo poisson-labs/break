@@ -88,6 +88,9 @@ rechecked  3 of 3 findings now fail less
   2  tool:lookup_order#1=timeout       fails less  1.000 before · 0.000 now
   3  tool:lookup_order#1=rate_limited  fails less  1.000 before · 0.000 now
   gap  0.0 days since the reference runs
+next: poisson-trace fix-check order-desk-1-reference-1 order-desk-1-recheck-1-1 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
+next: poisson-trace fix-check order-desk-1-reference-2 order-desk-1-recheck-1-2 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
+next: poisson-trace fix-check order-desk-1-reference-3 order-desk-1-recheck-1-3 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
 ```
 
 Each finding failed in every run of its reference run and in none now.
@@ -191,6 +194,7 @@ ok  finding 1: tool:lookup_order#1=error
   arms        order-desk-1-confirm-1 against order-desk-1-confirm-control
   reference   order-desk-1-reference-1
 next: poisson-break replay 1 --hunt order-desk-1
+next: poisson-trace fix-check order-desk-1-confirm-control order-desk-1-confirm-1 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
 ```
 
 ## own-fault
