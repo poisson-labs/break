@@ -9,10 +9,15 @@ and every child process the tests start gets the same guard through `PYTHONPATH`
 `run_module(words)` runs `python -m poisson_break`. Both run with the guard, a clean environment
 and no terminal. The in-process entry point is `poisson_break.cli.main(argv, prog=...)`, which
 the tests call directly where the command's name must be rendered from `prog`.
+
+**The wheel and the sdist.** `dist` builds both from this tree once in a test run, and `wheel` is that
+wheel. Every test that reads what the tree builds reads these; a test that builds a tree it has
+changed builds its own.
 """
 
 from __future__ import annotations
 
+import fcntl
 import os
 import socket
 import subprocess
@@ -55,6 +60,41 @@ def network_guard() -> Iterator[None]:
     finally:
         (socket.socket.connect, socket.socket.connect_ex, socket.create_connection,  # type: ignore[method-assign]
          socket.getaddrinfo) = saved
+
+
+@dataclass(frozen=True)
+class Dist:
+    """What the tree builds: the wheel and the source distribution, as files to read and never to write."""
+
+    wheel: Path
+    sdist: Path
+
+
+@pytest.fixture(scope="session")
+def dist(tmp_path_factory: pytest.TempPathFactory) -> Dist:
+    """The wheel and the sdist built from this tree with hatchling, as the install jobs build them: once in a test
+    run, by the first test that asks. Under pytest-xdist each worker is a session of its own with a folder under one
+    they share, so the build goes into the shared one, behind a lock, and the workers after the first read it."""
+    here = tmp_path_factory.getbasetemp()
+    shared = here.parent if "PYTEST_XDIST_WORKER" in os.environ else here
+    out = shared / "built-from-this-tree"
+    with open(shared / "built-from-this-tree.lock", "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not out.exists():
+            making = Path(f"{out}.part")
+            done = subprocess.run([sys.executable, "-m", "hatchling", "build", "-t", "wheel", "-t", "sdist",
+                                   "-d", str(making)], cwd=REPO, capture_output=True, text=True, timeout=300)
+            assert done.returncode == 0, done.stdout + done.stderr
+            making.rename(out)
+    (wheel,) = out.glob("*.whl")
+    (sdist,) = out.glob("*.tar.gz")
+    return Dist(wheel, sdist)
+
+
+@pytest.fixture(scope="session")
+def wheel(dist: Dist) -> Path:
+    """The wheel built from this tree."""
+    return dist.wheel
 
 
 @pytest.fixture(autouse=True, scope="session")

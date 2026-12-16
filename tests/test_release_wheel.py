@@ -34,24 +34,13 @@ import datetime
 import email.parser
 import re
 import subprocess
-import sys
 import tarfile
 import zipfile
 from pathlib import Path
 
 import pytest
 
-from tests.conftest import REPO
-
-
-@pytest.fixture(scope="module")
-def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    out = tmp_path_factory.mktemp("wheel")
-    done = subprocess.run([sys.executable, "-m", "hatchling", "build", "-t", "wheel", "-d", str(out)],
-                          cwd=REPO, capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, done.stdout + done.stderr
-    (built,) = out.glob("*.whl")
-    return built
+from tests.conftest import REPO, Dist
 
 
 def metadata(wheel: Path) -> email.message.Message:
@@ -125,14 +114,9 @@ SDIST_FILES = {"README.md", "LICENSE", "NOTICE", "CHANGELOG.md", "pyproject.toml
 
 
 @pytest.fixture(scope="module")
-def sdist(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
+def sdist(dist: Dist) -> list[str]:
     """The paths the sdist built from this tree carries, from its own top folder."""
-    out = tmp_path_factory.mktemp("sdist")
-    done = subprocess.run([sys.executable, "-m", "hatchling", "build", "-t", "sdist", "-d", str(out)],
-                          cwd=REPO, capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, done.stdout + done.stderr
-    (built,) = out.glob("*.tar.gz")
-    with tarfile.open(built) as tar:
+    with tarfile.open(dist.sdist) as tar:
         names = [m.name for m in tar.getmembers() if m.isfile()]
     top = names[0].split("/", 1)[0]
     assert all(n.startswith(top + "/") for n in names)

@@ -67,13 +67,8 @@ def folder(tmp_path: Path) -> Path:
 
 
 @pytest.fixture(scope="module")
-def shipped(tmp_path_factory: pytest.TempPathFactory) -> dict[str, bytes]:
-    out = tmp_path_factory.mktemp("wheel")
-    done = subprocess.run([sys.executable, "-m", "hatchling", "build", "-t", "wheel", "-d", str(out)],
-                          cwd=REPO, capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, done.stdout + done.stderr
-    (built,) = out.glob("*.whl")
-    with zipfile.ZipFile(built) as z:
+def shipped(wheel: Path) -> dict[str, bytes]:
+    with zipfile.ZipFile(wheel) as z:
         return {n: z.read(n) for n in z.namelist() if n.startswith("poisson_break/examples/")}
 
 

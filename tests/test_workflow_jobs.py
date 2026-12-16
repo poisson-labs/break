@@ -9,6 +9,7 @@
   one that was skipped further up skips it too.
 - Nothing is uploaded to TestPyPI until every job that checks the tree or the built files has passed, the install check
   of the built wheel among them, and nothing to PyPI until a run on the tag's push passed.
+- Each job that runs the suite prints why a test was skipped, and the slowest tests.
 - CI can be started by hand.
 - The source distribution is installed, and used, in CI and in the release.
 """
@@ -144,6 +145,15 @@ def test_the_wheel_checked_before_the_upload_is_the_one_built() -> None:
 @pytest.mark.parametrize("name", ["testpypi", "pypi"])
 def test_an_upload_that_stopped_half_way_can_be_run_again(name: str) -> None:
     assert re.search(r"^          skip-existing: true$", _jobs(RELEASE)[name], re.M)
+
+
+@pytest.mark.parametrize("text", [CI, RELEASE], ids=["ci.yml", "release.yml"])
+@pytest.mark.parametrize("name", ["tests", "floors"])
+def test_each_test_job_prints_why_a_test_was_skipped_and_the_slowest_ones(text: str, name: str) -> None:
+    job = _jobs(text)[name]
+    runs = [line for line in job.splitlines() if "-m pytest" in line]
+    assert len(runs) == 2 and all(" $show " in line for line in runs), runs
+    assert re.search(r'^ +show="-rs --durations=25\b', job, re.M), job
 
 
 # ---------------------------------------------------------------------------

@@ -15,8 +15,6 @@ from __future__ import annotations
 
 import importlib
 import re
-import subprocess
-import sys
 import zipfile
 from email.parser import Parser
 from pathlib import Path
@@ -132,16 +130,6 @@ def test_bk18_26_every_public_name_of_0_2_0_is_still_there(module: str) -> None:
 # ---------------------------------------------------------------------------
 # BK18.27
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture(scope="module")
-def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    out = tmp_path_factory.mktemp("wheel")
-    done = subprocess.run([sys.executable, "-m", "hatchling", "build", "-t", "wheel", "-d", str(out)], cwd=REPO,
-                          capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, done.stderr
-    (built,) = out.glob("*.whl")
-    return built
 
 
 def test_bk18_27_the_wheel_requires_the_five_floors(wheel: Path) -> None:

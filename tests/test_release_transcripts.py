@@ -62,13 +62,8 @@ STORE_PLACEHOLDER = "<the hunt's store, as a full path>"
 
 
 @pytest.fixture(scope="module")
-def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
+def installed(tmp_path_factory: pytest.TempPathFactory, wheel: Path) -> Path:
     """The fresh environment's `bin`, with the wheel built from this tree installed in it."""
-    out = tmp_path_factory.mktemp("wheel")
-    built = subprocess.run([sys.executable, "-m", "hatchling", "build", "-t", "wheel", "-d", str(out)],
-                           cwd=REPO, capture_output=True, text=True, timeout=300)
-    assert built.returncode == 0, built.stdout + built.stderr
-    (wheel,) = out.glob("*.whl")
     venv = tmp_path_factory.mktemp("fresh") / "venv"
     assert REPO not in venv.parents, "the fresh environment is outside the checkout"
     subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True, timeout=300)

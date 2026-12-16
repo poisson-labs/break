@@ -18,8 +18,6 @@ from __future__ import annotations
 import ast
 import json
 import socket
-import subprocess
-import sys
 import zipfile
 from pathlib import Path
 
@@ -176,18 +174,6 @@ def test_the_network_guard_is_on_in_child_processes() -> None:
 # ---------------------------------------------------------------------------
 # BK0.4  the wheel
 # ---------------------------------------------------------------------------
-
-
-@pytest.fixture(scope="module")
-def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The wheel built from this tree with hatchling, as the clean-install job builds it."""
-    out = tmp_path_factory.mktemp("wheel")
-    done = subprocess.run([sys.executable, "-m", "hatchling", "build", "-t", "wheel", "-d", str(out)],
-                          cwd=REPO, capture_output=True, text=True, timeout=300)
-    assert done.returncode == 0, done.stdout + done.stderr
-    wheels = list(out.glob("*.whl"))
-    assert len(wheels) == 1, wheels
-    return wheels[0]
 
 
 def test_the_wheel_carries_every_file_under_the_package(wheel: Path) -> None:

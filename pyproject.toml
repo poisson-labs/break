@@ -70,6 +70,8 @@ dev = [
     "pyte>=0.8.2",
     # packaging orders versions and reads requirements in the tests; Break itself does without it
     "packaging>=24.2",
+    # pytest-xdist runs the test files in several processes, one for each core, in CI
+    "pytest-xdist>=3.9.0",
 ]
 
 # The command: `poisson-break`, one script (`python -m poisson_break` is the same). `main` takes
