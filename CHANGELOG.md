@@ -1,19 +1,20 @@
 # Changelog
 
-## 0.3.5
+## 0.3.5 (2026-12-16)
 
-The lines that hand you Trace's command print a short store path, the reference promises the
-target's own outcome word to other tools, and Break needs Prove 0.7.1 or later. No command,
-option or file format changed.
+The `next:` lines that hand you Trace's command print a short store path, the reference promises
+the target's own outcome word to other tools, and Break needs Prove 0.7.1 or later. No command,
+option or file format changed; the `next:` lines of `findings N` and `recheck` did.
 
 - **A short store path on the `next:` lines (#23).** `findings N` and `recheck` end with the
   `poisson-trace fix-check` command behind each finding. The path after `--store` is now taken
   from the folder the command runs in when that folder holds the store, such as
-  `break-runs/desk-1/store`, so the line works from that folder. When the hunts are kept
-  elsewhere it is the full path, as before. The finding's file, its `trace` in Python, and
-  `trace` and `next` under `--json` keep the full path, for use from any folder.
-- **The pages show those lines.** "Reading a finding", "Checking a fix" and the examples' page
-  left them out, since each held a full path.
+  `break-runs/desk-1/store`. A printed Trace command then works only from the folder it was
+  printed in. When the hunts are kept elsewhere it is the full path, as before. The full
+  command, with the store's full path, is in the finding's file and under `--json` (`trace`
+  and `next`), and in the finding's `trace` in Python, for use from any folder.
+- **The pages show those lines.** "Reading a finding" and "Checking a fix" left them out, since
+  each held a full path.
 - **`target_outcome` is promised.** The reference lists `meta["poisson_break"]["target_outcome"]`,
   the outcome the target itself reported for a run, among what another tool may read. It also says
   that `meta["poisson_break"]["failure"]["signals"]` is private, and gives a table of how Break's
