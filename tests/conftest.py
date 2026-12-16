@@ -57,6 +57,19 @@ def network_guard() -> Iterator[None]:
          socket.getaddrinfo) = saved
 
 
+@pytest.fixture(autouse=True, scope="session")
+def trace_replay() -> Iterator[None]:
+    """On a Python later than any Trace runs on, the Trace that Break starts from the test process itself is the
+    replay of what Trace printed for the same runs (`tests/trace_replay`), as it is for the children the tests start
+    (`tests/_guard/sitecustomize.py`). A test of having no Trace takes `PYTHONPATH` away."""
+    if sys.version_info < (3, 14):
+        yield
+        return
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setenv("PYTHONPATH", str(TESTS / "trace_replay"), prepend=os.pathsep)
+        yield
+
+
 def guarded_env() -> dict[str, str]:
     """A clean environment for a child process: the guard on `PYTHONPATH`, no key-like variable,
     no terminal hints, UTF-8."""

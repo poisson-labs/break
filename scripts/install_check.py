@@ -10,8 +10,8 @@ else comes from PyPI. The second is for after it: Break comes from PyPI too, as
 `poisson-break==X.Y.Z`, so the files checked are the files users get. Both run the same lanes.
 WORK is a folder outside the checkout; every lane makes a fresh environment under it. The check
 needs the network and real interpreters. The release workflow (`.github/workflows/release.yml`)
-runs it on GitHub's runners, one job for each Python: the first form on the tag's wheel once it
-is on TestPyPI, the second once the version is on PyPI.
+runs it on GitHub's runners, one job for each Python: the first form on the tag's wheel before it
+goes to TestPyPI, the second once the version is on PyPI.
 
 **Waiting for the index.** Right after an upload, PyPI's JSON can list a version a little
 before the index pip installs from does, and uv's view of the index can trail pip's. So the

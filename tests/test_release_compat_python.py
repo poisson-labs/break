@@ -10,7 +10,8 @@ Invariants held here (release compatibility):
            `doctor`, `hunt`, `findings`, `replay` and `catalog` give what they give on the same interpreter with
            Trace; for `doctor` that is the same verdict, exit code, rows and every `--json` key but `trace`, with the
            one note of `tests/test_release_compat_doctor.py` added. Reported as 3.13 with no Trace, the refusal is the
-           line Break gives on the real interpreter, which names no Python.
+           line Break gives on a real interpreter Trace runs on, which names no Python; on a real one it does not run
+           on, the refusal is the line Break gives when that version is reported.
 - BK17.12  `poisson-break --version` prints one line, exits 0, and its first two words are `poisson-break` and
            `poisson_break.__version__`, with Trace installed, with Trace's metadata absent, with Prove's absent, and on
            3.14 with no Trace. The lab's start check reads those two words.
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import email.parser
 import json
+import platform
 import re
 import subprocess
 import sys
@@ -48,7 +50,7 @@ from tests.commands_support import (
     project,
 )
 from tests.conftest import REPO
-from tests.release_compat_support import HIGHEST, LOWEST, RECORDED, env, files_of, run
+from tests.release_compat_support import HIGHEST, LOWEST, RECORDED, TRACE_RUNS_HERE, env, files_of, run
 
 #: A document Trace printed: `different`, failed more in the new run. With it the stand-in answers every check the
 #: commands ask of it, whatever the counts, so a project here gets its findings with no model and no real Trace.
@@ -131,18 +133,29 @@ def test_on_3_14_or_later_with_no_trace_the_refusal_names_the_pythons_and_a_next
 @pytest.mark.parametrize("words, hunt", REFUSED)
 def test_reported_as_3_13_with_no_trace_the_refusal_is_the_one_on_the_real_interpreter(
         found: Project, tmp_path: Path, words: list[str], hunt: str) -> None:
+    """On a real interpreter later than any Trace runs on, the two sides are held apart: what is reported as 3.13 is
+    refused as 3.11 is, and the real one as its own version is when that is reported."""
     reported = run(found, words, tmp_path / "reported", python="3.13.0", **NO_TRACE)
     real = run(found, words, tmp_path / "real", **NO_TRACE)
     assert reported.exit == real.exit == CODES["refused"], (reported, real)
     assert len(errors(reported)) == 1, reported
-    assert (errors(reported), nexts(reported)) == (errors(real), nexts(real))
+    if TRACE_RUNS_HERE:
+        assert (errors(reported), nexts(reported)) == (errors(real), nexts(real))
+    else:
+        oldest = run(found, words, tmp_path / "oldest", python="3.11.0", **NO_TRACE)
+        itself = run(found, words, tmp_path / "itself", python=platform.python_version(), **NO_TRACE)
+        assert (errors(reported), nexts(reported)) == (errors(oldest), nexts(oldest))
+        assert (errors(itself), nexts(itself)) == (errors(real), nexts(real))
+        assert platform.python_version() in errors(real)[0] and HIGHEST in errors(real)[0], real
+        assert HIGHEST not in errors(reported)[0], reported
     assert "3.13.0" not in errors(reported)[0]
 
 
 def test_the_library_refuses_confirm_on_3_14_with_no_trace_naming_the_pythons(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The confirm module's own refusal, under the command: `trace missing`, before any run, carrying the range and
-    the running Python; reported as 3.13 it is the refusal of the real interpreter."""
+    the running Python; reported as 3.13 it is the refusal of a real interpreter Trace runs on, and reported as 3.14
+    it is the refusal of a real one it does not."""
     from tests.confirm_support import PLANTED, confirm_module, ready, refused, stand_in
 
     stand_in(monkeypatch, tmp_path, missing=True)
@@ -167,7 +180,11 @@ def test_the_library_refuses_confirm_on_3_14_with_no_trace_naming_the_pythons(
     assert on_314.reason == on_313.reason == real.reason == "trace missing"
     assert LOWEST in str(on_314) and HIGHEST in str(on_314) and "3.14.0" in str(on_314), str(on_314)
     assert "\n" not in str(on_314)
-    assert str(on_313) == str(real)
+    if TRACE_RUNS_HERE:
+        assert str(on_313) == str(real)
+    else:
+        assert str(on_314).replace("3.14.0", platform.python_version()) == str(real)
+        assert HIGHEST not in str(on_313) and "3.13.0" not in str(on_313), str(on_313)
     assert h.target.runs == runs
 
 

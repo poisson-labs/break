@@ -234,6 +234,9 @@ class _Parser(argparse.ArgumentParser):
     def __init__(self, *args: Any, verb: str | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.verb = verb
+        # From Python 3.14 argparse colours the help it draws on a terminal, and --plain could
+        # not turn that off. The help is plain text on every Python.
+        self.color = False
 
     def parse_known_args(self, args: Any = None, namespace: Any = None) -> Any:
         """A verb's parser refuses words it does not know itself, where argparse would hand

@@ -216,14 +216,14 @@ def test_singles_and_pairs_together_have_their_share_of_the_space() -> None:
 
 
 def test_a_later_draw_is_uniform_too() -> None:
-    """Skipping what has been proposed does not bend what comes next, on the second place."""
+    """Skipping what has been proposed does not bend what comes next, on the second place. There is a second place only
+    while a batch holds more than one, so the size of the batch is held too."""
     counts: dict[str, int] = {}
     start = _small()
     n = 0
     for seed in range(DRAWS):
         proposed = search().Random().propose(start, 40000, rng=random.Random(seed))
-        if len(proposed) < 2:
-            pytest.skip("this build proposes one at a time; the stage test below holds the same")
+        assert len(proposed) == 25, "the budget pays for the whole space, so the whole space is handed over at once"
         counts[text_of(proposed[1].condition)] = counts.get(text_of(proposed[1].condition), 0) + 1
         n += 1
     space = SMALL_SINGLES | small_pairs()
