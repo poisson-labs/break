@@ -1115,10 +1115,11 @@ a row whose kind is `failed` it is the word of yours that `outcomes` under `[fai
 `None` when the target reported no outcome, or one that is not a string, and when the run never
 returned: the agent raised, or was stopped at its time limit.
 
-**The signals are not promised.** `meta["poisson_break"]["failure"]["signals"]` holds Break's own
-counts of `gave_up`, `retry_storm` and `over_budget`. It is private, and the rule above for
-`poisson_break.run/1` does not cover it: it can change in any release, so no other tool should
-read it. A signal that `also` promotes is a kind, and is read there.
+**What the signals count is not promised.** `meta["poisson_break"]["failure"]["signals"]` holds
+Break's own counts of `gave_up`, `retry_storm` and `over_budget`. The key stays, like every key of
+`poisson_break.run/1`. What is not promised is which counts it holds and what each one counts:
+either can change in any release, so another tool should read the kind instead. A signal that
+`also` promotes is a kind, and is read there.
 
 **How Break's kinds read in Trace.** Trace 0.5.0 and later read the kind of a failed row and count
 it as one of Trace's own. At Trace 0.5.1:

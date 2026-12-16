@@ -13,7 +13,8 @@ the page:
 - the record's schema there is `poisson_break.run/1`, and the page states the additive rule;
 - the target's own word is at `meta["poisson_break"]["target_outcome"]`, a string, or `None` when it
   reported none;
-- the signals beside the kind are named as not promised;
+- the signals beside the kind keep their key, like every key of `poisson_break.run/1`, and the page
+  says which counts they hold and what each counts are not promised;
 - the table of how Break's kinds read in Trace gives each of Break's kinds once, and no other word.
 """
 
@@ -47,7 +48,7 @@ def _part(lead: str) -> str:
 
 ROWS = "A row in a Prove store."
 WORD = "The target's own word."
-SIGNALS = "The signals are not promised."
+SIGNALS = "What the signals count is not promised."
 IN_TRACE = "How Break's kinds read in Trace."
 
 
@@ -82,10 +83,13 @@ def test_the_page_names_the_place_and_the_type_of_the_target_s_own_word() -> Non
     assert "or `None`" in part, part
 
 
-def test_the_page_says_the_signals_are_not_promised_and_names_each() -> None:
+def test_the_page_keeps_the_signals_key_and_says_what_it_counts_is_not_promised() -> None:
     part = _part(SIGNALS)
     assert '`meta["poisson_break"]["failure"]["signals"]`' in part, part
-    assert "can change in any release" in part and "no other tool should read it" in part, part
+    assert "The key stays, like every key of `poisson_break.run/1`" in part, part
+    assert "which counts it holds and what each one counts" in part, part
+    assert "should read the kind instead" in part, part
+    assert "does not cover" not in part and "private" not in part, part
     assert all(f"`{word}`" in part for word in records().SIGNALS), part
 
 
