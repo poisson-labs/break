@@ -17,8 +17,9 @@ option or file format changed; the `next:` lines of `findings N` and `recheck` d
   each held a full path.
 - **`target_outcome` is promised.** The reference lists `meta["poisson_break"]["target_outcome"]`,
   the outcome the target itself reported for a run, among what another tool may read. It also says
-  that `meta["poisson_break"]["failure"]["signals"]` is private, and gives a table of how Break's
-  failure kinds read in Trace.
+  that `meta["poisson_break"]["failure"]["signals"]` stays, like every key of `poisson_break.run/1`,
+  but which counts it holds and what each one counts are not promised, so another tool should read
+  the kind instead. It gives a table of how Break's failure kinds read in Trace.
 - **Plain help on Python 3.14 (#76).** Python 3.14 colours a command's help on a terminal by
   itself, and `--plain` did not turn that off. The help is plain text there, as on 3.11 to 3.13.
 - **NOTICE corrected (#68).** Prove and Trace are required from a lowest version up, not pinned
