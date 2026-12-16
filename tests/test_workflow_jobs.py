@@ -10,6 +10,8 @@
 - Nothing is uploaded to TestPyPI until every job that checks the tree or the built files has passed, the install check
   of the built wheel among them, and nothing to PyPI until a run on the tag's push passed.
 - Each job that runs the suite prints why a test was skipped, and the slowest tests.
+- macOS runs the suite, in both parts, and the clean install: on Python 3.13 for a pull request, and on 3.11 and 3.13
+  for a push to main and for a release.
 - CI can be started by hand.
 - The source distribution is installed, and used, in CI and in the release.
 """
@@ -109,7 +111,8 @@ def _ran(results: Mapping[str, str]) -> set[str]:
     return {name for name, result in results.items() if result != "skipped"}
 
 
-ON_THE_TAG = {"check", "build", "tests", "floors", "clean-install", "sdist-install", "wheel-check"}
+ON_THE_TAG = {"check", "build", "tests", "floors", "macos-tests", "clean-install", "macos-clean-install",
+              "sdist-install", "wheel-check"}
 TO_PUBLISH = {"check", "pypi-ready", "pypi", "pypi-check", "install-check"}
 
 
@@ -148,12 +151,26 @@ def test_an_upload_that_stopped_half_way_can_be_run_again(name: str) -> None:
 
 
 @pytest.mark.parametrize("text", [CI, RELEASE], ids=["ci.yml", "release.yml"])
-@pytest.mark.parametrize("name", ["tests", "floors"])
+@pytest.mark.parametrize("name", ["tests", "floors", "macos-tests"])
 def test_each_test_job_prints_why_a_test_was_skipped_and_the_slowest_ones(text: str, name: str) -> None:
     job = _jobs(text)[name]
     runs = [line for line in job.splitlines() if "-m pytest" in line]
     assert len(runs) == 2 and all(" $show " in line for line in runs), runs
     assert re.search(r'^ +show="-rs --durations=25\b', job, re.M), job
+
+
+@pytest.mark.parametrize("name", ["macos-tests", "macos-clean-install"])
+def test_macos_runs_the_suite_and_the_clean_install_on_the_lowest_and_highest_python(name: str) -> None:
+    ci, release = _jobs(CI)[name], _jobs(RELEASE)[name]
+    by_event = """fromJSON(github.event_name == 'pull_request' && '["3.13"]' || '["3.11", "3.13"]')"""
+    assert f"python: ${{{{ {by_event} }}}}\n" in ci, ci
+    assert 'python: ["3.11", "3.13"]\n' in release, release
+    for job in (ci, release):
+        assert re.search(r"^    runs-on: macos-\d+$", job, re.M), "a pinned image, not a label GitHub moves"
+        if name == "macos-tests":
+            assert 'part: ["library", "commands"]' in job
+        else:
+            assert "scripts/clean_install.py --wheel" in job
 
 
 # ---------------------------------------------------------------------------

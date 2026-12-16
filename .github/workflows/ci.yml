@@ -3,11 +3,12 @@
 # other test), with the newest Prove and Trace that pip resolves, and on 3.14 with no Trace, as
 # Break installs there; the same suite once more on Python 3.11 with every requirement at the
 # lowest version the project file declares, so those versions are tested and not only claimed;
-# a clean install of the wheel built from the tree into a fresh environment outside the
+# the same suite on macOS, on Python 3.13 for a pull request and on 3.11 and 3.13 otherwise; a
+# clean install of the wheel built from the tree into a fresh environment outside the
 # checkout, where the command is run, and with it every command the README, the docs and the
 # examples' page show, each page's program and each export recipe's conversion
-# (scripts/clean_install.py); and an install of the source distribution built from the tree,
-# with the first screen run from it.
+# (scripts/clean_install.py), on Linux and on macOS; and an install of the source distribution
+# built from the tree, with the first screen run from it.
 #
 # The suite itself runs under a guard that fails any connection the code under test makes
 # (tests/conftest.py), and carries the check that no statistic is computed locally
@@ -15,7 +16,7 @@
 #
 # A pull request's run is cancelled when a newer one starts for it; each push to main is a group
 # of its own. Third-party actions are pinned to a commit, with the release it is in beside it,
-# and the runner image is pinned too: ubuntu-24.04, not a label GitHub moves.
+# and the runner images are pinned too: ubuntu-24.04 and macos-26, not labels GitHub moves.
 name: CI
 
 on:
@@ -155,6 +156,54 @@ jobs:
               --ignore=tests/test_look_conformance.py
           fi
 
+  macos-tests:
+    name: the ${{ matrix.part }} tests on ${{ matrix.python }}, macOS
+    runs-on: macos-26
+    # Break says it runs on macOS, and draws on a terminal, asks menus there and handles Ctrl-C: the
+    # same suite, in the same two parts, on the lowest and the highest Python Trace runs on.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # a pull request runs one Python here; a push to main, or a run by hand, runs both
+        python: ${{ fromJSON(github.event_name == 'pull_request' && '["3.13"]' || '["3.11", "3.13"]') }}
+        part: ["library", "commands"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --quiet -e ".[dev]"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: The Prove and Trace installed
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          import sys
+          found = {d.metadata["Name"]: d.version for d in m.distributions()}
+          print({name: found.get(name) for name in ("poisson-prove", "poisson-trace")})
+          assert "poisson-prove" in found
+          assert ("poisson-trace" in found) == (sys.version_info < (3, 14)), sys.version
+          PY
+      - name: Tests
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          # -rs: why each skipped test was skipped. --durations: where the time went. One process
+          # for each of the runner's cores, and each test file whole in one of them.
+          show="-rs --durations=25 -n auto --dist loadfile"
+          if [ "$PART" = commands ]; then
+            python -m pytest -q $show tests/test_commands_*.py tests/test_look_conformance.py
+          else
+            python -m pytest -q $show --ignore-glob='tests/test_commands_*.py' \
+              --ignore=tests/test_look_conformance.py
+          fi
+
   clean-install:
     name: clean install of the wheel
     runs-on: ubuntu-24.04
@@ -166,6 +215,32 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
           python-version: "3.12"
+      - name: Build the wheel
+        run: |
+          python -m pip install --quiet "hatchling>=1.27.0"
+          python -m hatchling build -t wheel -d dist
+      # A fresh environment in the runner's temporary folder, outside the checkout: the wheel
+      # installed with pip, its dependencies from PyPI, and the command run from an empty folder
+      # with its own HOME. Then each page's marked commands, in a folder of the page's own.
+      - name: Install the wheel in a fresh environment, run the command and every command the pages show
+        run: python scripts/clean_install.py --wheel "$(ls dist/*.whl)" --work "$RUNNER_TEMP/clean-install"
+
+  macos-clean-install:
+    name: clean install of the wheel on ${{ matrix.python }}, macOS
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # a pull request runs one Python here; a push to main, or a run by hand, runs both
+        python: ${{ fromJSON(github.event_name == 'pull_request' && '["3.13"]' || '["3.11", "3.13"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
       - name: Build the wheel
         run: |
           python -m pip install --quiet "hatchling>=1.27.0"

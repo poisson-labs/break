@@ -20,9 +20,10 @@
 #   (.github/workflows/ci.yml).
 # - floors: the same suite on Python 3.11 with every requirement at the lowest version the
 #   project file declares, as CI runs it.
+# - macos-tests: the same suite on macOS, on Python 3.11 and 3.13.
 # - clean-install: the built wheel installed into a fresh environment outside the checkout, the
 #   command run there and every command the README, the docs and the examples' page show
-#   (scripts/clean_install.py).
+#   (scripts/clean_install.py); macos-clean-install does the same on macOS, on 3.11 and 3.13.
 # - sdist-install: the built source distribution installed into a fresh environment, and the
 #   README's first screen run there.
 # - wheel-check: every lane of scripts/install_check.py on the built wheel, one job for each
@@ -47,7 +48,7 @@
 #
 # Only testpypi and pypi may ask for an OIDC token, and only in the environment `pypi`. No
 # password or API token is stored anywhere. Every action is pinned to a full commit SHA, and the
-# runner image is pinned too.
+# runner images are pinned too.
 
 name: Release
 
@@ -272,6 +273,53 @@ jobs:
               --ignore=tests/test_look_conformance.py
           fi
 
+  macos-tests:
+    name: the ${{ matrix.part }} tests on ${{ matrix.python }}, macOS
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+        part: ["library", "commands"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --quiet -e ".[dev]"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: The Prove and Trace installed
+        run: |
+          python - <<'PY'
+          import importlib.metadata as m
+          import sys
+          found = {d.metadata["Name"]: d.version for d in m.distributions()}
+          print({name: found.get(name) for name in ("poisson-prove", "poisson-trace")})
+          assert "poisson-prove" in found
+          assert ("poisson-trace" in found) == (sys.version_info < (3, 14)), sys.version
+          PY
+      - name: Tests
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          # -rs: why each skipped test was skipped. --durations: where the time went. One process
+          # for each of the runner's cores, and each test file whole in one of them.
+          show="-rs --durations=25 -n auto --dist loadfile"
+          if [ "$PART" = commands ]; then
+            python -m pytest -q $show tests/test_commands_*.py tests/test_look_conformance.py
+          else
+            python -m pytest -q $show --ignore-glob='tests/test_commands_*.py' \
+              --ignore=tests/test_look_conformance.py
+          fi
+
   clean-install:
     name: clean install of the built wheel
     if: github.event_name == 'push'
@@ -285,6 +333,30 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
           python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Install the built wheel in a fresh environment, run the command and every command the pages show
+        run: python scripts/clean_install.py --wheel "$(ls dist/*.whl)" --work "$RUNNER_TEMP/clean-install"
+
+  macos-clean-install:
+    name: clean install of the built wheel on ${{ matrix.python }}, macOS
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: dist
@@ -359,7 +431,7 @@ jobs:
 
   testpypi:
     if: github.event_name == 'push'
-    needs: [build, tests, floors, clean-install, sdist-install, wheel-check]
+    needs: [build, tests, floors, macos-tests, clean-install, macos-clean-install, sdist-install, wheel-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment:
