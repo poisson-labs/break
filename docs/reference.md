@@ -423,8 +423,7 @@ while the agent loaded, each get one `note:`, and `doctor` is still `ready`.
 
 `doctor` also asks Trace for its version, and for nothing else. With no Trace installed, or one
 older than 0.1.0, it gives one `note:` saying that `confirm` and `recheck` need Poisson Trace
-0.1.0 or later; on Python 3.14 or later the note also gives the Pythons Trace runs on, 3.11 to
-3.13. The note changes neither the verdict nor the exit code, since `hunt` uses no Trace. Under
+0.1.0 or later. The note changes neither the verdict nor the exit code, since `hunt` uses no Trace. Under
 `--json`, `trace` is the version Trace printed, or `null` with no Trace, in every document,
 `ready` or `not ready`.
 
@@ -842,10 +841,9 @@ another schema name is refused there, with nothing run and nothing stored. When 
 to compare two runs it prints nothing on stdout, or one document whose `verdict` is `refused` or
 `stopped`; Break reads either as the refusal, whatever that document's schema. A candidate with
 no case left to compare is then `nothing to compare`, and a refusal while there are cases to
-compare is `trace answer`. Trace runs on Python
-3.11 to 3.13. On Python 3.14 or later Break is installed without it, and there the refusal for
-no Trace names those Pythons and the Python it ran on, and its `next:` line makes an
-environment on Python 3.13 with Break in it. `trace_installed()` gives the version of the Trace
+compare is `trace answer`. Break requires Trace on every
+Python it installs on, 3.14 included, so Trace is missing only where Break was installed without
+its requirements; the refusal for no Trace is then the same on every Python. `trace_installed()` gives the version of the Trace
 installed beside Break, or `None`, and whether `confirm` and `recheck` take that version; it
 asks Trace for its version and nothing else, and is what `doctor` reads. Every refusal of the
 module is a `ConfirmError` with
@@ -1162,7 +1160,8 @@ are only added.
 ## What it depends on
 
 Prove (`poisson-prove`) and Trace (`poisson-trace`), each from a lowest version up, with no
-upper bound: `poisson-prove>=0.7.1` and `poisson-trace>=0.1.0; python_version < "3.14"`. Break's
+upper bound: `poisson-prove>=0.7.1`, and `poisson-trace>=0.1.0; python_version < "3.14"` with
+`poisson-trace>=0.5.1; python_version >= "3.14"`. Break's
 lowest Prove is 0.7.1, the first Prove that documents as public every Prove name Break imports:
 `SweepSpec` and `executor.plan` were private before it. It is no lower than the Prove that the
 oldest Trace Break reads asks for. A newer Trace may ask for a newer Prove than Break does; the
@@ -1171,11 +1170,11 @@ three tools. A lowest version rises only in the Break release that starts relyin
 newer Prove or Trace adds or promises. `pip install poisson-break` installs both from PyPI, and
 with uv the line is `uv pip install poisson-break`.
 
-The Python condition on Trace is there because Trace runs on Python 3.11 to 3.13. On Python
-3.14 an installer takes Break and Prove and leaves Trace out; `confirm` and `recheck` then
-refuse in one line that says why, `doctor` gives a note, and `init`, `hunt`, `findings`,
-`replay` and `catalog` work as they do on 3.13. Break itself is tested on Python 3.11, 3.12 and
-3.13.
+Trace is required on every Python, in two lines by Python. Trace 0.5.0 and older do not install
+on Python 3.14, so there the lowest is 0.5.1, the first Trace that installs on 3.14 and passes
+Break's tests, which CI runs at that version. On every Python a plain install brings Trace beside
+Break, and `confirm` and `recheck` work. Break's tests run on Python 3.11, 3.12, 3.13 and 3.14;
+its classifiers name 3.11, 3.12 and 3.13.
 
 Break takes Prove's store, its planner and its adjustment across tests from Prove's own modules
 and nothing from its private ones: the planner gives each run its seed, the store takes each

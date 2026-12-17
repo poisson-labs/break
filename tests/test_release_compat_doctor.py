@@ -3,7 +3,7 @@
 Invariant held here (release compatibility):
 - BK17.11  `doctor`'s Trace note. With Trace missing, or older than `TRACE_VERSION`: one note more than with a Trace
            Break takes, carrying `TRACE_VERSION` (that `confirm` and `recheck` need Trace at that version or later),
-           and on Python 3.14 or later the Pythons Trace runs on as well; the verdict and the exit code are what they
+           the same note on Python 3.14 or later as on 3.13, naming no Python; the verdict and the exit code are what they
            are with Trace, since `hunt` needs no Trace; plain and pretty carry the same facts; `--json`'s `trace` is
            the version Trace's `--version` printed, or null. With a Trace at or above `TRACE_VERSION`, no note. Every
            `doctor` result carries both, ready or not ready. `doctor` asks Trace for `--version` only, never for the
@@ -23,7 +23,7 @@ import pytest
 
 from tests.commands_support import CODES, json_document, notes, out_lines, project, verdict
 from tests.look_support import TERMINALS, strip
-from tests.release_compat_support import HIGHEST, LOWEST, env, run, trace_calls
+from tests.release_compat_support import env, run, trace_calls
 
 #: The versions a test sets, by what the check makes of them.
 OLD = ("0.1.0a1", "0.0.1")
@@ -80,13 +80,15 @@ def test_a_trace_at_or_above_the_floor_is_no_note(ready: Any, tmp_path: Path, tr
 
 
 @pytest.mark.parametrize("python", ["3.14.0", "3.15.2"])
-def test_on_3_14_or_later_the_note_also_names_the_pythons_trace_runs_on(ready: Any, tmp_path: Path,
-                                                                         python: str) -> None:
+def test_on_3_14_or_later_the_note_is_the_one_on_3_13(ready: Any, tmp_path: Path, python: str) -> None:
     without = run(ready, ["doctor"], tmp_path / "without", python=python, trace="missing")
     with_trace = run(ready, ["doctor"], tmp_path / "with", python=python, trace="0.1.0")
-    assert without.exit == with_trace.exit == CODES["done"]
+    on_313 = run(ready, ["doctor"], tmp_path / "3.13", python="3.13.0", trace="missing")
+    assert without.exit == with_trace.exit == on_313.exit == CODES["done"]
     (note,) = _extra(notes(without), notes(with_trace))
-    assert _names_the_floor(note) and LOWEST in note and HIGHEST in note, note
+    assert _names_the_floor(note), note
+    assert notes(without) == notes(on_313)
+    assert python not in note and "3.13" not in note and "3.11" not in note, note
 
 
 @pytest.mark.parametrize("trace", ["missing", "0.1.0a1"])

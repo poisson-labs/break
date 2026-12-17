@@ -11,8 +11,10 @@ version ``poisson_break.__version__`` carries, which is the one place it is decl
 ``dist``: DIR holds one wheel and one sdist of that version, built from this tree. Their
 metadata agree; every requirement is one an index can serve (no direct reference, no URL);
 Prove and Trace are each required from a lowest version up and nothing else (``>=X``: no ``==``
-and no upper bound), Trace alone under ``python_version < "3.14"`` and at the oldest version
-the confirm module reads, and the wheel and the sdist require them as ``pyproject.toml`` does;
+and no upper bound); Prove once with no marker, and Trace on every Python in two lines, under
+``python_version < "3.14"`` at the oldest version the confirm module reads and under
+``python_version >= "3.14"`` at a later one; and the wheel and the sdist require them as
+``pyproject.toml`` does;
 the wheel holds the package and its metadata only (no test, no ``.env``); and neither file
 holds an absolute home or temporary path or anything shaped like an API key.
 
@@ -41,8 +43,9 @@ ROOT = Path(__file__).resolve().parents[2]
 NAME, MODULE = "poisson-break", "poisson_break"
 PROVE, TRACE = "poisson-prove", "poisson-trace"
 FLOORED = (PROVE, TRACE)
-# Trace runs on Python 3.11 to 3.13, so its requirement, and only its, carries this marker.
-MARKERS = {PROVE: "", TRACE: 'python_version<"3.14"'}
+# The markers each tool's lines carry, in order. Trace is required on every Python, from a later
+# floor on 3.14 and up, where older Traces do not install, so its two lines together cover them all.
+MARKERS = {PROVE: ("",), TRACE: ('python_version<"3.14"', 'python_version>="3.14"')}
 VERSION = re.compile(r"\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?")
 INDEXES = {"pypi": "https://pypi.org", "testpypi": "https://test.pypi.org"}
 # An absolute path on a machine, and the shapes API keys take. Each pattern is joined from parts
@@ -108,27 +111,43 @@ def oldest_trace_read() -> str | None:
     return said.group(1) if said else None
 
 
+def version_key(version: str) -> tuple[int, ...]:
+    """A final version's numbers, to order two of them."""
+    return tuple(int(part) for part in re.findall(r"\d+", version)[:3])
+
+
 def check_floors(declared: list[str]) -> list[str]:
-    """What is wrong with how ``pyproject.toml`` requires Prove and Trace: each once, as
-    ``NAME>=X`` and nothing more, with the marker ``MARKERS`` gives it."""
+    """What is wrong with how ``pyproject.toml`` requires Prove and Trace: each line as
+    ``NAME>=X`` and nothing more, under the markers ``MARKERS`` gives, one line for each; Trace's
+    first floor the oldest the confirm module reads, and its floor for 3.14 and up no lower."""
     out = []
     for name in FLOORED:
         ours = [same(r) for r in declared if requirement_name(r) == name]
-        if len(ours) != 1:
-            out.append(f"pyproject.toml requires {name} {len(ours)} times, not once: {ours}")
+        if len(ours) != len(MARKERS[name]):
+            out.append(f"pyproject.toml requires {name} {len(ours)} times, not "
+                       f"{len(MARKERS[name])}: {ours}")
             continue
-        specifier, _, marker = ours[0].partition(";")
-        floor = re.fullmatch(rf"{re.escape(name)}>=({VERSION.pattern})", specifier)
-        if not floor:
-            out.append(f"pyproject.toml requires {name} as {specifier!r}, not as a lowest "
-                       f"version alone ({name}>=X, with no == and no upper bound)")
-        if marker != MARKERS[name]:
-            want = f"the marker {MARKERS[name]}" if MARKERS[name] else "no marker"
-            out.append(f"pyproject.toml requires {name} under {marker or 'no marker'!r}, "
-                       f"not {want}")
-        if floor and name == TRACE and floor.group(1) != oldest_trace_read():
-            out.append(f"pyproject.toml requires {name}>={floor.group(1)}, and the confirm "
-                       f"module's TRACE_VERSION is {oldest_trace_read()}")
+        floors = []
+        for line, want in zip(ours, MARKERS[name], strict=True):
+            specifier, _, marker = line.partition(";")
+            floor = re.fullmatch(rf"{re.escape(name)}>=({VERSION.pattern})", specifier)
+            if not floor:
+                out.append(f"pyproject.toml requires {name} as {specifier!r}, not as a lowest "
+                           f"version alone ({name}>=X, with no == and no upper bound)")
+            else:
+                floors.append(floor.group(1))
+            if marker != want:
+                said = f"the marker {want}" if want else "no marker"
+                out.append(f"pyproject.toml requires {name} under {marker or 'no marker'!r}, "
+                           f"not {said}")
+        if name == TRACE and len(floors) == len(MARKERS[name]):
+            if floors[0] != oldest_trace_read():
+                out.append(f"pyproject.toml requires {name}>={floors[0]}, and the confirm "
+                           f"module's TRACE_VERSION is {oldest_trace_read()}")
+            if version_key(floors[1]) <= version_key(floors[0]):
+                out.append(f"pyproject.toml requires {name}>={floors[1]} on Python 3.14 and "
+                           f"later, no higher than its floor of {floors[0]} before 3.14, which "
+                           "no installer can give there")
     return out
 
 

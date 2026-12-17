@@ -25,23 +25,24 @@ with pip.
 
 **The lanes.** Each is one fresh environment and one install line.
 
-  * `beside`: on Python 3.11, 3.12 and 3.13, with pip and with uv (six lanes), Break beside the
-    newest Prove and Trace this release was tested with (PROVE and TRACE, below) and the
+  * `beside`: on Python 3.11, 3.12, 3.13 and 3.14, with pip and with uv (eight lanes), Break
+    beside the newest Prove and Trace this release was tested with (PROVE and TRACE, below) and the
     packages an agent's own code commonly brings (BESIDE, below). The install succeeds; `pip
     check` (`uv pip check` for uv) reports nothing; the installed Break, Prove and Trace are the
     versions named; `poisson-break --version` prints one line whose first two words are
     `poisson-break` and the version; and in an empty folder `init --example desk`, `hunt --yes`
     and `confirm --yes` end with findings written, with no key in the environment, so the
     installed Trace is taken end to end.
-  * `oldest`: the same line with Prove and Trace both at the lowest versions Break admits
-    (OLDEST_PROVE and OLDEST_TRACE, below), on Python 3.11 with pip, held to the same checks.
-  * `no-trace`: on Python 3.14, with pip and with uv (two lanes), Break alone. The install
-    brings this release and not an older one, and no Trace, since Trace runs on Python 3.11 to
-    3.13; `--version`'s first two words hold; `init --example desk` and `hunt --yes` work; and
-    `confirm --yes` is refused, exit 1, in one `error:` line that names Python 3.11, 3.13 and
-    the Python it ran on, with nothing confirmed. After the upload of a final release the
-    install line is plain `poisson-break`, as a user types it, so an installer that went back
-    to an older release would be caught; for a pre-release it is `poisson-break==X.Y.Z`.
+  * `oldest`: the same line with Prove and Trace both at the lowest versions Break admits on
+    that Python, with pip, held to the same checks: on Python 3.11 (OLDEST_PROVE and
+    OLDEST_TRACE, below), and on 3.14, where Break requires a later Trace (OLDEST_TRACE_3_14).
+  * `alone`: on Python 3.14, with pip and with uv (two lanes), Break alone, so the requirement
+    and not the install line brings Trace. The install brings this release and not an older
+    one, with Prove, and Trace at or above OLDEST_TRACE_3_14; `--version`'s first two words
+    hold; and `init --example desk`, `hunt --yes` and `confirm --yes` end with findings written.
+    After the upload of a final release the install line is plain `poisson-break`, as a user
+    types it, so an installer that went back to an older release would be caught; for a
+    pre-release it is `poisson-break==X.Y.Z`.
 
 `--lane`, `--python` and `--installer` narrow what runs, each given as many times as needed; with
 none, every lane runs, one after another. An interpreter is `pythonX.Y` on PATH, or the one `uv
@@ -69,16 +70,19 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 NAME = "poisson-break"
 # The newest Prove and Trace this release was tested with.
-PROVE, TRACE = "0.7.1", "0.5.1"
-# The lowest Prove and Trace it admits, as pyproject.toml declares them.
-OLDEST_PROVE, OLDEST_TRACE = "0.7.1", "0.1.0"
+PROVE, TRACE = "0.7.3", "0.5.2"
+# The lowest Prove and Trace it admits, as pyproject.toml declares them: Trace's on Python 3.11 to
+# 3.13, and on 3.14 and later.
+OLDEST_PROVE, OLDEST_TRACE, OLDEST_TRACE_3_14 = "0.7.1", "0.1.0", "0.5.1"
 # What an agent's own code commonly brings into the same environment.
 BESIDE = ("mcp>=2.3,<3", "openai>=3.60", "httpx>=0.29", "requests>=2.34", "opentelemetry-api",
           "opentelemetry-sdk>=1.45")
-WITH_TRACE = ("3.11", "3.12", "3.13")
-WITHOUT_TRACE = "3.14"
+PYTHONS = ("3.11", "3.12", "3.13", "3.14")
+# The Python of the `alone` lanes, and of the second `oldest` lane: the first where Break requires
+# a later Trace.
+LATER = "3.14"
 INSTALLERS = ("pip", "uv")
-LANES = ("beside", "oldest", "no-trace")
+LANES = ("beside", "oldest", "alone")
 FINAL = re.compile(r"\d+(?:\.\d+)*")
 INSTALLED = ("import importlib.metadata as m, json\n"
              "def v(n):\n"
@@ -311,36 +315,38 @@ def beside(lane: Lane, given: dict[str, str], break_as: str, version: str, prove
                + said(done))
 
 
-def no_trace(lane: Lane, given: dict[str, str], break_as: str, version: str) -> None:
+def final_key(version: str | None) -> tuple[int, ...]:
+    """A version's numbers, to order two final releases; nothing for no version."""
+    return tuple(int(part) for part in re.findall(r"\d+", version or "")[:3])
+
+
+def alone(lane: Lane, given: dict[str, str], break_as: str, version: str) -> None:
     if not lane.make(given):
         return
     if not lane.install([break_as]):
         return
     got = lane.installed()
-    lane.check(got.get("poisson-break") == version and got.get("poisson-trace") is None
-               and got.get("poisson-prove") is not None,
-               f"Break {version} is installed with Prove and without Trace ({got})")
+    lane.check(got.get("poisson-break") == version and got.get("poisson-prove") is not None
+               and got.get("poisson-trace") is not None
+               and final_key(got.get("poisson-trace")) >= final_key(OLDEST_TRACE_3_14),
+               f"Break {version} is installed with Prove, and with Trace {OLDEST_TRACE_3_14} or "
+               f"later ({got})")
     lane.version_line(version)
     folder = lane.hunted()
     if folder is None:
         return
     done = lane.command("confirm", "--yes", cwd=folder)
-    errors = [line for line in done.stderr.splitlines() if line.startswith("error:")]
-    running = run([str(lane.py), "-c", "import platform; print(platform.python_version())"],
-                  env=lane.env, timeout=60).stdout.strip()
-    named = len(errors) == 1 and all(fact in errors[0]
-                                     for fact in (WITH_TRACE[0], WITH_TRACE[-1], running))
-    lane.check(done.returncode == 1 and named and not lane.findings(folder),
-               f"{NAME} confirm --yes is refused in one line naming Python {WITH_TRACE[0]}, "
-               f"{WITH_TRACE[-1]} and {running}, with nothing confirmed "
-               f"(exit {done.returncode}: {' '.join(errors) or done.stderr.strip()})")
+    written = lane.findings(folder)
+    lane.check(done.returncode == 0 and bool(written),
+               f"{NAME} confirm --yes exits 0 with findings written ({len(written)})"
+               + said(done))
 
 
 def uv_lanes(lanes: set[str], pythons: set[str], installers: list[str]) -> bool:
-    """Whether any lane asked for installs with uv: `beside` on a Python with Trace, or
-    `no-trace` on 3.14. `oldest` runs with pip alone."""
-    return "uv" in installers and (("beside" in lanes and bool(pythons & set(WITH_TRACE)))
-                                   or ("no-trace" in lanes and WITHOUT_TRACE in pythons))
+    """Whether any lane asked for installs with uv: `beside` on any Python, or `alone` on 3.14.
+    `oldest` runs with pip alone."""
+    return "uv" in installers and (("beside" in lanes and bool(pythons & set(PYTHONS)))
+                                   or ("alone" in lanes and LATER in pythons))
 
 
 def main() -> int:
@@ -356,7 +362,7 @@ def main() -> int:
                     help="with --version, wait for pip's index to list it and do nothing else")
     ap.add_argument("--index-url", help="with --wait-only, the index to ask (default PyPI's)")
     ap.add_argument("--lane", action="append", choices=LANES, help="run only these lanes")
-    ap.add_argument("--python", action="append", choices=(*WITH_TRACE, WITHOUT_TRACE),
+    ap.add_argument("--python", action="append", choices=PYTHONS,
                     help="run only the lanes on these Pythons")
     ap.add_argument("--installer", action="append", choices=INSTALLERS,
                     help="run only the lanes of these installers")
@@ -384,14 +390,14 @@ def main() -> int:
         if not wheel.is_file() or not named:
             print(f"FAIL not a wheel of {NAME}: {wheel}")
             return 1
-        version, break_as, alone = named.group(1), str(wheel), str(wheel)
+        version, break_as, plain = named.group(1), str(wheel), str(wheel)
     else:
         version = args.version
         break_as = f"{NAME}=={version}"
-        alone = NAME if FINAL.fullmatch(version) else break_as
+        plain = NAME if FINAL.fullmatch(version) else break_as
     print(f"checking   {Path(break_as).name if args.wheel else break_as}", flush=True)
     lanes, pythons, installers = (set(args.lane or LANES),
-                                  set(args.python or (*WITH_TRACE, WITHOUT_TRACE)),
+                                  set(args.python or PYTHONS),
                                   [i for i in INSTALLERS if i in (args.installer or INSTALLERS)])
     if args.version and args.wait > 0:
         if not wait_for_index(version, seconds=args.wait):
@@ -402,18 +408,18 @@ def main() -> int:
             return 1
 
     results: list[dict[str, object]] = []
-    for python in WITH_TRACE:
+    for python in PYTHONS:
         for installer in installers:
             if "beside" in lanes and python in pythons:
                 beside(Lane("beside", python, installer, work, results), given, break_as,
                        version, PROVE, TRACE)
-    if "oldest" in lanes and WITH_TRACE[0] in pythons and "pip" in installers:
-        beside(Lane("oldest", WITH_TRACE[0], "pip", work, results), given, break_as, version,
-               OLDEST_PROVE, OLDEST_TRACE)
+    for python, trace in ((PYTHONS[0], OLDEST_TRACE), (LATER, OLDEST_TRACE_3_14)):
+        if "oldest" in lanes and python in pythons and "pip" in installers:
+            beside(Lane("oldest", python, "pip", work, results), given, break_as, version,
+                   OLDEST_PROVE, trace)
     for installer in installers:
-        if "no-trace" in lanes and WITHOUT_TRACE in pythons:
-            no_trace(Lane("no-trace", WITHOUT_TRACE, installer, work, results), given, alone,
-                     version)
+        if "alone" in lanes and LATER in pythons:
+            alone(Lane("alone", LATER, installer, work, results), given, plain, version)
 
     (work / "results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     failed = [f"{r['lane']}: {r['check']}" for r in results if not r["ok"]]

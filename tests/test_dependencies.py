@@ -2,16 +2,17 @@
 
 Invariants pinned here (release compatibility):
 - BK17.1  Prove and Trace are floors, not pins. In `pyproject.toml` and in the built wheel's and
-          sdist's `Requires-Dist`, the requirement on Prove is exactly `poisson-prove>=0.7.1` and on
-          Trace exactly `poisson-trace>=0.1.0; python_version < "3.14"`: no `==` and no upper bound
-          on either. Rich, questionary and prompt_toolkit keep their floors, and there are five
-          runtime requirements in all.
+          sdist's `Requires-Dist`, the requirement on Prove is exactly `poisson-prove>=0.7.1`, and on
+          Trace exactly `poisson-trace>=0.1.0; python_version < "3.14"` and
+          `poisson-trace>=0.5.1; python_version >= "3.14"`, the first Trace that runs on 3.14: no
+          `==` and no upper bound on either. Rich, questionary and prompt_toolkit keep their floors,
+          and there are six runtime requirements in all.
 - BK17.2  Break's Prove floor is no lower than the one the oldest Trace it accepts declares, and in
           every lane the installed Prove is at or above the floor of both Break and the installed
           Trace, read from installed metadata. A newer Trace may ask for a newer Prove than Break
-          does: that is the installer's to settle, and no failure of Break's. On a Python later than
-          any Trace runs on, where the marker leaves Trace out, no Trace is installed for a Prove to
-          suit, and that is what is held there.
+          does: that is the installer's to settle, and no failure of Break's. The oldest Trace Break
+          accepts is the floor for the Python it runs on, 3.14 among them, where Trace is installed
+          too.
 - BK17.3  (the part that runs in every CI lane) at whatever Prove is installed, at the floor or the
           newest, the names Break imports from Prove's store, planner, sampler and adjustment are
           there, under modules whose names do not start with an underscore.
@@ -28,6 +29,7 @@ import email.parser
 import importlib
 import importlib.metadata
 import re
+import sys
 import tarfile
 import tomllib
 import zipfile
@@ -37,10 +39,11 @@ from packaging.requirements import Requirement
 from packaging.version import Version
 
 from tests.conftest import REPO, Dist
-from tests.release_compat_support import TRACE_RUNS_HERE, held_trace_is_left_out
+from tests.release_compat_support import TRACE_FLOOR, TRACE_FLOOR_3_14, held_trace_is_installed, trace_floor
 
 PROVE = "poisson-prove>=0.7.1"
-TRACE = 'poisson-trace>=0.1.0; python_version < "3.14"'
+TRACE = (f'poisson-trace>={TRACE_FLOOR}; python_version < "3.14"',
+         f'poisson-trace>={TRACE_FLOOR_3_14}; python_version >= "3.14"')
 # The three look packages, as on main, by their floors.
 LOOK = ("rich>=14.2.0", "questionary>=2.1.1", "prompt_toolkit>=3.0.53")
 FLOOR = re.compile(r"^(?P<name>[A-Za-z0-9_.-]+)>=(?P<version>[0-9][0-9A-Za-z.]*)$")
@@ -65,7 +68,7 @@ def _ordinary(requirements: list[str]) -> list[str]:
 
 def _check_floors(requirements: list[str], where: str) -> None:
     runtime = sorted(_same(r) for r in _ordinary(requirements))
-    want = sorted(_same(r) for r in (PROVE, TRACE, *LOOK))
+    want = sorted(_same(r) for r in (PROVE, *TRACE, *LOOK))
     assert runtime == want, f"{where}: {runtime}"
     for requirement in runtime:
         assert "==" not in requirement and "<" not in requirement.split(";", 1)[0], (where, requirement)
@@ -103,20 +106,21 @@ def test_the_built_metadata_requires_the_same_floors(built: dict[str, list[str]]
 @pytest.mark.parametrize("kind", ["wheel", "sdist"])
 def test_no_new_runtime_requirement_and_none_on_prove_or_trace_under_an_extra(built: dict[str, list[str]],
                                                                               kind: str) -> None:
-    """Five runtime requirements, and no extra brings in a second requirement on Prove or Trace."""
+    """Six runtime requirements, and no extra brings in another requirement on Prove or Trace."""
     requires = built[kind]
-    assert len(_ordinary(requires)) == 5, requires
+    assert len(_ordinary(requires)) == 6, requires
     on_tools = [r for r in requires if _name(r) in ("poisson-prove", "poisson-trace")]
-    assert sorted(_same(r) for r in on_tools) == sorted(_same(r) for r in (PROVE, TRACE)), on_tools
+    assert sorted(_same(r) for r in on_tools) == sorted(_same(r) for r in (PROVE, *TRACE)), on_tools
 
 
 # ---------------------------------------------------------------------------
 # BK17.2  Break's Prove floor, the oldest Trace's, and the Prove installed
 # ---------------------------------------------------------------------------
 
-# The oldest Trace Break accepts, and the lowest Prove that release declares on PyPI. A published
-# release's metadata never changes, so this is written once; it moves only when Break's lowest Trace does.
-OLDEST_TRACE, OLDEST_TRACE_PROVE_FLOOR = "0.1.0", "0.4.0"
+# The oldest Trace Break accepts on each Python, and the lowest Prove that release declares on PyPI. A
+# published release's metadata never changes, so this is written once for each; it moves only when one of
+# Break's lowest Traces does.
+OLDEST_TRACE_PROVE_FLOOR = {"0.1.0": "0.4.0", "0.5.1": "0.4.0", "0.5.2": "0.7.1"}
 
 
 def _declared_on(distribution: str, tool: str) -> list[Requirement]:
@@ -144,26 +148,24 @@ def _floor_of(distribution: str, tool: str, *, here: bool = True) -> str:
 
 
 def test_breaks_prove_floor_is_no_lower_than_the_one_the_oldest_trace_declares() -> None:
-    """Break asks no less of Prove than the oldest Trace it accepts does. That Trace is installed only in
-    the lane that holds the lowest versions, so the floor it declares is written above; where it is
-    installed, what is written is held to its metadata. A newer Trace may ask for a newer Prove than
-    Break does: an installer then picks a Prove that suits both, which the next test holds. The floors are
-    the same on a Python no Trace runs on, where the marker leaves Trace out."""
-    assert _floor_of("poisson-break", "poisson-trace", here=TRACE_RUNS_HERE) == OLDEST_TRACE
-    if not TRACE_RUNS_HERE:
-        held_trace_is_left_out()
-    elif Version(importlib.metadata.version("poisson-trace")) == Version(OLDEST_TRACE):
-        assert _floor_of("poisson-trace", "poisson-prove") == OLDEST_TRACE_PROVE_FLOOR
-    assert Version(_floor_of("poisson-break", "poisson-prove")) >= Version(OLDEST_TRACE_PROVE_FLOOR)
+    """Break asks no less of Prove than the oldest Trace it accepts does, on 3.11 to 3.13 and on 3.14 and later.
+    That Trace is installed only in the lanes that hold the lowest versions, so the floor it declares is written
+    above; where it is installed, what is written is held to its metadata. A newer Trace may ask for a newer Prove
+    than Break does: an installer then picks a Prove that suits both, which the next test holds."""
+    held_trace_is_installed()
+    here = _floor_of("poisson-break", "poisson-trace")
+    assert here == trace_floor(".".join(map(str, sys.version_info[:2])))
+    if Version(importlib.metadata.version("poisson-trace")) == Version(here):
+        assert _floor_of("poisson-trace", "poisson-prove") == OLDEST_TRACE_PROVE_FLOOR[here]
+    for oldest in (TRACE_FLOOR, TRACE_FLOOR_3_14):
+        assert Version(_floor_of("poisson-break", "poisson-prove")) >= Version(OLDEST_TRACE_PROVE_FLOOR[oldest])
 
 
 @pytest.mark.parametrize("distribution", ["poisson-break", "poisson-trace"])
 def test_the_installed_prove_is_one_that_break_and_the_installed_trace_both_accept(distribution: str) -> None:
     """One environment holds one Prove, and the one under test is at or above the floor of each tool, read
-    from that tool's installed metadata. On a Python no Trace runs on there is no installed Trace to suit."""
-    if distribution == "poisson-trace" and not TRACE_RUNS_HERE:
-        held_trace_is_left_out()
-        return
+    from that tool's installed metadata, on every Python."""
+    held_trace_is_installed()
     prove = importlib.metadata.version("poisson-prove")
     refused = [str(r) for r in _requirements_on(distribution, "poisson-prove")
                if not r.specifier.contains(prove, prereleases=True)]

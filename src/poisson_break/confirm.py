@@ -55,8 +55,8 @@ the new agent are both run now and compared with each other.
 order PEP 440 gives versions, and then for a check of two runs of one row each that Break writes
 in a temporary folder, whose document must carry the schema this module reads. Trace missing,
 older than that, at a version this module cannot read, or printing another schema is refused
-there, with nothing run and nothing stored. Trace runs on Python 3.11 to 3.13; on a later
-Python Break is installed without it, and the refusal for no Trace says so.
+there, with nothing run and nothing stored. Break requires Trace on every Python it installs
+on, so Trace is missing only where Break was installed without its requirements.
 
 A refusal of this module's own is a ``ConfirmError``: one line, with ``reason``, one of
 ``REASONS``. All but ``trace answer`` are raised before any run; ``trace answer`` is a document
@@ -70,7 +70,6 @@ from __future__ import annotations
 import datetime
 import json
 import os
-import platform
 import re
 import shlex
 import subprocess
@@ -159,8 +158,6 @@ PHRASES: Final = ("fails less", "fails more", "no significant difference", "too 
 """What a recheck says of a finding."""
 
 _TRACE = "poisson_trace"
-_TRACE_PYTHONS = ((3, 11), (3, 13))
-"""The oldest and the newest Python that Trace runs on."""
 _TRACE_VERDICTS = ("different", "no significant difference", "too small to tell")
 _TRACE_DIRECTIONS = ("failed less in new", "failed more in new", "no direction")
 _DIFFERENT, _NOT_DIFFERENT, _TOO_SMALL = _TRACE_VERDICTS
@@ -688,19 +685,6 @@ def trace_installed(folder: Path | str | None = None) -> tuple[str | None, bool]
     return found, _reads(found)
 
 
-def _python_past_trace() -> str | None:
-    """The running Python's version when it is later than any Trace runs on, so that Break
-    was installed there without Trace; ``None`` on a Python Trace runs on."""
-    if tuple(sys.version_info[:2]) > _TRACE_PYTHONS[1]:
-        return platform.python_version()
-    return None
-
-
-def _trace_pythons() -> str:
-    """The Pythons Trace runs on, as a line names them: ``3.11 to 3.13``."""
-    return " to ".join(f"{major}.{minor}" for major, minor in _TRACE_PYTHONS)
-
-
 def _write_probe(store: Store) -> tuple[str, str]:
     """Two runs of one case and one row each, ``ok`` in the first and ``failed`` in the second,
     in the shape a hunt's arms have. No agent is run."""
@@ -733,11 +717,6 @@ def _check_trace(hunt: Hunt) -> None:
     version first, then its answer to a check of two runs Break writes in a temporary folder."""
     found = _installed_version(hunt.folder)
     if found is None:
-        python = _python_past_trace()
-        if python is not None:
-            raise ConfirmError("confirming and rechecking a finding need Poisson Trace, which "
-                               f"runs on Python {_trace_pythons()}, and this is Python {python}",
-                               reason="trace missing")
         raise ConfirmError("Trace is not installed beside Break, and confirming a finding and "
                            "rechecking one are Trace's test: python -m poisson_trace --version "
                            "printed no version", reason="trace missing")

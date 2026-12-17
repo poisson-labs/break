@@ -3,7 +3,8 @@
 Invariants held here:
 - BK18.26  `replay --finding x` is a wrong command line, exit 2; a finding file this version writes equals 0.2.0's,
            byte for byte, for the same finding; every name of every module's `__all__` at 0.2.0 is still there.
-- BK18.27  The wheel's `Requires-Dist` is 0.2.0's five lines; the re-apply tests need no Trace (they run where Trace is
+- BK18.27  The wheel's `Requires-Dist` is 0.2.0's five lines, with Trace's in two, one for 3.14 and later; the
+           re-apply tests need no Trace (they run where Trace is
            not installed, and at the floors, in CI's floor lane).
 - BK18.28  `docs/reference.md` has a section for the module with the two signatures, the thirteen reasons and the
            sentence naming `poisson_break.reapplied/1` stable; `docs/findings.md` says in prose, with no fenced block,
@@ -84,6 +85,7 @@ WRITTEN_0_2_0 = (
 REQUIRES = [
     "poisson-prove>=0.7.1",
     "poisson-trace>=0.1.0; python_version < '3.14'",
+    "poisson-trace>=0.5.1; python_version >= '3.14'",
     "rich>=14.2.0",
     "questionary>=2.1.1",
     "prompt_toolkit>=3.0.53",
@@ -142,7 +144,7 @@ def test_bk18_27_the_wheel_requires_the_five_floors(wheel: Path) -> None:
         return re.sub(r"[-_.]+", "-", name).lower() + rest.replace('"', "'").replace(" ;", ";")
 
     assert sorted(norm(r) for r in requires) == sorted(norm(r) for r in REQUIRES)
-    assert len(requires) == 5
+    assert len(requires) == 6
 
 
 def test_bk18_27_the_reapply_tests_need_no_trace() -> None:

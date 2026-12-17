@@ -15,8 +15,7 @@ finding rechecked. What is held here:
 - **read by a program**, nothing moves: the finding's file, and under `--json` the `trace` of each finding and the
   `next` list, hold the full path;
 - the printed line, run as printed from the folder it was printed in, gives what the full command gives, from the Trace
-  installed beside Break. On a Python no Trace runs on there is no `poisson-trace` to run, and the line's own words are
-  asked of what Trace printed for the same runs (`tests/trace_replay`), which opens the store by the path given.
+  installed beside Break, which is there on every Python.
 
 `recheck` on `MIXED` runs 44 times and takes a few seconds, so each place it is asked from has one test.
 """
@@ -54,7 +53,7 @@ from tests.commands_support import (
     project,
 )
 from tests.look_support import PIPED, TERMINALS, Ran, Streams, launch
-from tests.release_compat_support import TRACE_RUNS_HERE
+from tests.release_compat_support import held_trace_is_installed
 
 SHORT = "break-runs/desk-1/store"
 LOOKS = [pytest.param(PIPED, id="plain"), pytest.param(TERMINALS, id="pretty")]
@@ -94,9 +93,8 @@ def run_in(proj: Project, where: Path, *words: str, streams: Streams = PIPED) ->
 def asked(line: str, where: Path) -> dict[str, Any]:
     """The line through a shell in `where`, with `--json` added: Trace's document, less the store's path, which it
     gives back as it was typed."""
-    if not TRACE_RUNS_HERE:
-        assert shlex.split(line)[0] == "poisson-trace", line
-        line = f"{shlex.quote(sys.executable)} -m poisson_trace{line.removeprefix('poisson-trace')}"
+    held_trace_is_installed()
+    assert shlex.split(line)[0] == "poisson-trace", line
     path = os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")])
     done = subprocess.run(f"{line} --json", shell=True, cwd=where, env={**os.environ, "PATH": path},
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=240)

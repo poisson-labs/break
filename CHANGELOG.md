@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.6
+
+Break installs Trace on Python 3.14 too, so `confirm` and `recheck` work there. No command,
+option or file format changed.
+
+- **Trace on Python 3.14 (#80).** Break required Trace only below Python 3.14, so on 3.14 an
+  install left Trace out, and `confirm` and `recheck` refused, saying Trace runs on Python 3.11
+  to 3.13. That stopped being true when Trace began to install on 3.14. Break now requires Trace
+  on every Python: `poisson-trace>=0.1.0` below 3.14, as before, and `poisson-trace>=0.5.1` on
+  3.14 and later, the first Trace that installs there and passes Break's tests. The README, the
+  reference and NOTICE say so.
+- **The refusal for no Trace is the same on every Python.** Where Break was installed without
+  Trace, `confirm` and `recheck` refuse as they do on 3.13, and `doctor`'s note names no Python.
+  The `next:` line that made a Python 3.13 environment is gone.
+- **The 3.14 floor is tested.** CI and the release run the suite on Python 3.14 with every
+  requirement at its lowest version there, as they do on 3.11. The release's install check runs
+  Break beside Prove and Trace on 3.14, with pip and with uv, at the newest and at the lowest
+  versions, and installs Break alone there to see its requirement bring Trace. The `dev` extra
+  asks for mypy 2.4.0 or later on 3.14, the first that reads the newest numpy's type stubs there.
+- The tests no longer carry recorded Trace answers for Python 3.14: they run there against the
+  Trace an install brings, as on every other Python.
+
 ## 0.3.5 (2026-12-16)
 
 The `next:` lines that hand you Trace's command print a short store path, the reference promises

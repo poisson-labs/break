@@ -43,7 +43,6 @@ import dataclasses
 import functools
 import json
 import os
-import platform
 import random
 import shlex
 import sys
@@ -582,12 +581,7 @@ def _one_line(wrong: BaseException) -> str:
 
 def _after_refusal(wrong: BaseException, resume: str) -> tuple[str, ...]:
     """What to run after ``confirm`` or ``recheck`` was refused: the same command again, once
-    what it named is mended. With no Trace on a Python later than any Trace runs on, the same
-    command would be refused again, so the line is an environment on the newest Python Trace
-    runs on, with Break installed there."""
-    if getattr(wrong, "reason", None) == "trace missing" and _python_past_trace() is not None:
-        newest = ".".join(str(part) for part in _TRACE_PYTHONS[1])
-        return (f"python{newest} -m venv .venv && .venv/bin/pip install poisson-break",)
+    what it named is mended."""
     return (resume,)
 
 
@@ -1936,18 +1930,6 @@ def _reached_notes(reached: Sequence[Mapping[str, Any]]) -> list[str]:
     return notes
 
 
-# The newest Python that Trace runs on. On a later one Break is installed without Trace.
-_TRACE_PYTHONS = ((3, 11), (3, 13))
-
-
-def _python_past_trace() -> str | None:
-    """The running Python's version when it is later than any Trace runs on; ``None`` on a
-    Python Trace runs on."""
-    if tuple(sys.version_info[:2]) > _TRACE_PYTHONS[1]:
-        return platform.python_version()
-    return None
-
-
 def _trace_note() -> tuple[str | None, str | None]:
     """The version of the Trace installed beside Break, or ``None`` with no Trace, and the note
     ``doctor`` gives when ``confirm`` and ``recheck`` would refuse that Trace for its version,
@@ -1960,10 +1942,6 @@ def _trace_note() -> tuple[str | None, str | None]:
     has = "no Trace is installed here" if found is None else f"the Trace installed here is {found}"
     note = (f"confirm and recheck need Poisson Trace {TRACE_VERSION} or later, and {has}; "
             "the other commands, hunt among them, do not use it")
-    python = _python_past_trace()
-    if python is not None:
-        pythons = " to ".join(f"{major}.{minor}" for major, minor in _TRACE_PYTHONS)
-        note += f". Poisson Trace runs on Python {pythons}, and this is Python {python}"
     return found, note
 
 

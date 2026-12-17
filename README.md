@@ -28,7 +28,8 @@ With uv, the install line is `uv pip install poisson-break`.
 - Break opens no connection of its own and sends nothing anywhere.
 - Break's own checks use no model: a failure is something the agent did that code can see.
 - Python 3.11 or later, on macOS and Linux. `confirm` and `recheck` need Poisson Trace, which
-  runs on Python 3.11 to 3.13. MIT licensed. Version 0.3.5 is an alpha.
+  installs with Break on every Python Break runs on, 3.14 included. MIT licensed. Version 0.3.5
+  is an alpha.
 
 `init --example desk` writes a small help desk into the folder: an agent with two tools and a
 scripted model, six requests to try it on, and `break.toml`, the settings. `hunt` looks for
@@ -302,13 +303,13 @@ Python function. It changes tool behaviour (ten faults) and the request (five op
 searches with two strategies that do not learn. Adapters for agent frameworks and MCP servers,
 changes to the conversation and to the model's own calls, and a search that learns are not in
 this version; the catalogue names what waits for them. It runs on macOS and Linux, on Python
-3.11 or later. `confirm` and `recheck` hand their test to Trace, which runs on Python 3.11 to
-3.13: on Python 3.14 Break installs without Trace, those two commands say so and name what to
-do, and the other commands work as they do on 3.13.
+3.11 or later. `confirm` and `recheck` hand their test to Trace, which a plain install brings
+beside Break on every Python, 3.14 included.
 
 Break is on [PyPI](https://pypi.org/project/poisson-break/) as `poisson-break`, and its page on
 the site is [poissonlabs.ai/tools/break](https://poissonlabs.ai/tools/break/). It depends on Prove
-0.7.1 or later and Trace 0.1.0 or later, with no upper bound on either, so it installs beside
+0.7.1 or later and Trace 0.1.0 or later (0.5.1 or later on Python 3.14, the first Trace that runs
+there), with no upper bound on either, so it installs beside
 the newest of both, and `pip` installs both from PyPI with it. With uv the line is
 `uv pip install poisson-break`.
 

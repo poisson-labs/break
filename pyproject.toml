@@ -38,10 +38,10 @@ classifiers = [
 # `recheck` refuse it before any run. A floor rises only in the release that starts relying on
 # what a newer Prove or Trace adds or promises.
 #
-# Trace runs on Python 3.11 to 3.13, so its requirement carries the marker: on Python 3.14 an
-# installer takes this Break without Trace, where with no marker pip would go back to an older
-# Break. There `confirm` and `recheck` say why they cannot run, and the other commands work.
-# The marker goes when a Trace on PyPI supports 3.14 and Break is tested there.
+# Trace is required on every Python Break installs on, in two lines: from the oldest Trace Break
+# reads on Python 3.11 to 3.13, and on 3.14 and later from the first Trace that installs there
+# and passes Break's tests, which CI's floors job on 3.14 holds. Trace 0.5.0 and older do not
+# install on 3.14, so one floor of 0.1.0 would name releases no installer can give there.
 #
 # Rich draws what the command prints on a terminal, questionary asks its menus there, and
 # prompt_toolkit, which questionary is built on, puts a menu on stderr. All three are ordinary
@@ -52,6 +52,7 @@ classifiers = [
 dependencies = [
     "poisson-prove>=0.7.1",
     "poisson-trace>=0.1.0; python_version < '3.14'",
+    "poisson-trace>=0.5.1; python_version >= '3.14'",
     "rich>=14.2.0",
     "questionary>=2.1.1",
     "prompt_toolkit>=3.0.53",
@@ -63,7 +64,9 @@ dependencies = [
 # test builds it from the working tree, and the clean-install script does the same.
 dev = [
     "pytest>=9.1.1",
-    "mypy>=2.3.1",
+    "mypy>=2.3.1; python_version < '3.14'",
+    # on 3.14 the newest numpy's type stubs use the `type` statement, which mypy reads there from 2.4.0
+    "mypy>=2.4.0; python_version >= '3.14'",
     "ruff>=0.16.7",
     "hatchling>=1.27.0",
     # pyte reads a pseudo-terminal's screen back for the look's tests
