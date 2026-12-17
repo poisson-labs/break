@@ -3,9 +3,11 @@
 Invariants held here (release compatibility):
 - BK17.9   Trace on every Python: the wheel requires Trace on every Python Break installs on, from 0.1.0 on Python
            3.11 to 3.13 and from the first Trace that runs on 3.14 on 3.14 and later, each line under a
-           `python_version` marker for its own Pythons; no other requirement carries a Python marker. Break's own
-           `Requires-Python` stays `>=3.11` with no cap, and its classifiers name 3.11, 3.12 and 3.13 only, the
-           Pythons every Poisson Labs tool supports. (Real installs on 3.14 are the release's install check.)
+           `python_version` marker for its own Pythons; no other runtime requirement carries a Python marker, and
+           in the dev extra only mypy does, held at a later version on 3.14 where the newest numpy's type stubs
+           need it. Break's own `Requires-Python` stays `>=3.11` with no cap, and its classifiers name 3.11, 3.12
+           and 3.13 only, the Pythons every Poisson Labs tool supports. (Real installs on 3.14 are the release's
+           install check.)
 - BK17.10  What a user on Python 3.14 or later sees is what a user on 3.13 sees. With Trace, `confirm` and `recheck`
            run and store their findings. With no Trace (Break installed without its requirements), both refuse
            before any run, exit 1, with the one `error:` line and the one `next:` line Break gives on 3.13 with no
@@ -90,8 +92,9 @@ def wheel_metadata(wheel: Path) -> email.message.Message:
 def test_trace_is_required_on_every_python_from_the_floor_there(wheel_metadata: email.message.Message,
                                                                  python: str) -> None:
     requires = [Requirement(r) for r in wheel_metadata.get_all("Requires-Dist") or []]
-    marked = {r.name for r in requires if r.marker is not None and "python_version" in str(r.marker)}
-    assert marked == {"poisson-trace"}, [str(r) for r in requires]
+    marked = [r for r in requires if r.marker is not None and "python_version" in str(r.marker)]
+    assert {r.name for r in marked if "extra" not in str(r.marker)} == {"poisson-trace"}, [str(r) for r in requires]
+    assert {r.name for r in marked if "extra" in str(r.marker)} == {"mypy"}, [str(r) for r in requires]
     here = [r for r in requires if r.name == "poisson-trace"
             and (r.marker is None or r.marker.evaluate({"python_version": python, "extra": ""}))]
     assert [str(r.specifier) for r in here] == [f">={trace_floor(python)}"], [str(r) for r in here]
