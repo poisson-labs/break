@@ -22,16 +22,34 @@ import os
 import socket
 import subprocess
 import sys
+import tomllib
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
+from packaging.requirements import Requirement
 
 TESTS = Path(__file__).resolve().parent
 GUARD = TESTS / "_guard"
 REPO = TESTS.parent
+
+#: Set for the processes the tests start when Trace's recorded answers stand in for Trace there
+#: (`trace_replay`, below, and `tests/_guard/sitecustomize.py`).
+REPLAY = "BREAK_TEST_TRACE_REPLAY"
+
+
+def _trace_required_here() -> bool:
+    """Whether Break requires Trace on the Python the tests run on, as `pyproject.toml` declares
+    it: a requirement on `poisson-trace` with no marker, or with one that is true here."""
+    project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    return any(r.name == "poisson-trace" and (r.marker is None or r.marker.evaluate())
+               for r in map(Requirement, project["dependencies"]))
+
+
+#: Whether Break's requirement puts Trace beside it on this Python, so that an installer installs it.
+TRACE_RUNS_HERE = _trace_required_here()
 
 # The two names the command is typed as. Every output a test reads must be rendered from the
 # name given, and from no literal.
@@ -99,14 +117,16 @@ def wheel(dist: Dist) -> Path:
 
 @pytest.fixture(autouse=True, scope="session")
 def trace_replay() -> Iterator[None]:
-    """On a Python later than any Trace runs on, the Trace that Break starts from the test process itself is the
-    replay of what Trace printed for the same runs (`tests/trace_replay`), as it is for the children the tests start
-    (`tests/_guard/sitecustomize.py`). A test of having no Trace takes `PYTHONPATH` away."""
-    if sys.version_info < (3, 14):
+    """On a Python where Break's requirement leaves Trace out, the Trace that Break starts from the test process
+    itself is the replay of what Trace printed for the same runs (`tests/trace_replay`), and `REPLAY` tells the guard
+    of each child the tests start to find it there too (`tests/_guard/sitecustomize.py`). A test of having no Trace
+    takes `PYTHONPATH` away. Where Break requires Trace, the installed Trace answers and this does nothing."""
+    if TRACE_RUNS_HERE:
         yield
         return
     with pytest.MonkeyPatch.context() as patched:
         patched.setenv("PYTHONPATH", str(TESTS / "trace_replay"), prepend=os.pathsep)
+        patched.setenv(REPLAY, "1")
         yield
 
 

@@ -7,11 +7,11 @@ what Break does on 3.14 is held on every Python the suite runs on, and what it d
 reported as another Python is the real interpreter in every other way. Break is held to read the running Python from
 `sys.version_info` or `platform.python_version()`, which is what that file changes.
 
-**A Python Trace does not run on.** The suite runs on Python 3.14 too, where Break's requirement on Trace does not
-apply and no Trace is installed. `TRACE_RUNS_HERE` says which side this interpreter is on. A test of the installed
-Trace holds, on the other side, what Break promises there, beginning with `held_trace_is_left_out()`. A test of what
-Break prints and stores from Trace's answers runs there as it does elsewhere, on answers Trace gave for the same runs
-(`tests/trace_replay`), which every child the tests start finds on such a Python unless Trace is hidden from it.
+**Trace on every Python.** Break requires Trace on every Python it installs on: from `TRACE_FLOOR` on 3.11 to 3.13,
+and from `TRACE_FLOOR_3_14` on 3.14 and later, the first Trace that runs there. `held_trace_is_installed()` holds that
+an installer put that Trace beside Break on the Python the tests run on. (`TRACE_RUNS_HERE` is read from the
+requirement in `tests/conftest.py`; on a Python it left Trace out, the tests would answer for Trace from
+`tests/trace_replay`.)
 
 **No Trace.** `trace="missing"` is Trace not installed, as far as Break can tell: its module cannot be imported, by
 Break or by the `python -m poisson_trace` Break starts, and `importlib.metadata` finds no `poisson-trace`. Any other
@@ -34,36 +34,38 @@ from typing import Any
 from packaging.requirements import Requirement
 
 from tests.commands_support import Project, cli
-from tests.conftest import GUARD, REPO
+from tests.conftest import GUARD, REPO, TRACE_RUNS_HERE
 from tests.look_support import PIPED, Ran, Streams
 
 REPORTED = REPO / "tests" / "_reported"
 STAND_IN = REPO / "tests" / "trace_stand_in"
 RECORDED = REPO / "tests" / "trace_recorded" / "fix_check_7e6fef6.jsonl"
 
-#: The Pythons Trace runs on, as the lines that name the range carry them.
-LOWEST, HIGHEST = "3.11", "3.13"
-
-#: Whether Trace runs on the Python the tests run on, and so is installed beside Break.
-TRACE_RUNS_HERE = sys.version_info[:2] <= tuple(int(part) for part in HIGHEST.split("."))
+#: The lowest Trace Break requires on Python 3.11 to 3.13, and on 3.14 and later: the first Trace that runs there.
+TRACE_FLOOR, TRACE_FLOOR_3_14 = "0.1.0", "0.5.1"
 
 
-def held_trace_is_left_out() -> None:
-    """On a Python later than any Trace runs on: the installed Break requires Trace under a marker that is false here
-    and true on the Pythons Trace runs on, and no Trace is installed. So an installer left Trace out because Break
-    told it to, and not by accident."""
-    assert not TRACE_RUNS_HERE, sys.version
-    (trace,) = [r for r in map(Requirement, importlib.metadata.requires("poisson-break") or [])
-                if r.name == "poisson-trace"]
-    assert trace.marker is not None, str(trace)
-    assert not trace.marker.evaluate(), str(trace)
-    for python in (LOWEST, HIGHEST):
-        assert trace.marker.evaluate({"python_version": python}), (str(trace), python)
+def trace_floor(python: str) -> str:
+    """The lowest Trace Break requires on `python` (`"3.13"`, `"3.14"`, ...)."""
+    return TRACE_FLOOR if tuple(map(int, python.split(".")[:2])) < (3, 14) else TRACE_FLOOR_3_14
+
+
+def held_trace_is_installed() -> None:
+    """On the Python the tests run on: the installed Break requires Trace here, once, from the floor it declares for
+    this Python, and a real Trace at or above that floor is installed. So an installer put Trace beside Break because
+    Break told it to, on this Python as on every other."""
+    assert TRACE_RUNS_HERE, sys.version
+    python = ".".join(map(str, sys.version_info[:2]))
+    required = [r for r in map(Requirement, importlib.metadata.requires("poisson-break") or [])
+                if r.name == "poisson-trace" and (r.marker is None or r.marker.evaluate())]
+    assert [str(r.specifier) for r in required] == [f">={trace_floor(python)}"], [str(r) for r in required]
     # asked of a fresh interpreter: a stand-in for Trace may be on this process's own import path
     asked = ("import importlib.metadata as m, importlib.util as u; "
-             "print(u.find_spec('poisson_trace'), 'poisson-trace' in {d.metadata['Name'] for d in m.distributions()})")
+             "print(u.find_spec('poisson_trace') is not None, m.version('poisson-trace'))")
     done = subprocess.run([sys.executable, "-I", "-c", asked], capture_output=True, text=True, timeout=60)
-    assert done.stdout.split() == ["None", "False"], (done.stdout, done.stderr)
+    said = done.stdout.split()
+    assert len(said) == 2 and said[0] == "True", (done.stdout, done.stderr)
+    assert required[0].specifier.contains(said[1], prereleases=True), (said[1], str(required[0]))
 
 
 def env(tmp_path: Path, *, python: str | None = None, trace: str | None = None,

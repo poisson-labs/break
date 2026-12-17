@@ -186,7 +186,7 @@ class _Run:
                             self.asked.append(("uv", version, (seconds, python_version))) or uv)
         monkeypatch.setattr(self.script, "beside",
                             lambda lane, *a, **k: self.asked.append(("lane", lane.name, None)))
-        monkeypatch.setattr(self.script, "no_trace",
+        monkeypatch.setattr(self.script, "alone",
                             lambda lane, *a, **k: self.asked.append(("lane", lane.name, None)))
         real_which = self.script.shutil.which
         monkeypatch.setattr(self.script.shutil, "which",
@@ -224,7 +224,7 @@ def test_a_pip_wait_that_fails_asks_uv_nothing(tmp_path: Path, monkeypatch: pyte
 @pytest.mark.parametrize("words", [
     pytest.param(("--installer", "pip"), id="pip lanes only"),
     pytest.param(("--lane", "oldest"), id="the oldest lane, which is pip's"),
-    pytest.param(("--lane", "no-trace", "--python", "3.12"), id="no lane that runs"),
+    pytest.param(("--lane", "alone", "--python", "3.12"), id="no lane that runs"),
 ])
 def test_uv_is_not_waited_for_when_no_uv_lane_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                                   words: tuple[str, ...]) -> None:

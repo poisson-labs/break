@@ -1,8 +1,9 @@
 """CI's jobs and the release's: what each installs, and what waits for what.
 
 - The jobs that hold every requirement at its lowest version name each one pyproject.toml declares, the runtime's and
-  the dev extra's, at exactly the version declared there, in CI and in the release. A floor that moves in one place and
-  not the other, or a requirement added with no job to test its floor, fails here.
+  the dev extra's, at exactly the version declared there for the Python the job runs on, in CI and in the release:
+  `floors` on Python 3.11, and `floors-3-14` on 3.14, where Break requires a later Trace. A floor that moves in one
+  place and not the other, or a requirement added with no job to test its floor, fails here.
 - Which jobs of the release run, in each of the three ways it is started: a tag's push, by hand to publish, and by
   hand with `install_check_only`. Each job's `needs` and `if` are read from the file and worked out as GitHub does. A
   job whose `if` calls no status function runs only when every job it needs, and every job those need, succeeded, so
@@ -37,25 +38,36 @@ RELEASE = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
 # ---------------------------------------------------------------------------
 
 
-def _declared() -> dict[str, str]:
-    """Every requirement of the runtime and of the dev extra, with its lowest version."""
+def _declared(python: str) -> dict[str, str]:
+    """Every requirement of the runtime and of the dev extra that applies on `python`, with its lowest version."""
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    found = {}
+    found: dict[str, str] = {}
     for text in project["dependencies"] + project["optional-dependencies"]["dev"]:
         requirement = Requirement(text)
+        if requirement.marker is not None and not requirement.marker.evaluate({"python_version": python}):
+            continue
         (floor,) = requirement.specifier
         assert floor.operator == ">=", text
+        assert requirement.name not in found, text
         found[requirement.name] = floor.version
     return found
 
 
+@pytest.mark.parametrize("job, python", [("floors", "3.11"), ("floors-3-14", "3.14")])
 @pytest.mark.parametrize("text", [CI, RELEASE], ids=["ci.yml", "release.yml"])
-def test_the_floors_job_holds_every_requirement_at_the_version_pyproject_declares(text: str) -> None:
-    job = _jobs(text)["floors"]
-    held = re.findall(r'"([A-Za-z0-9_.-]+)==([^"]+)"', job)
+def test_the_floors_job_holds_every_requirement_at_the_version_pyproject_declares(text: str, job: str,
+                                                                                 python: str) -> None:
+    held_job = _jobs(text)[job]
+    held = re.findall(r'"([A-Za-z0-9_.-]+)==([^"]+)"', held_job)
     assert len(held) == len(dict(held)), held
-    assert dict(held) == _declared()
-    assert 'python-version: "3.11"' in job and "-m pytest" in job
+    assert dict(held) == _declared(python)
+    assert f'python-version: "{python}"' in held_job and "-m pytest" in held_job
+
+
+def test_the_floors_differ_on_3_14_only_in_trace() -> None:
+    """Break requires a later Trace on 3.14 than on 3.11 to 3.13, and every other floor is the same."""
+    before, after = _declared("3.11"), _declared("3.14")
+    assert {n for n in before if before[n] != after[n]} == {"poisson-trace"}, (before, after)
 
 
 # ---------------------------------------------------------------------------
@@ -111,7 +123,7 @@ def _ran(results: Mapping[str, str]) -> set[str]:
     return {name for name, result in results.items() if result != "skipped"}
 
 
-ON_THE_TAG = {"check", "build", "tests", "floors", "macos-tests", "clean-install", "macos-clean-install",
+ON_THE_TAG = {"check", "build", "tests", "floors", "floors-3-14", "macos-tests", "clean-install", "macos-clean-install",
               "sdist-install", "wheel-check"}
 TO_PUBLISH = {"check", "pypi-ready", "pypi", "pypi-check", "install-check"}
 

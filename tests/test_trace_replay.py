@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from tests.conftest import TESTS, run_python
-from tests.release_compat_support import TRACE_RUNS_HERE, held_trace_is_left_out
+from tests.release_compat_support import TRACE_RUNS_HERE, held_trace_is_installed
 from tests.trace_replay_record import RUNS, ask, replay, write_runs
 
 REPLAY = TESTS / "trace_replay"
@@ -53,9 +53,7 @@ def _read_of(document: dict[str, Any]) -> dict[str, Any]:
 
 def test_every_recorded_answer_is_the_installed_trace_s(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PYTHONPATH", raising=False)
-    if not TRACE_RUNS_HERE:
-        held_trace_is_left_out()
-        return
+    held_trace_is_installed()
     assert ANSWERS
     for n, (key, held) in enumerate(ANSWERS.items()):
         folder = tmp_path / str(n)
