@@ -19,8 +19,8 @@ https://pypi.org/project/poisson-trace/
 Licence file: https://github.com/poisson-labs/trace/blob/main/LICENSE
 First party: Poisson Labs. MIT licence. Break calls Trace's command and reads its JSON; it
 copies none of Trace's code. Distributed on PyPI as the poisson-trace distribution and a
-declared dependency of this package on the Pythons Trace runs on, from a lowest version up
-with no upper bound; the version is in pyproject.toml.
+declared dependency of this package on every Python, from a lowest version up with no upper
+bound; the versions are in pyproject.toml.
 
 --------------------------------------------------------------------------------
 Rich
