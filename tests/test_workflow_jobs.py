@@ -2,7 +2,8 @@
 
 - The jobs that hold every requirement at its lowest version name each one pyproject.toml declares, the runtime's and
   the dev extra's, at exactly the version declared there for the Python the job runs on, in CI and in the release:
-  `floors` on Python 3.11, and `floors-3-14` on 3.14, where Break requires a later Trace. A floor that moves in one
+  `floors` on Python 3.11, and `floors-3-14` on 3.14, where Break requires a later Trace and its tests a later
+  mypy. A floor that moves in one
   place and not the other, or a requirement added with no job to test its floor, fails here.
 - Which jobs of the release run, in each of the three ways it is started: a tag's push, by hand to publish, and by
   hand with `install_check_only`. Each job's `needs` and `if` are read from the file and worked out as GitHub does. A
@@ -64,10 +65,11 @@ def test_the_floors_job_holds_every_requirement_at_the_version_pyproject_declare
     assert f'python-version: "{python}"' in held_job and "-m pytest" in held_job
 
 
-def test_the_floors_differ_on_3_14_only_in_trace() -> None:
-    """Break requires a later Trace on 3.14 than on 3.11 to 3.13, and every other floor is the same."""
+def test_the_floors_differ_on_3_14_only_in_trace_and_mypy() -> None:
+    """Break requires a later Trace on 3.14 than on 3.11 to 3.13, and its tests a later mypy, and every other floor
+    is the same."""
     before, after = _declared("3.11"), _declared("3.14")
-    assert {n for n in before if before[n] != after[n]} == {"poisson-trace"}, (before, after)
+    assert {n for n in before if before[n] != after[n]} == {"poisson-trace", "mypy"}, (before, after)
 
 
 # ---------------------------------------------------------------------------
