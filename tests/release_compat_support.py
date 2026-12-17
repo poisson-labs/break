@@ -10,8 +10,7 @@ reported as another Python is the real interpreter in every other way. Break is 
 **Trace on every Python.** Break requires Trace on every Python it installs on: from `TRACE_FLOOR` on 3.11 to 3.13,
 and from `TRACE_FLOOR_3_14` on 3.14 and later, the first Trace that runs there. `held_trace_is_installed()` holds that
 an installer put that Trace beside Break on the Python the tests run on. (`TRACE_RUNS_HERE` is read from the
-requirement in `tests/conftest.py`; on a Python it left Trace out, the tests would answer for Trace from
-`tests/trace_replay`.)
+requirement in `tests/conftest.py`.)
 
 **No Trace.** `trace="missing"` is Trace not installed, as far as Break can tell: its module cannot be imported, by
 Break or by the `python -m poisson_trace` Break starts, and `importlib.metadata` finds no `poisson-trace`. Any other

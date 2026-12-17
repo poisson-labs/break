@@ -19,6 +19,8 @@ option or file format changed.
   Break beside Prove and Trace on 3.14, with pip and with uv, at the newest and at the lowest
   versions, and installs Break alone there to see its requirement bring Trace. The `dev` extra
   asks for mypy 2.4.0 or later on 3.14, the first that reads the newest numpy's type stubs there.
+- The tests no longer carry recorded Trace answers for Python 3.14: they run there against the
+  Trace an install brings, as on every other Python.
 
 ## 0.3.5 (2026-12-16)
 
