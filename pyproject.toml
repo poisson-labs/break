@@ -64,7 +64,9 @@ dependencies = [
 # test builds it from the working tree, and the clean-install script does the same.
 dev = [
     "pytest>=9.1.1",
-    "mypy>=2.3.1",
+    "mypy>=2.3.1; python_version < '3.14'",
+    # on 3.14 the newest numpy's type stubs use the `type` statement, which mypy reads there from 2.4.0
+    "mypy>=2.4.0; python_version >= '3.14'",
     "ruff>=0.16.7",
     "hatchling>=1.27.0",
     # pyte reads a pseudo-terminal's screen back for the look's tests

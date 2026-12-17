@@ -183,7 +183,7 @@ jobs:
           .venv/bin/python -m pip install --quiet -e ".[dev]" \
             "poisson-prove==0.7.1" "poisson-trace==0.5.1" \
             "rich==14.2.0" "questionary==2.1.1" "prompt_toolkit==3.0.53" \
-            "pytest==9.1.1" "mypy==2.3.1" "ruff==0.16.7" "hatchling==1.27.0" "pyte==0.8.2" \
+            "pytest==9.1.1" "mypy==2.4.0" "ruff==0.16.7" "hatchling==1.27.0" "pyte==0.8.2" \
             "packaging==24.2" "pytest-xdist==3.9.0"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: What is installed is the lowest version pyproject.toml declares, for each
