@@ -35,7 +35,17 @@ from tests.confirm_support import (
     open_scenario,
     ready,
 )
+from tests.conftest import TESTS, run_python
 from tests.release_compat_support import held_trace_is_installed
+
+
+def test_the_children_the_tests_start_find_the_installed_trace() -> None:
+    """The commands' tests start Break in a child process, which starts Trace: it is the Trace an installer put
+    beside Break, not anything in the tests' folder."""
+    held_trace_is_installed()
+    ran = run_python("import importlib.util as u; print(u.find_spec('poisson_trace').origin)")
+    assert ran.exit == 0, ran
+    assert not Path(ran.stdout.strip()).resolve().is_relative_to(TESTS), ran
 
 
 def _recorded(made_from: str) -> dict:
