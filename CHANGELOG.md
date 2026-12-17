@@ -17,7 +17,8 @@ option or file format changed.
 - **The 3.14 floor is tested.** CI and the release run the suite on Python 3.14 with every
   requirement at its lowest version there, as they do on 3.11. The release's install check runs
   Break beside Prove and Trace on 3.14, with pip and with uv, at the newest and at the lowest
-  versions, and installs Break alone there to see its requirement bring Trace.
+  versions, and installs Break alone there to see its requirement bring Trace. The `dev` extra
+  asks for mypy 2.4.0 or later on 3.14, the first that reads the newest numpy's type stubs there.
 
 ## 0.3.5 (2026-12-16)
 
