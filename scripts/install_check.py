@@ -70,7 +70,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 NAME = "poisson-break"
 # The newest Prove and Trace this release was tested with.
-PROVE, TRACE = "0.7.3", "0.5.2"
+PROVE, TRACE = "0.7.3", "0.5.3"
 # The lowest Prove and Trace it admits, as pyproject.toml declares them: Trace's on Python 3.11 to
 # 3.13, and on 3.14 and later.
 OLDEST_PROVE, OLDEST_TRACE, OLDEST_TRACE_3_14 = "0.7.1", "0.1.0", "0.5.1"

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.6
+## 0.3.6 (2026-12-17)
 
 Break installs Trace on Python 3.14 too, so `confirm` and `recheck` work there. No command,
 option or file format changed.
