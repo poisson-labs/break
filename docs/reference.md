@@ -1105,8 +1105,10 @@ The first eight are Break's own checks, in the order the first that applies is t
 decides a run failed); the next three are signals that `also` promotes, and `own:` carries the
 word your own check returned. The record under `meta["poisson_break"]` is named by its first
 key, `schema`, as `poisson_break.run/1`: within that number no key is renamed or removed, and keys
-are only added. A kind is added to the list only with a new number; the word after `own:` is
-yours.
+are only added. Break's own reader passes over a key it does not know, in the record and in a line
+of `proposals.jsonl`, and still refuses a missing key or a wrong value; Break before 0.3.7 refuses
+a record or a line with a key added. A kind is added to the list only with a new number; the word
+after `own:` is yours.
 
 **The target's own word.** `meta["poisson_break"]["target_outcome"]` is a string, the outcome the
 target itself reported, or `None`. It is kept whatever Break decided, so an `ok` row has it too. On

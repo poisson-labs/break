@@ -182,7 +182,7 @@ def test_json_is_strict() -> None:
 
 
 # ---------------------------------------------------------------------------
-# BK0.6  refusing a field the record does not name
+# BK0.6  constructing refuses a field the record does not name; reading passes over one
 # ---------------------------------------------------------------------------
 
 
@@ -195,19 +195,43 @@ def test_constructing_with_an_unknown_field_is_refused() -> None:
         Signals(gave_up=0, retry_storm=0, over_budget=0, slow=1)  # type: ignore[call-arg]
 
 
-def test_reading_an_unknown_field_is_refused_at_every_level() -> None:
-    d = full_record().to_dict()
-    top = dict(d, cost=0.004)
-    with pytest.raises(RecordError):
-        RunRecord.from_dict(top)
+def test_reading_passes_over_an_unknown_field_at_every_level() -> None:
+    """A later field is additive and keeps the number, so a record a later version wrote reads as the record it
+    is without the field. Nothing of the added field is kept or written back."""
+    record = full_record()
+    d = record.to_dict()
+    top = dict(d, cost=0.004, base={"name": "a table"})
+    assert RunRecord.from_dict(top) == record
     nested = json.loads(json.dumps(d))
     nested["selection"]["reason"] = "first in order"
-    with pytest.raises(RecordError):
-        RunRecord.from_dict(nested)
+    nested["failure"]["signals"]["slow"] = 1
+    nested["calls"][0]["seconds"] = 0.2
+    assert RunRecord.from_dict(nested) == record
     deep = json.loads(json.dumps(d))
     deep["condition"]["changes"][0]["rate"] = 0.3
-    with pytest.raises(RecordError):
-        RunRecord.from_dict(deep)
+    assert RunRecord.from_dict(deep) == record
+    assert RunRecord.from_json(json.dumps(top)) == record
+    assert RunRecord.from_dict(top).to_dict() == d
+
+
+def test_an_unknown_field_excuses_nothing_else() -> None:
+    """With a field added, a missing field, a wrong value and another schema are each still refused."""
+    d = dict(full_record().to_dict(), cost=0.004)
+    with pytest.raises(RecordError, match="missing stage"):
+        RunRecord.from_dict({k: v for k, v in d.items() if k != "stage"})
+    with pytest.raises(RecordError, match="stage is"):
+        RunRecord.from_dict(dict(d, stage="later"))
+    with pytest.raises(RecordError, match="schema is"):
+        RunRecord.from_dict(dict(d, schema="poisson_break.run/2"))
+    nested = json.loads(json.dumps(d))
+    nested["selection"]["reason"] = "first in order"
+    del nested["selection"]["probability"]
+    with pytest.raises(RecordError, match="missing probability"):
+        RunRecord.from_dict(nested)
+    wrong = json.loads(json.dumps(d))
+    wrong["selection"].update(reason="first in order", probability=2.0)
+    with pytest.raises(RecordError, match="probability is"):
+        RunRecord.from_dict(wrong)
 
 
 def test_reading_with_a_field_missing_is_refused() -> None:

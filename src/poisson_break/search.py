@@ -944,7 +944,8 @@ def _no_constant(word: str) -> Any:
 
 def read_log(path: str | os.PathLike[str]) -> tuple[LogEntry, ...]:
     """The proposals a log file holds, in order, as the entries the stage logged. A file that is
-    not there yet holds none. A line that is not an entry is refused, named by its number."""
+    not there yet holds none. A line that is not an entry is refused, named by its number: one
+    that lacks a key or holds a wrong value. A key the reader does not know is passed over."""
     where = Path(path)
     try:
         text = where.read_text(encoding="utf-8")
@@ -958,10 +959,10 @@ def read_log(path: str | os.PathLike[str]) -> tuple[LogEntry, ...]:
             held = json.loads(line, parse_constant=_no_constant)
             if not isinstance(held, dict):
                 raise ValueError("not a table")
-            unknown = sorted(set(held) ^ {"strategy", "condition", "reason", "probability",
-                                          "state", "cases"})
-            if unknown:
-                raise ValueError(f"it has or lacks {', '.join(unknown)}")
+            missing = sorted({"strategy", "condition", "reason", "probability", "state",
+                              "cases"} - set(held))
+            if missing:
+                raise ValueError(f"it lacks {', '.join(missing)}")
             condition = held["condition"]
             if condition is not None and not isinstance(condition, str):
                 raise ValueError("its condition is not a name")

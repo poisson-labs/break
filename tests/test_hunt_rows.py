@@ -587,6 +587,34 @@ def test_every_stored_row_carries_one_record_in_the_published_shape(tmp_path: Pa
     assert len(with_changes) == 2 and any(r["meta"][key]["calls"] for r in with_changes)
 
 
+def test_rows_stored_with_a_key_added_to_the_record_are_read_as_the_hunts_own(tmp_path: Path,
+                                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    """A later version adds a key to the record and keeps the number. Rows it stored are read here as rows: the arm
+    is taken up where it stood, the budget counts them, and a second opening of the hunt reads them too."""
+    plain = records().RunRecord.to_dict
+
+    def later(self: Any) -> dict[str, Any]:
+        data = plain(self)
+        data["base"] = {"name": "a table"}
+        data["selection"]["base"] = "b"
+        data["calls"] = [dict(call, seconds=0.2) for call in data["calls"]]
+        return data
+
+    h = open_new(root(tmp_path))
+    with monkeypatch.context() as patched:
+        patched.setattr(records().RunRecord, "to_dict", later)
+        first = arm(h)
+    stored = [row["meta"]["poisson_break"] for row in rows(h, "control")]
+    assert len(stored) == 3 and all("base" in one and "base" in one["selection"] for one in stored)
+    assert sorted(record(row).case for row in rows(h, "control")) == ["c1", "c2", "c3"]
+    targets().reset()
+    again = hunt().open_hunt(h.settings, target=desk(), cases=h.cases, name=h.name, existing=True)
+    assert arm(again) == first
+    assert targets().EXECUTED == [], "the arm was read from the store, and no case ran again"
+    assert again.budget().runs_spent == 3
+    assert again.stored() == {"control": 3}
+
+
 def test_a_rows_extra_facts_are_the_record_and_the_case_and_nothing_of_the_targets_own(tmp_path: Path) -> None:
     """Nothing in it is content: no prompt, no reply text, no tool result. `meta` holds the
     record and `case_id`, which Prove copies to its own column, and what a plain Prove target put in its own

@@ -852,6 +852,41 @@ def _no_constant(word: str) -> Any:
     raise AssertionError(f"{word} is not JSON")
 
 
+def _with_key(path: Path, **added: Any) -> None:
+    """The log file with keys added to each of its lines, as a later version might write them."""
+    lines = [json.dumps({**json.loads(line), **added}) for line in path.read_text().splitlines()]
+    path.write_text("\n".join(lines) + "\n")
+
+
+def test_a_logged_line_with_a_key_added_reads_as_the_line_without_it(tmp_path: Path) -> None:
+    path = tmp_path / "proposals.jsonl"
+    result = stage(Fixed([proposal(A1)], [proposal(A2)]), log=path)
+    plain = search().read_log(path)
+    assert plain == tuple(result.log) and len(plain) == 2
+    _with_key(path, base="b", later={"a": [1, 2]})
+    assert search().read_log(path) == plain
+
+
+@pytest.mark.parametrize("gone", ["strategy", "condition", "reason", "probability", "state", "cases"])
+def test_a_key_added_to_a_logged_line_does_not_excuse_a_missing_one(tmp_path: Path, gone: str) -> None:
+    path = tmp_path / "proposals.jsonl"
+    stage(Fixed([proposal(A1)]), log=path)
+    held = json.loads(path.read_text().splitlines()[0])
+    for added in ({}, {"base": "b"}):
+        path.write_text(json.dumps({k: v for k, v in {**held, **added}.items() if k != gone}) + "\n")
+        with pytest.raises(search().SearchError, match=f"line 1 of proposals.jsonl is not a logged proposal: it lacks {gone}"):
+            search().read_log(path)
+
+
+@pytest.mark.parametrize("key, wrong", [("state", "later"), ("cases", "c1"), ("condition", 3), ("probability", 2.0)])
+def test_a_key_added_to_a_logged_line_does_not_excuse_a_wrong_value(tmp_path: Path, key: str, wrong: Any) -> None:
+    path = tmp_path / "proposals.jsonl"
+    stage(Fixed([proposal(A1)]), log=path)
+    _with_key(path, base="b", **{key: wrong})
+    with pytest.raises(search().SearchError, match="line 1 of proposals.jsonl is not a logged proposal"):
+        search().read_log(path)
+
+
 def test_with_no_log_named_no_file_is_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     assert stage(Fixed([proposal(A1)])).log

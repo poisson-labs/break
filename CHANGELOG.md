@@ -7,10 +7,16 @@
   sent the call again, and `confirm` confirmed it, though the tool acted once. A reply now
   counts as lost only when the tool returned one. `Seen` in `poisson_break.apply` gains
   `returned`, which says so for each call.
-- **A retry the tool refused is no longer a second write.** After a lost reply, an agent that
+- **A retry the tool refused is no longer a second write (#87).** After a lost reply, an agent that
   sent the write again and had it refused by the tool, by raising, was still called
   `duplicate_write`, though the tool acted once. The later call now counts only when the tool
   returned, as the first does.
+- **A run record with a key added can be read (#88).** The record of a stored run,
+  `poisson_break.run/1`, gains keys without a new number, and the reader refused any key it did
+  not know, so a hunt written by a later Break could not be resumed, confirmed, replayed or
+  rechecked. `RunRecord.from_dict` and `read_log` now pass over a key they do not know, in the
+  record at every level and in a line of `proposals.jsonl`, and still refuse a missing key or a
+  wrong value. Nothing written changes. Break before 0.3.7 still refuses such a record.
 - **`confirm` and `recheck` print only the limits that stop them.** Their plan's `cap` row named
   the hunt's run limit (`[search] runs`), which holds neither: a confirm stage that said
   `cap 120 runs, 2 hours` made 126 runs. The row now names the dollars, where runs are priced,
