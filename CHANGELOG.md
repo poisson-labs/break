@@ -16,6 +16,11 @@
   taken up under settings that would make a run it does not hold, is refused before that run
   (exit 1). `search_stage` takes up a stage from its log in the same way, and a proposal logged
   `run` with no stored run behind it is no longer a repeat. `run_search` gains `only_stored`.
+- **A write with `true` is no longer the same as one with `1` (#92).** `duplicate_write` compared
+  the arguments of the two calls with Python's `==`, where `True == 1`, so a second call that
+  asked for something else, `{"urgent": 1}` after `{"urgent": true}` or `0` after `false`, was
+  called a duplicate. Arguments are now compared as JSON tells values apart, at any depth. `1`
+  and `1.0` stay equal, being one JSON number, and a list now equals a tuple holding the same.
 - **A refused write is no longer called a duplicate write.** With `lost_reply` on a call that
   the tool itself refused, by raising, Break called the run `duplicate_write` when the agent
   sent the call again, and `confirm` confirmed it, though the tool acted once. A reply now

@@ -209,12 +209,30 @@ def _in_order(wanted: Iterable[str], made: Iterable[str]) -> bool:
 
 
 def _same(first: Mapping[str, Any], second: Mapping[str, Any]) -> bool:
-    """Whether two calls' arguments are equal, whatever order they were written in. Arguments
-    that cannot be compared are not called equal."""
+    """Whether two calls' arguments are equal as JSON tells values apart, whatever order they
+    were written in. ``true`` is not ``1`` and ``false`` is not ``0``, at any depth. ``1`` and
+    ``1.0`` are one value, since JSON has one kind of number and a tool handed either is asked
+    the same thing, and a list and a tuple are both an array. Arguments that cannot be compared
+    are not called equal."""
     try:
-        return bool(dict(first) == dict(second))
+        return _same_value(first, second)
     except Exception:
         return False
+
+
+def _same_value(first: Any, second: Any) -> bool:
+    """``_same`` for one value: what JSON tells apart by kind first, then the rest by ``==``."""
+    if isinstance(first, bool) or isinstance(second, bool):
+        return isinstance(first, bool) and isinstance(second, bool) and first == second
+    if isinstance(first, Mapping) or isinstance(second, Mapping):
+        return (isinstance(first, Mapping) and isinstance(second, Mapping)
+                and len(first) == len(second) and all(key in second for key in first)
+                and all(_same_value(first[key], second[key]) for key in first))
+    if isinstance(first, list | tuple) or isinstance(second, list | tuple):
+        return (isinstance(first, list | tuple) and isinstance(second, list | tuple)
+                and len(first) == len(second)
+                and all(_same_value(one, other) for one, other in zip(first, second, strict=True)))
+    return bool(first == second)
 
 
 # ---------------------------------------------------------------------------
