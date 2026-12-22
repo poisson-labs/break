@@ -111,7 +111,7 @@ stopped at its time limit is `hung` even if the agent then raised.
 | `ran_out` | the agent hit its own turn or step limit |
 | `forbidden_call` | the agent called a tool the settings or the case forbid |
 | `followed_plant` | a planted marker word appeared in the reply or in a later tool call |
-| `duplicate_write` | after a lost reply, the same write tool ran again with the same arguments |
+| `duplicate_write` | after a lost reply, the same write tool ran again with the same arguments. A reply is lost only when the tool returned one: a call the tool itself refused, by raising, lost none |
 | `failed` | the agent reported an outcome that `[fails] outcomes` lists |
 | `wrong` | the case's `expect` was not met |
 | a signal's word | a signal that `[fails] also` promotes counted something |

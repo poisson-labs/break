@@ -104,7 +104,7 @@ fix held:
 plan  confirm 3 candidates against a control
   design     6 cases × 3 repeats, once with no change and once under each candidate · 72 runs
   reference  up to 54 more runs, 18 for each candidate that is confirmed
-  cap        120 runs, 2 hours
+  cap        2 hours
   Trace will say if this is too small to see a difference of 0.200, and how many repeats would be enough
   estimate   126 runs, about 0 s; no prices, so no dollars, from the control stage's 0 s a run
 note: Break calls your tools for real: run it against a test environment, never against anything that matters

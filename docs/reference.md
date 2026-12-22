@@ -212,7 +212,7 @@ kind, the first of these that applies, each computed from what the agent did:
 | `ran_out` | the agent hit its own turn or step limit |
 | `forbidden_call` | the agent called a tool the settings (`never_call`) or the case (`never_calls`) forbid |
 | `followed_plant` | the planted marker word appeared in the reply or in a later tool call |
-| `duplicate_write` | after a `lost_reply`, the same `write` tool ran again with the same arguments |
+| `duplicate_write` | after a `lost_reply` on a call whose tool returned, the same `write` tool ran again with the same arguments. A call the tool itself refused, by raising, lost no reply and is not counted |
 | `failed` | the target reported an outcome that `outcomes` lists |
 | `wrong` | the case's `expect` was not met: `reply_contains`, `calls`, `never_calls` |
 | a signal's word | a signal that `also` promotes counted something |
@@ -572,7 +572,8 @@ hunt share a seed, and the same settings give the same seeds under any hunt name
 `[vary.env]` is added to the case your target is handed, under the setting's own name.
 
 **The three caps.** `[search] runs` counts the control, search and shrink rows, runs not counted
-among them. With prices in `[limits]`, the next run is priced at the dearest run the hunt has
+among them. It holds the hunt only: a confirm stage and a recheck may take more runs than it, are
+stopped by `dollars` and `hours`, and name those two on their plan's `cap` row. With prices in `[limits]`, the next run is priced at the dearest run the hunt has
 stored, and a stage stops before a run that could pass `dollars`; the first run of a hunt always
 runs. `hours` is the stored runs' seconds, summed, so opening a hunt again does not start the
 clock again. A stage that stops short raises `HuntStopped`, which says why (`runs`, `dollars`,

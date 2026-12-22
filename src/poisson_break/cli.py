@@ -837,12 +837,16 @@ def _start(call: _Call, plan: look.Plan) -> bool:
     return True
 
 
-def _cap(settings: Settings) -> str:
+def _cap(settings: Settings, *, runs: bool = True) -> str:
+    """The limits a command is held to, for its plan's ``cap`` row. A hunt stops at its runs,
+    its dollars and its hours. Nothing holds ``confirm`` or ``recheck`` to the hunt's runs, so
+    they ask for the row with ``runs`` false and it names the dollars and the hours only."""
     limits = settings.limits
-    if limits.dollars is not None:
-        return (f"{look.fmt_dollars(limits.dollars)}, {_n(settings.search.runs, 'run')}, "
-                f"{_hours(limits.hours)}")
-    return f"{_n(settings.search.runs, 'run')}, {_hours(limits.hours)}"
+    held = [] if limits.dollars is None else [look.fmt_dollars(limits.dollars)]
+    if runs:
+        held.append(_n(settings.search.runs, "run"))
+    held.append(_hours(limits.hours))
+    return ", ".join(held)
 
 
 def _priced(settings: Settings) -> bool:
@@ -1410,7 +1414,7 @@ def _confirm(call: _Call) -> int:
         # a finished stage asked again is judged again, its references finished
         number = latest.number if latest is not None else 1
         data.update(stage=1, repeats=planned.repeats, runs=planned.runs)
-    rows.append(look.Row("cap", _cap(settings)))
+    rows.append(look.Row("cap", _cap(settings, runs=False)))
     rows.append(look.Line("Trace will say if this is too small to see a difference of "
                           f"{look.fmt_rate(settings.confirm.max_difference)}, and how many "
                           "repeats would be enough"))
@@ -1792,7 +1796,7 @@ def _recheck(call: _Call) -> int:
         rows.append(look.Row("runs", f"{look.fmt_count(runs)}: each finding over the cases and "
                                      "repeats of its reference run"
                                      + (", twice" if old is not None else "")))
-    rows.append(look.Row("cap", _cap(settings)))
+    rows.append(look.Row("cap", _cap(settings, runs=False)))
     summary = _control_summary(call, settings, hunt, "recheck") if _control_complete(hunt) \
         else None
     estimate, source = (_spend_estimate(settings, summary, runs) if summary is not None
