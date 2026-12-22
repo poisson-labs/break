@@ -555,6 +555,19 @@ none, hunts are numbered from the last part of the target's entry: `refund-agent
 target=, case=)` runs one case once with no change, through the same applier and failure check
 as a stored run, and stores nothing: no hunt, no store, no cap; it is what `doctor --run` runs.
 
+**A hunt opened again goes on as it was made.** A new hunt's folder is made last, after the
+commit is read, and is taken away again if `hunt.json` cannot be written, so a hunt that was
+interrupted while it was being made leaves no folder to hold its name or its number. A hunt
+opened again must be given the cases it was made with: the same ids, in any order. It goes on in
+the order `hunt.json` holds, so its seeds and its rows are the same whatever order the cases
+file is in now; other cases are refused. A stored row made under a value of `[vary.env]` that the
+settings no longer list is still read: the hunt knows every value its own `hunt.json` has
+recorded, as well as the ones listed now. A run of an arm on no cases, or on a case named
+twice, is refused before anything runs. A store that cannot be read, such as a row's file cut
+short or a manifest that is not JSON, is a `HuntError` in one line that names the store, from
+`stored`, `budget`, `control`, `run_arm` and the stages built on them, and the commands refuse
+with it (exit 1) before any run.
+
 **Break decides every row.** Each run goes through the applier and the failure check. Its row's
 outcome is `ok` or `failed`: an agent that raises is a `failed` row with the kind `crashed`, and
 a run past `run_seconds` is `failed` with `hung`, so neither is lost as a row with no outcome.

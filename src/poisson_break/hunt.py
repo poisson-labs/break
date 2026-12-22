@@ -50,6 +50,7 @@ search must keep adding to.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import importlib
 import inspect
@@ -235,6 +236,23 @@ def _listed(words: Sequence[str]) -> str:
     if len(words) < 2:
         return "".join(words)
     return ", ".join(words[:-1]) + " and " + words[-1]
+
+
+#: What reading or writing a damaged store raises: the store's own refusal, the file system's,
+#: and what a file that is not the store's own makes of its readers.
+_STORE_TROUBLE = (StoreError, OSError, ValueError, KeyError, TypeError, AttributeError)
+
+
+@contextlib.contextmanager
+def _store(doing: str) -> Iterator[None]:
+    """Turn what a store that cannot be read or written raises into this module's refusal, in
+    one line that says what was being done. A refusal of this module's own passes through."""
+    try:
+        yield
+    except HuntError:
+        raise
+    except _STORE_TROUBLE as wrong:
+        raise HuntError(f"{doing} ({_one_line(wrong)})") from wrong
 
 
 def _plural(count: int, one: str, many: str | None = None) -> str:
@@ -537,7 +555,8 @@ class Hunt:
         return f'<Hunt "{self.name}" in {self.folder}>'
 
     def budget(self) -> Budget:
-        """What the hunt may spend and what it has spent so far, read from its store."""
+        """What the hunt may spend and what it has spent so far, read from its store. A store
+        that cannot be read is a ``HuntError``."""
         return _spent(self, _read_file(self.folder)).budget(self.settings)
 
     def stored(self) -> Mapping[str, int]:
@@ -545,13 +564,15 @@ class Hunt:
         ``<hunt>-``: ``control``, ``search``, ``confirm-1``, ``recheck-1-1-old``), to the rows
         the store holds of it, as Prove counts them: runs not counted are rows. Empty for a
         hunt with no store yet. Read from the store each time it is asked, and read-only; it
-        runs nothing, asks Trace nothing and writes nothing."""
+        runs nothing, asks Trace nothing and writes nothing. A store that cannot be read is a
+        ``HuntError``."""
         if not self.store.is_dir():
             return MappingProxyType({})
-        store = Store(self.store)
         prefix = f"{self.name}-"
-        return MappingProxyType({run_id[len(prefix):]: int(store.count(run_id))
-                                 for run_id in store.runs() if run_id.startswith(prefix)})
+        with _store(f'the store of the hunt "{self.name}" could not be read'):
+            store = Store(self.store)
+            return MappingProxyType({run_id[len(prefix):]: int(store.count(run_id))
+                                     for run_id in store.runs() if run_id.startswith(prefix)})
 
 
 def _fails_table(settings: Settings) -> Mapping[str, Any]:
@@ -641,12 +662,19 @@ def _reached_data(target: object) -> list[dict[str, Any]] | None:
 
 
 def _write_file(folder: Path, data: Mapping[str, Any]) -> None:
-    """Write ``hunt.json`` whole, through a temporary file, so a reader never finds half."""
+    """Write ``hunt.json`` whole, through a temporary file, so a reader never finds half. The
+    temporary file is this writer's own, named by its process and thread, and is taken away
+    when the write does not finish, so the file is then as it was."""
     path = folder / _HUNT_FILE
     text = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
-    os.replace(temporary, path)
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        temporary.write_text(text, encoding="utf-8")
+        os.replace(temporary, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            temporary.unlink()
+        raise
 
 
 def _read_file(folder: Path) -> dict[str, Any]:
@@ -888,10 +916,15 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     cannot be loaded or called, are each a ``HuntError``; a ``[vary]`` entry the way in cannot
     make is ``NeedsAdapter``, naming the change; a stand-in a session refuses is
     ``ToolRefused``. A new hunt then has its folder and its ``hunt.json``, which holds the
-    commit of the folder this process runs in; a hunt opened again runs no git here.
+    commit of the folder this process runs in; a hunt opened again runs no git here. The commit
+    is read before the folder is made, and a hunt whose file could not be written, or whose
+    making was interrupted, leaves no folder: its name and its number are free.
 
     A hunt that is there is opened under the settings handed in, which apply from then on, so a
-    raised cap lets a stopped hunt go on. Its seed and its case ids must be the hunt's own."""
+    raised cap lets a stopped hunt go on. Its seed and its case ids must be the hunt's own. The
+    cases may come in another order: the hunt goes on in the order it was made with, which is
+    the order of ``cases`` on the hunt handed back. A ``[vary.env]`` value the hunt was made or
+    run with stays readable in a condition's name after the settings drop it."""
     held = tuple(cases)
     ids = _case_ids(held)
     plan = plan_hunt(settings, cases=len(held))
@@ -903,7 +936,13 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
         folder = root / _safe(name, "the hunt's name")
         if not folder.is_dir():
             raise HuntError(f'there is no hunt named "{name}" in "{root}"')
-        _same_hunt(_read_file(folder), settings, ids, name)
+        data = _read_file(folder)
+        _same_hunt(data, settings, ids, name)
+        # The hunt's own order, whatever order the cases came in: an arm is made on its cases
+        # in order, and a search draws from them in order.
+        by_id = dict(zip(ids, held, strict=True))
+        ids = tuple(data["cases"])
+        held = tuple(by_id[ident] for ident in ids)
     elif name is not None:
         folder = root / _safe(name, "the hunt's name")
         if folder.exists():
@@ -915,39 +954,78 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
 
     commit: dict[str, Any] | None = None
     if not existing:
-        folder, name = _make_folder(root, name, settings)
+        # Read before the folder is made: git can take seconds, and an interrupt there must
+        # leave nothing behind.
         commit = _commit_reading()
-        made = datetime.datetime.now(datetime.UTC)
-        others = [when for when, other in _hunts(root) if other != name]
-        if others and made <= max(others):
-            made = max(others) + datetime.timedelta(microseconds=1)
-        about: dict[str, Any] = {
-            "schema": HUNT_SCHEMA,
-            "name": name,
-            "created": made.isoformat(),
-            "settings": _settings_data(settings),
-            "commit": dict(commit),
-            "cases": list(ids),
-            "stages": [],
-            "arms": {},
-        }
-        reached = _reached_data(target)
-        if reached is not None:
-            about["reached"] = reached
-        _write_file(folder, about)
+        folder, name = _make_folder(root, name, settings)
+        try:
+            made = datetime.datetime.now(datetime.UTC)
+            others = [when for when, other in _hunts(root) if other != name]
+            if others and made <= max(others):
+                made = max(others) + datetime.timedelta(microseconds=1)
+            about: dict[str, Any] = {
+                "schema": HUNT_SCHEMA,
+                "name": name,
+                "created": made.isoformat(),
+                "settings": _settings_data(settings),
+                "commit": dict(commit),
+                "cases": list(ids),
+                "stages": [],
+                "arms": {},
+            }
+            reached = _reached_data(target)
+            if reached is not None:
+                about["reached"] = reached
+            _write_file(folder, about)
+        except BaseException:
+            # A folder with no hunt.json is no hunt, and would hold its name and its number.
+            # It was made here and holds nothing, so it is taken away; one that holds
+            # anything is left.
+            with contextlib.suppress(OSError):
+                folder.rmdir()
+            raise
     assert name is not None
     opened = Hunt(name=name, folder=folder, settings=settings, cases=held, target=target,
                   plan=plan, listed=listed, capabilities=capabilities)
     if commit is not None:
         # A hunt made here runs on the reading it was made with and takes no second one.
         opened._commit.append(commit)
+    if existing:
+        object.__setattr__(opened, "_env", _env_known(settings, data))
     return opened
+
+
+def _env_known(settings: Settings, data: Mapping[str, Any]) -> Mapping[str, tuple[Any, ...]]:
+    """The ``[vary.env]`` values a hunt opened again reads a condition's name against: the
+    settings' own, first and as they list them, then each value the hunt's file says it was
+    made or later run with and the settings no longer list. So a condition stored under a
+    value since removed is still read, and its value is passed with the type it had."""
+    known: dict[str, list[Any]] = {one.name: list(one.values) for one in settings.vary.env}
+    later = data.get("later_settings")
+    recorded = [data.get("settings"),
+                *(entry.get("settings") for entry in (later if isinstance(later, list) else [])
+                  if isinstance(entry, dict))]
+    for made in recorded:
+        vary = made.get("vary") if isinstance(made, dict) else None
+        env = vary.get("env") if isinstance(vary, dict) else None
+        if not isinstance(env, dict):
+            continue
+        for setting, values in env.items():
+            if not isinstance(setting, str) or not isinstance(values, list):
+                continue
+            listed = known.setdefault(setting, [])
+            written = {str(value) for value in listed}
+            for value in values:
+                if isinstance(value, str | int | float | bool) and str(value) not in written:
+                    listed.append(value)
+                    written.add(str(value))
+    return MappingProxyType({setting: tuple(values) for setting, values in known.items()})
 
 
 def _same_hunt(data: Mapping[str, Any], settings: Settings, ids: tuple[str, ...],
                name: str) -> None:
     """Hold a hunt opened again to what must equal the hunt as made: the seed and the case
-    ids. Without them a resumed arm could not equal an unstopped one."""
+    ids, in any order. Without them a resumed arm could not equal an unstopped one."""
     made = data.get("settings")
     seed = made.get("search", {}).get("seed") if isinstance(made, dict) else None
     if seed != settings.search.seed:
@@ -955,7 +1033,8 @@ def _same_hunt(data: Mapping[str, Any], settings: Settings, ids: tuple[str, ...]
                         f"settings give {settings.search.seed}: a hunt is opened again under "
                         "its own seed")
     kept = data.get("cases")
-    if not isinstance(kept, list) or sorted(kept) != sorted(ids):
+    if (not isinstance(kept, list) or not all(isinstance(ident, str) for ident in kept)
+            or len(set(kept)) != len(kept) or sorted(kept) != sorted(ids)):
         raise HuntError(f'the hunt "{name}" was made with other cases than these: a hunt is '
                         "opened again with its own cases")
 
@@ -1007,30 +1086,34 @@ def _rows_of(hunt: Hunt, store: Store, run_id: str) -> list[_Kept]:
     """A Prove run's rows, read by Prove's store; none for a run that is not there yet. What
     was read last is kept and used again while the store counts as many rows as it holds: a run
     only ever gains rows."""
-    if run_id not in store.runs():
-        return []
-    known = hunt._read.get(run_id)
-    if known is not None and len(known) == store.count(run_id):
-        return known
+    with _store(f'the run "{run_id}" could not be read from the hunt\'s store'):
+        if run_id not in store.runs():
+            return []
+        known = hunt._read.get(run_id)
+        if known is not None and len(known) == store.count(run_id):
+            return known
+        found = store.read(run_id).to_dict("records")
     kept: list[_Kept] = []
-    for row in store.read(run_id).to_dict("records"):
+    for row in found:
         try:
             record = records.RunRecord.from_dict(row["meta"][records.META_KEY])
         except (KeyError, TypeError, records.RecordError) as wrong:
             raise HuntError(f'the run "{run_id}" holds a row with no record Break can read '
                             f"({_one_line(wrong)})") from None
-        spent = row["backend_meta"].get(records.META_KEY)
-        spent = spent if isinstance(spent, dict) else {}
-        kept.append(_Kept(
-            key=(str(row["config_hash"]), int(row["replicate_index"])),
-            case=record.case,
-            seed=int(row["seed"]),
-            outcome=row["outcome"] if isinstance(row["outcome"], str) else None,
-            kind=record.failure.kind,
-            seconds=float(row["wall_time"]),
-            tokens=(_number(spent.get("tokens_in")), _number(spent.get("tokens_out"))),
-            calls=record.calls,
-        ))
+        with _store(f'the run "{run_id}" in the hunt\'s store holds a row Break cannot read'):
+            spent = row["backend_meta"]
+            spent = spent.get(records.META_KEY) if isinstance(spent, Mapping) else None
+            spent = spent if isinstance(spent, dict) else {}
+            kept.append(_Kept(
+                key=(str(row["config_hash"]), int(row["replicate_index"])),
+                case=record.case,
+                seed=int(row["seed"]),
+                outcome=row["outcome"] if isinstance(row["outcome"], str) else None,
+                kind=record.failure.kind,
+                seconds=float(row["wall_time"]),
+                tokens=(_number(spent.get("tokens_in")), _number(spent.get("tokens_out"))),
+                calls=record.calls,
+            ))
     hunt._read[run_id] = kept
     return kept
 
@@ -1073,7 +1156,8 @@ class _Spent:
 
 def _spent(hunt: Hunt, data: Mapping[str, Any]) -> _Spent:
     """Read what the hunt has stored, arm by arm, as its file names them."""
-    store = Store(hunt.store)
+    with _store(f'the store of the hunt "{hunt.name}" could not be read'):
+        store = Store(hunt.store)
     stages = {run_id: str(about.get("stage")) for run_id, about in data["arms"].items()
               if isinstance(about, dict)}
     return _Spent(arms={run_id: list(_rows_of(hunt, store, run_id)) for run_id in stages},
@@ -1330,7 +1414,8 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
     run_id = f"{hunt.name}-{word}"
     if not cells:
         return []
-    store = Store(hunt.store)
+    with _store(f'the store of the hunt "{hunt.name}" could not be read'):
+        store = Store(hunt.store)
     data = _read_file(hunt.folder)
     spent = _spent(hunt, data)
     held = {row.key: row for row in spent.arms.get(run_id, ())}
@@ -1338,8 +1423,9 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
     # Seeds and the run's name are Prove's planner's: one plan for the cells of this call.
     spec = SweepSpec.build([dict(cell.config) for cell in cells], replicates=repeats,
                            target_id=hunt.settings.target.entry, t_unit=_TIME_UNIT)
-    planned = replace(_plan_run(spec, store, backend=_BACKEND, run_salt=_salt(hunt, word)),
-                      run_id=run_id)
+    with _store(f'the run "{run_id}" could not be planned in the hunt\'s store'):
+        planned = replace(_plan_run(spec, store, backend=_BACKEND, run_salt=_salt(hunt, word)),
+                          run_id=run_id)
     seeds = {(pair.config_hash, pair.replicate_index): pair.seed for pair in planned.pairs}
 
     settings = hunt.settings
@@ -1380,7 +1466,8 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
         ran = _run_once(hunt, cell, run_id=run_id, stage=stage, seed=seeds[key], key=key)
         if isinstance(ran, ToolRefused):
             raise _stop(hunt, "refused", run_id, stored, cause=ran)
-        store.append(run_id, [ran.record])
+        with _store(f'a run of "{run_id}" could not be stored in the hunt\'s store'):
+            store.append(run_id, [ran.record])
         hunt._read.setdefault(run_id, []).append(ran.kept)
 
         held[key] = ran.kept
@@ -1456,8 +1543,9 @@ def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: st
         changed = True
     if changed:
         _write_file(hunt.folder, data)
-    if run_id in store.runs():
-        return
+    with _store(f'the store of the hunt "{hunt.name}" could not be read'):
+        if run_id in store.runs():
+            return
     environment: dict[str, Any] = {
         "python": sys.version,
         "platform": platform.platform(),
@@ -1506,7 +1594,7 @@ def run_arm(hunt: Hunt, arm: str, cases: Sequence[str], condition: Condition | s
     Every row carries the settings' strategy at probability 1. A run the arm already holds is
     not made again, so the same call on a stopped arm runs what is missing, and on a finished
     arm runs nothing. An arm asked for again under another condition, other cases or another
-    number of repeats is refused."""
+    number of repeats is refused, and so is an arm of no cases or of a case named twice."""
     hunt = _of(hunt)
     _check_progress(on_progress)
     if not isinstance(arm, str) or _SAFE_NAME.fullmatch(arm) is None:
@@ -1519,6 +1607,13 @@ def run_arm(hunt: Hunt, arm: str, cases: Sequence[str], condition: Condition | s
     if isinstance(repeats, bool) or not isinstance(repeats, int) or repeats < 1:
         raise HuntError(f"repeats is {_shown(repeats)}, not a whole number of 1 or more")
     ids = _known(hunt, cases)
+    if not ids:
+        raise HuntError(f'the arm "{arm}" was asked for on no cases, and an arm is one '
+                        "condition on at least one case")
+    twice = next((ident for place, ident in enumerate(ids) if ident in ids[:place]), None)
+    if twice is not None:
+        raise HuntError(f'the arm "{arm}" names the case "{twice}" twice, and an arm runs each '
+                        "of its cases once")
     resolved = _resolved(hunt, condition)
     text = _name_of(resolved)
     if stage == "control" and text:
@@ -1544,11 +1639,12 @@ def run_arm(hunt: Hunt, arm: str, cases: Sequence[str], condition: Condition | s
 
 def _finish(hunt: Hunt, run_id: str, cells: int) -> None:
     """Mark an arm that holds every run it was made for as complete, as Prove marks its own."""
-    store = Store(hunt.store)
-    if run_id not in store.runs():
-        return
-    if store.manifest(run_id).status != "complete" and store.count(run_id) >= cells:
-        store.mark_complete(run_id)
+    with _store(f'the run "{run_id}" could not be marked complete in the hunt\'s store'):
+        store = Store(hunt.store)
+        if run_id not in store.runs():
+            return
+        if store.manifest(run_id).status != "complete" and store.count(run_id) >= cells:
+            store.mark_complete(run_id)
 
 
 def run_search(hunt: Hunt, entries: Iterable[Any], *, stage: str = "search",
@@ -1608,7 +1704,9 @@ def control(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = None
     run_arm(hunt, "control", ids, Condition(changes=()),
             repeats=hunt.settings.search.control_repeats, on_progress=on_progress)
     run_id = f"{hunt.name}-control"
-    kept = _rows_of(hunt, Store(hunt.store), run_id)
+    with _store(f'the store of the hunt "{hunt.name}" could not be read'):
+        store = Store(hunt.store)
+    kept = _rows_of(hunt, store, run_id)
     summary = _summary(hunt, ids, kept)
     unlisted = [tool for tool in dict.fromkeys(
         tool for ident in ids for tool in summary.calls[ident]) if tool not in hunt._listed]

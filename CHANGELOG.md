@@ -17,6 +17,18 @@
   rechecked. `RunRecord.from_dict` and `read_log` now pass over a key they do not know, in the
   record at every level and in a line of `proposals.jsonl`, and still refuse a missing key or a
   wrong value. Nothing written changes. Break before 0.3.7 still refuses such a record.
+- **A hunt is opened again as it was made, and is not left half made (#89).** Five faults in
+  opening and reading a hunt. A hunt interrupted while it was being made left an empty folder
+  that held its name, or its number; the folder is now made last and taken away if `hunt.json`
+  cannot be written. A hunt opened with the same cases in another order was accepted and then
+  failed at its first stage; it now goes on in the order it was made with, on the same seeds. A
+  stored row made under a `[vary.env]` value since removed from the settings could not be read;
+  the hunt now knows every value its `hunt.json` has recorded. `run_arm` on no cases stored
+  nothing and said nothing, and on a case named twice stored one row for two runs; both are
+  refused. A store that could not be read, such as a row's file cut short, surfaced as the
+  store's own error and the commands called it an unexpected failure (exit 3); it is now a
+  `HuntError` in one line and the commands refuse with it (exit 1) before any run. No file is
+  written differently.
 - **`confirm` and `recheck` print only the limits that stop them.** Their plan's `cap` row named
   the hunt's run limit (`[search] runs`), which holds neither: a confirm stage that said
   `cap 120 runs, 2 hours` made 126 runs. The row now names the dollars, where runs are priced,

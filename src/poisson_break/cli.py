@@ -553,10 +553,15 @@ def _command(prog: str, words: Sequence[str]) -> int:
     if args.verb is None:
         look.out(parser.format_help())
         return EXIT_DONE
+    from poisson_break.hunt import HuntError
+
     try:
         return _RUN[args.verb](_Call(prog, tuple(words), args))
     except _Exit as left:
         return left.code
+    except HuntError as wrong:
+        # a hunt that could not be read where a verb did not expect it: still one plain line
+        raise look.Refused(_one_line(wrong), nexts=(_ours(prog, "doctor"),)) from None
 
 
 # ---------------------------------------------------------------------------
@@ -963,22 +968,26 @@ def _hunt(call: _Call) -> int:
     hunt = _open(call, settings, name=args.hunt if resumed else args.name, existing=resumed,
                  target=target)
     if resumed:
-        left = max(plan.runs - hunt.budget().runs_spent, 0)
-        rows.append(look.Row("left", f"{_n(left, 'run')} of {look.fmt_count(plan.runs)}"))
-        data["runs"] = left
-        measured = (_control_summary(call, settings, hunt, "hunt")
-                    if _control_complete(hunt) else None)
-        if _priced(settings):
-            # its control has run, so what is left is priced at what one control run cost, as
-            # confirm prices a stage
-            if measured is not None and measured.dollars_per_run is not None:
+        try:
+            left = max(plan.runs - hunt.budget().runs_spent, 0)
+            rows.append(look.Row("left", f"{_n(left, 'run')} of {look.fmt_count(plan.runs)}"))
+            data["runs"] = left
+            measured = (_control_summary(call, settings, hunt, "hunt")
+                        if _control_complete(hunt) else None)
+            if _priced(settings):
+                # its control has run, so what is left is priced at what one control run cost, as
+                # confirm prices a stage
+                if measured is not None and measured.dollars_per_run is not None:
+                    estimate, source = _spend_estimate(settings, measured, left)
+                    data["dollars"] = _spend_dollars(settings, measured, left)
+            elif measured is not None and measured.seconds_per_run is not None:
+                # no prices: the runs left, timed at what one control run took
                 estimate, source = _spend_estimate(settings, measured, left)
-                data["dollars"] = _spend_dollars(settings, measured, left)
-        elif measured is not None and measured.seconds_per_run is not None:
-            # no prices: the runs left, timed at what one control run took
-            estimate, source = _spend_estimate(settings, measured, left)
-        else:
-            estimate, source = _hunt_estimate(settings, left)
+            else:
+                estimate, source = _hunt_estimate(settings, left)
+        except _refusals() as wrong:
+            # what the hunt holds could not be read: nothing has run, so it is a refusal
+            raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "doctor"),)) from None
     data = {"dollars": data.pop("dollars"), "hunt": hunt.name, **data}
     try:
         if not _start(call, look.Plan(sentence, estimate=estimate, source=source,
