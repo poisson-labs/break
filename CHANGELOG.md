@@ -29,6 +29,15 @@
   store's own error and the commands called it an unexpected failure (exit 3); it is now a
   `HuntError` in one line and the commands refuse with it (exit 1) before any run. No file is
   written differently.
+- **Finding files are checked more strictly when read.** `chosen` holds each field it reads to
+  what Break writes there, and refuses a file that holds anything else, `unknown finding`.
+  Every finding file a Break has written reads as before.
+- **A run's time limit is held to what a timer can hold.** `[fails] run_seconds` above
+  100,000,000 was accepted, the timer could not be set, and every run then read as the agent
+  crashing; it is now refused when the settings are read. The timer that cuts a run off also
+  leaves the program's own `SIGALRM` handler and timer as it found them in three cases where
+  it did not: a limit longer than the system holds, an alarm that goes off as the run is being
+  left, and the program's own alarm going off as the run starts.
 - **`confirm` and `recheck` print only the limits that stop them.** Their plan's `cap` row named
   the hunt's run limit (`[search] runs`), which holds neither: a confirm stage that said
   `cap 120 runs, 2 hours` made 126 runs. The row now names the dollars, where runs are priced,

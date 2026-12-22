@@ -100,6 +100,10 @@ __all__ = [
     "plan_confirm",
 ]
 
+#: The longest limit on a run that a system's timer holds on every platform Break runs on:
+#: macOS refuses a longer one, and it is over three years.
+_LONGEST_RUN_SECONDS = 100_000_000.0
+
 SCHEMA_VERSION = 1
 """The number ``init`` writes as ``version``. A file with a larger one is from a newer Break."""
 
@@ -1157,6 +1161,10 @@ class _Check:
         max_tool_calls = self.allowance("max_tool_calls")
         max_tokens = self.allowance("max_tokens")
         seconds = self.amount("fails", "run_seconds", "a number of seconds")
+        if seconds is not None and seconds > _LONGEST_RUN_SECONDS:
+            raise self.refuse(("fails", "run_seconds"),
+                              f"is {_shown(self.get('fails', 'run_seconds'))}, and the longest "
+                              f"limit a run can be timed to is {_LONGEST_RUN_SECONDS:.0f} seconds")
         return FailsTable(
             checks=checks, outcomes=outcomes, own=own, also=also, never_call=never_call,
             retry_storm_after=RETRY_STORM_AFTER if after is None else after,

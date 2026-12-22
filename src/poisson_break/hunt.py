@@ -102,7 +102,7 @@ from poisson_break.changes import name as _name_of
 from poisson_break.checks import _check as _load_check
 from poisson_break.checks import judge, signals, watch
 from poisson_break.interfaces import TARGET_INTERFACE_VERSION, Capabilities, Target
-from poisson_break.settings import HuntPlan, Settings, dump, plan_hunt
+from poisson_break.settings import _LONGEST_RUN_SECONDS, HuntPlan, Settings, dump, plan_hunt
 
 __all__ = [
     "Hunt",
@@ -1186,12 +1186,26 @@ class _CutOff:
         self._before: Any = None
         self._pending: tuple[float, float] = (0.0, 0.0)
 
+    def _leaving(self, frame: FrameType | None) -> bool:
+        """Whether the alarm went off while this timer was being taken down: ``__exit__`` is
+        what was running, or what called it."""
+        while frame is not None:
+            if frame.f_code is _CutOff.__exit__.__code__ and frame.f_locals.get("self") is self:
+                return True
+            frame = frame.f_back
+        return False
+
     def _fire(self, signum: int, frame: FrameType | None) -> None:
         if not self._armed:
             return
+        if self._leaving(frame):
+            # The run is over and the timer is being put back: raising here would leave the
+            # alarm set and this handler in place for the rest of the program.
+            self._armed = False
+            return
         left = self._due - time.monotonic()
         if left > 0:
-            signal.setitimer(signal.ITIMER_REAL, left)
+            signal.setitimer(signal.ITIMER_REAL, min(left, _LONGEST_RUN_SECONDS))
             return
         # Asked again a second later, for an agent that swallowed the first.
         signal.setitimer(signal.ITIMER_REAL, 1.0)
@@ -1202,15 +1216,26 @@ class _CutOff:
         if self._on:
             self._started = time.monotonic()
             self._due = self._started + self._seconds
-            self._armed = True
+            # The program's own timer is stopped before its handler is replaced, so an alarm of
+            # its own cannot arrive at this one, and what it had left is kept to give back.
+            self._pending = signal.setitimer(signal.ITIMER_REAL, 0)
             self._before = signal.signal(signal.SIGALRM, self._fire)
-            self._pending = signal.setitimer(signal.ITIMER_REAL, self._seconds)
+            try:
+                self._armed = True
+                # A limit longer than the system's timer holds is timed at the longest it does.
+                signal.setitimer(signal.ITIMER_REAL, min(self._seconds, _LONGEST_RUN_SECONDS))
+            except BaseException:
+                self._put_back()
+                raise
         return self
 
     def __exit__(self, kind: type[BaseException] | None, wrong: BaseException | None,
                  trace: TracebackType | None) -> None:
         if not self._on:
             return
+        self._put_back()
+
+    def _put_back(self) -> None:
         self._armed = False
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, self._before)

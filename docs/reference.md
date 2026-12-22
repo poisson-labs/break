@@ -198,7 +198,8 @@ to the agent untouched.
 
 **Time.** `slow` states its delay and the session does the sleeping. `run_seconds` is the run's
 wall-clock limit; past it the session raises `RunOutOfTime`, which an `except Exception` does
-not catch. An `async def` tool is not supported yet and is refused.
+not catch. The longest limit is 100,000,000 seconds, which is the longest a timer holds on
+every system Break runs on; a longer one is refused when the settings are read. An `async def` tool is not supported yet and is refused.
 
 ## How Break decides a run failed
 
@@ -574,7 +575,9 @@ a run past `run_seconds` is `failed` with `hung`, so neither is lost as a row wi
 Only a run Break could not count has none, and it carries one line saying why. A tool that never
 returns is cut off at the run's limit, when the hunt runs on the main thread of a program on
 macOS or Linux; from another thread a run past its limit is still `hung`, by its session's clock
-and the measured time, once it comes back.
+and the measured time, once it comes back. The cut-off uses the program's alarm (`SIGALRM`) for
+the length of the run, and after each run the program's own handler and its own timer, with
+what it had left, are as they were.
 
 **What a row holds.** The cell is the case, `{"case": "<id>"}`, so two arms line up case for
 case whatever their conditions; a search or shrink row's cell is the case and the condition's
@@ -966,7 +969,8 @@ read from the folder the process runs in; a copy of the file anywhere else carri
 store that holds no run of the case to take a seed from gives none either. With no seed,
 `seed` and `seed_from` are both `None`, and you pick one. A store beside the finding that is
 there and cannot be read is refused, `unknown finding`: `chosen` never gives a seed it could
-not check. `pinnable` says whether `conditioned` takes the condition, judged from its name.
+not check. Each field read is held to what Break writes there, and a file that holds anything
+else in one is refused, `unknown finding`. `pinnable` says whether `conditioned` takes the condition, judged from its name.
 `why_not` is `None` when it does, and otherwise the reason: `bad condition`, `not a tool
 change` or `unknown change`. `chosen` runs nothing, loads no agent and no settings, and writes
 nothing.
