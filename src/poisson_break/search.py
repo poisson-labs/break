@@ -1039,7 +1039,24 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     ``reserve`` is how many runs the stage leaves unspent for shrinking.
 
     The strategy is asked with the runs it may still spend, the reserve already out, and shown a
-    ``Seen`` whose budget says the same. It is not asked at all with none to spend."""
+    ``Seen`` whose budget says the same. It is not asked at all with none to spend.
+
+    **A stage taken up again.** A ``log`` that already holds entries is this stage as it was made
+    before and stopped, and the stage is taken up by being made again with the same arguments:
+    ``seen`` as it stood when the stage first started. Each batch the stage makes as the log has
+    it is not written again; ``run`` is handed it as before, and it is ``run``'s to hand back the
+    rows it already holds rather than make them again, as ``poisson_break.hunt.run_search`` does.
+    A strategy whose proposals follow only what it is shown, the budget, the generator and its own
+    earlier answers is asked the same questions in the same order, so it proposes what it
+    proposed, the generator gives the same draws, and the stage ends where it would have ended had
+    it never stopped. From the first batch that differs from the log, every logged entry the stage
+    has not made is taken as made, as the log has it: each logged ``run`` is handed to ``run``, so
+    a proposal logged before its runs were made has them, and each entry is among the proposals a
+    strategy is shown. The batch that differed is then judged against them, and the stage goes on
+    as a stage does, writing after the last line the log holds; that batch ends the stage for
+    holding nothing new only if the strategy, asked again, still proposes nothing new. A last
+    line cut short, which a process killed while writing leaves, is taken away first. ``log`` on
+    the stage it returns is every entry of the stage, those read back from the file among them."""
     if not isinstance(name, str) or not name or name.splitlines() != [name]:
         raise SearchError(f"a strategy's name is one line of text, not {_shown(name)}")
     if not isinstance(seen, Seen):
@@ -1048,13 +1065,15 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     if held_back is None:
         raise SearchError(f"reserve is {_shown(reserve)}, not a whole number of runs")
     path = None if log is None else Path(log)
+    before = () if path is None else _logged_before(path)
+    taken = 0  # how many of the entries logged before have been made again or taken as made
 
     runs = list(seen.runs)
     proposals = list(seen.proposals)
     entries: list[LogEntry] = []
+    # What is known is what has runs, and what this stage has logged to run: a proposal logged
+    # before with no run behind it is not known, so it runs when it is proposed again.
     known = {""} | {_key(row.condition) for row in runs}
-    known |= {_key(entry.condition) for entry in proposals
-              if entry.state == "run" and entry.condition is not None}
     spent = 0
     quiet = 0
     stopped: Exception | None = None
@@ -1064,11 +1083,63 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
                     budget=budget, catalogue=seen.catalogue, set_aside=seen.set_aside,
                     cases_per_condition=seen.cases_per_condition)
 
-    def keep(batch: Sequence[LogEntry]) -> None:
-        if path is not None and batch:
-            _append(path, batch)
+    def keep(batch: Sequence[LogEntry], *, written: int = 0) -> None:
+        """Add a batch to the stage, writing all of it but the first ``written`` entries, which
+        the log already holds."""
+        if path is not None and batch[written:]:
+            _append(path, batch[written:])
         entries.extend(batch)
         proposals.extend(batch)
+
+    def handed(batch: Sequence[LogEntry]) -> list[SeenRun]:
+        rows = list(run(tuple(batch))) if batch else []
+        for row in rows:
+            if not isinstance(row, SeenRun):
+                raise SearchError(f"run handed back {_shown(row)}, not a SeenRun")
+        runs.extend(rows)
+        return rows
+
+    def take_the_rest() -> int:
+        """Take every logged entry the stage has not made as made, and hand ``run`` the ones
+        logged ``run``. How many rows came back."""
+        nonlocal taken
+        rest = before[taken:]
+        taken = len(before)
+        if not rest:
+            return 0
+        to_run = [entry for entry in rest if entry.state == "run"]
+        known.update(_key(entry.condition) for entry in to_run if entry.condition is not None)
+        entries.extend(rest)
+        proposals.extend(rest)
+        return len(handed(to_run))
+
+    def judged(read: Sequence[tuple[Condition, str, float]], shown: Seen,
+               left: int) -> tuple[list[LogEntry], set[str], bool, bool, int]:
+        """A batch's proposals as the stage logs them, the conditions they add to what is known,
+        whether any is new, whether the runs left could not pay for one, and the runs left."""
+        adding: set[str] = set()
+        logged: list[LogEntry] = []
+        new = False
+        cannot_pay = False
+        for condition, reason, probability in read:
+            text = _name_of(condition)
+            state = "not run"
+            cases: tuple[str, ...] = ()
+            if text in known or text in adding:
+                state = "dropped"
+            else:
+                adding.add(text)
+                new = True
+                fits = _fitting(shown, condition)
+                cost = min(len(fits), seen.cases_per_condition)
+                if cost > left:
+                    cannot_pay = True
+                if fits and not cannot_pay:
+                    state, cases = "run", cases_for(shown, condition, rng=rng)
+                    left -= cost
+            logged.append(LogEntry(strategy=name, condition=condition, reason=reason,
+                                   probability=probability, state=state, cases=cases))
+        return logged, adding, new, cannot_pay, left
 
     while (left := seen.budget - held_back - spent) > 0:
         shown = view(left)
@@ -1092,47 +1163,41 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
             except SearchError as wrong:
                 refusal = refusal or wrong
         if refusal is not None:
-            keep([_refused(item, name) for item in batch])
+            refused = [_refused(item, name) for item in batch]
+            written = _made_again(refused, before, taken)
+            if written is None:
+                spent += take_the_rest()
+                written = 0
+            taken += written
+            keep(refused, written=written)
             stopped = refusal
             break
 
-        logged: list[LogEntry] = []
-        to_run: list[LogEntry] = []
-        new = False
-        cannot_pay = False
-        for condition, reason, probability in read:
-            text = _name_of(condition)
-            state = "not run"
-            cases: tuple[str, ...] = ()
-            if text in known:
-                state = "dropped"
-            else:
-                known.add(text)
-                new = True
-                fits = _fitting(shown, condition)
-                cost = min(len(fits), seen.cases_per_condition)
-                if cost > left:
-                    cannot_pay = True
-                if fits and not cannot_pay:
-                    state, cases = "run", cases_for(shown, condition, rng=rng)
-                    left -= cost
-            entry = LogEntry(strategy=name, condition=condition, reason=reason,
-                             probability=probability, state=state, cases=cases)
-            logged.append(entry)
-            if state == "run":
-                to_run.append(entry)
-        keep(logged)
+        mark = rng.getstate()
+        logged, adding, new, cannot_pay, left = judged(read, shown, left)
+        again = _made_again(logged, before, taken)
+        departed = again is None
+        written = 0
+        if again is None:
+            # The stage has gone another way than the log: what the log holds is taken as made,
+            # and this batch is judged again against it, from the draws it was first judged on.
+            rng.setstate(mark)
+            spent += take_the_rest()
+            left = seen.budget - held_back - spent
+            logged, adding, new, cannot_pay, left = judged(read, view(left), left)
+        else:
+            written = again
+        taken += written
+        known.update(adding)
+        keep(logged, written=written)
 
-        handed = sum(len(entry.cases) for entry in to_run)
-        rows: list[SeenRun] = []
-        if to_run:
-            rows = list(run(tuple(to_run)))
-            for row in rows:
-                if not isinstance(row, SeenRun):
-                    raise SearchError(f"run handed back {_shown(row)}, not a SeenRun")
-            runs.extend(rows)
-            spent += len(rows)
-        if not new or cannot_pay or len(rows) < handed:
+        to_run = [entry for entry in logged if entry.state == "run"]
+        owed = sum(len(entry.cases) for entry in to_run)
+        rows = handed(to_run)
+        spent += len(rows)
+        # A batch proposed before the strategy was shown what the log held may repeat it all:
+        # that does not end the stage, which asks again with the log among the proposals.
+        if (not new and not departed) or cannot_pay or len(rows) < owed:
             break
         quiet = 0 if rows else quiet + 1
         if quiet >= _ASKS_WITH_NOTHING_RUN:
@@ -1140,7 +1205,35 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
                                   "and proposed nothing that could run")
             break
 
+    # A stage that ends before it has made all the log holds, because the strategy now proposes
+    # less or the runs left are fewer, still has every proposal the log says was run.
+    spent += take_the_rest()
     return Stage(seen=view(max(0, seen.budget - spent)), log=tuple(entries), stopped=stopped)
+
+
+def _logged_before(path: Path) -> tuple[LogEntry, ...]:
+    """What a stage's log already holds. A last line with no line end is a write cut short: it
+    is taken off the file, and the stage writes that entry again if it makes it."""
+    try:
+        with open(path, "rb+") as file:
+            text = file.read()
+            if text and not text.endswith(b"\n"):
+                file.truncate(text.rfind(b"\n") + 1)
+                file.flush()
+                os.fsync(file.fileno())
+    except FileNotFoundError:
+        return ()
+    return read_log(path)
+
+
+def _made_again(batch: Sequence[LogEntry], before: Sequence[LogEntry], taken: int) -> int | None:
+    """How many entries of a batch the log already holds, made again as they were logged from
+    ``taken`` on: all of them, or the ones up to the log's end. ``None`` when the batch differs
+    from the log."""
+    rest = before[taken:taken + len(batch)]
+    if [_line(entry) for entry in batch[:len(rest)]] != [_line(entry) for entry in rest]:
+        return None
+    return len(rest)
 
 
 def _refused(item: object, name: str) -> LogEntry:

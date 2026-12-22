@@ -944,3 +944,151 @@ def test_a_learner_written_only_against_seen_runs_a_stage_and_learns() -> None:
     fails_at_once = order(Scripted(lambda text, case: "failed" if text == "tool:a#1=error" else "ok"))
     assert [t for t, _ in logged(fails_at_once)] == ["tool:a#1=error", "tool:a#1=timeout", "tool:b#1=error", "tool:b#1=timeout"]
     assert [e.probability for e in fails_at_once.log] == [1.0, 0.5, 1 / 3, 0.25]
+
+
+# ---------------------------------------------------------------------------
+# a stage taken up again from its log
+# ---------------------------------------------------------------------------
+
+
+class Held:
+    """A `run` that keeps what it makes, as the runs module keeps a stored row: a condition and case it holds is handed
+    back as it was and not made again. With `stop_at`, Ctrl-C comes as it is about to make that row."""
+
+    def __init__(self) -> None:
+        self.rows: dict[tuple[str, str], Any] = {}
+        self.made = 0
+        self.stop_at: int | None = None
+
+    def __call__(self, entries: Any) -> list[Any]:
+        out = []
+        for entry in entries:
+            text = text_of(entry.condition)
+            for case in entry.cases:
+                if (text, case) not in self.rows:
+                    if self.made + 1 == self.stop_at:
+                        raise KeyboardInterrupt
+                    self.made += 1
+                    self.rows[(text, case)] = search().SeenRun(
+                        condition=condition(text), case=case, seed=9000 + self.made,
+                        outcome="failed" if text.startswith("tool:a#1=error") else "ok")
+                out.append(self.rows[(text, case)])
+        return out
+
+
+TAKEN_UP = ("screen", "random", "tests.strategies:FollowsFailures")
+_START = {"control": {"c1": {"a": 2, "b": 1}, "c2": {"a": 1, "b": 1}, "c3": {"a": 2, "b": 1}}, "budget": 40,
+          "cases_per_condition": 2}
+
+
+def _taken_up(strategy: str, held: Held, path: Path) -> Any:
+    """The stage, made with the same arguments every time it is opened: a new strategy, the generator on the same seed,
+    and the hunt as it stood when the stage first started."""
+    return search().search_stage(search().load_strategy(strategy), name=strategy, seen=seen(**_START), rng=rng(),
+                                 run=held, log=path)
+
+
+@pytest.mark.parametrize("strategy", TAKEN_UP)
+def test_a_stage_stopped_at_any_row_and_made_again_ends_as_the_stage_left_to_run(strategy: str, tmp_path: Path) -> None:
+    whole_held = Held()
+    whole = _taken_up(strategy, whole_held, tmp_path / "whole.jsonl")
+    assert whole_held.made > 6
+    for at in range(1, whole_held.made + 1):
+        held, path = Held(), tmp_path / f"{at}.jsonl"
+        held.stop_at = at
+        with pytest.raises(KeyboardInterrupt):
+            _taken_up(strategy, held, path)
+        held.stop_at = None
+        again = _taken_up(strategy, held, path)
+        assert again.log == whole.log, f"stopped at row {at}"
+        assert path.read_bytes() == (tmp_path / "whole.jsonl").read_bytes(), f"stopped at row {at}: no line twice"
+        assert again.seen.runs == whole.seen.runs, f"stopped at row {at}"
+        assert held.made == whole_held.made, f"stopped at row {at}: a row it held was made again"
+
+
+@pytest.mark.parametrize("strategy", TAKEN_UP)
+def test_a_stage_stopped_at_every_row_in_turn_ends_as_the_stage_left_to_run(strategy: str, tmp_path: Path) -> None:
+    whole_held = Held()
+    whole = _taken_up(strategy, whole_held, tmp_path / "whole.jsonl")
+    held, path = Held(), tmp_path / "stopped.jsonl"
+    for at in range(1, whole_held.made + 1):
+        held.stop_at = at
+        with pytest.raises(KeyboardInterrupt):
+            _taken_up(strategy, held, path)
+        assert held.made == at - 1
+    held.stop_at = None
+    again = _taken_up(strategy, held, path)
+    assert again.log == whole.log
+    assert path.read_bytes() == (tmp_path / "whole.jsonl").read_bytes()
+    assert held.made == whole_held.made
+
+
+def test_a_last_line_cut_short_is_taken_off_and_written_whole(tmp_path: Path) -> None:
+    whole_held = Held()
+    _taken_up("screen", whole_held, tmp_path / "whole.jsonl")
+    held, path = Held(), tmp_path / "cut.jsonl"
+    held.stop_at = 3
+    with pytest.raises(KeyboardInterrupt):
+        _taken_up("screen", held, path)
+    text = path.read_bytes()
+    path.write_bytes(text[:-20])
+    held.stop_at = None
+    _taken_up("screen", held, path)
+    assert path.read_bytes() == (tmp_path / "whole.jsonl").read_bytes()
+
+
+def _stopped_in_a2(path: Path) -> Held:
+    """A stage that logged A1 and A2 to run, made A1's two rows, and was stopped as it made A2's."""
+    held = Held()
+    held.stop_at = 3
+    with pytest.raises(KeyboardInterrupt):
+        stage(Fixed([proposal(A1)], [proposal(A2)]), seen(cases_per_condition=2), run=held, log=path)
+    held.stop_at = None
+    assert [(text_of(e.condition), e.state) for e in search().read_log(path)] == [(A1, "run"), (A2, "run")]
+    assert held.made == 2
+    return held
+
+
+def test_a_stage_that_goes_another_way_than_its_log_runs_what_the_log_lacks_then_goes_on(tmp_path: Path) -> None:
+    """The proposals logged and not made again are taken as made: A2's rows are made, A1's are not made again, and
+    what is proposed now is judged against them and written after them."""
+    path = tmp_path / "proposals.jsonl"
+    held = _stopped_in_a2(path)
+    strategy = Fixed([proposal(B1), proposal(A1)])
+    result = stage(strategy, seen(cases_per_condition=2), run=held, log=path)
+    assert logged(result) == [(A1, "run"), (A2, "run"), (B1, "run"), (A1, "dropped")]
+    assert search().read_log(path) == result.log
+    assert held.made == 4, "A2 on c1 and B1 on c2 were made; A1's rows were not made again"
+    assert {text_of(r.condition) for r in result.seen.runs if r.condition.changes} == {A1, A2, B1}
+    assert [text_of(e.condition) for e in strategy.shown[1][0].proposals] == [A1, A2, B1, A1]
+
+
+def test_a_stage_whose_strategy_now_proposes_nothing_still_runs_what_its_log_lacks(tmp_path: Path) -> None:
+    path = tmp_path / "proposals.jsonl"
+    held = _stopped_in_a2(path)
+    written = path.read_bytes()
+    result = stage(Fixed(), seen(cases_per_condition=2), run=held, log=path)
+    assert logged(result) == [(A1, "run"), (A2, "run")]
+    assert held.made == 3
+    assert path.read_bytes() == written
+
+
+def test_a_proposal_logged_to_run_with_no_row_behind_it_is_not_a_repeat() -> None:
+    """A run is known by its rows: a proposal a log says ran, with no row in `seen.runs`, runs when proposed again."""
+    logged_only = search().LogEntry(strategy="screen", condition=condition(A1), reason="before", probability=0.5,
+                                    state="run", cases=("c1",))
+    run = Scripted()
+    result = stage(Fixed([proposal(A1)]), seen(proposals=[logged_only]), run=run)
+    assert run.ran == [A1]
+    assert logged(result) == [(A1, "run")]
+
+
+
+
+def test_a_batch_that_repeats_only_what_the_log_held_does_not_end_the_stage(tmp_path: Path) -> None:
+    """It was proposed before the strategy was shown what the log held: the strategy is asked again."""
+    path = tmp_path / "proposals.jsonl"
+    held = _stopped_in_a2(path)
+    result = stage(Fixed([proposal(A2)], [proposal(B1)]), seen(cases_per_condition=2), run=held, log=path)
+    assert logged(result) == [(A1, "run"), (A2, "run"), (A2, "dropped"), (B1, "run")]
+    assert search().read_log(path) == result.log

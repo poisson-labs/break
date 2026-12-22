@@ -921,7 +921,7 @@ def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int
 
 
 def _hunt(call: _Call) -> int:
-    from poisson_break.hunt import HuntStopped, control
+    from poisson_break.hunt import HuntStopped, NotStored, control
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -1003,7 +1003,10 @@ def _hunt(call: _Call) -> int:
     search_rows: list[Any] = []
     shrink_rows: list[Any] = []
     arm = "control"  # the stage under way, and the arm its runs are stored in
+    # A confirm stage on disk was designed on the hunt's candidates, which cannot be written
+    # again: taken up, such a hunt reads back what it holds and makes no run.
     try:
+        confirmed = resumed and _has_confirm_stage(hunt)
         bar, tell = _progress("control", plan.control_runs)
         with bar:
             summary = control(hunt, on_progress=tell)
@@ -1012,21 +1015,32 @@ def _hunt(call: _Call) -> int:
                       "search can at best find failures about twice as fast as chance here, "
                       "and those failures are the first thing to fix")
         arm = "search"
-        stage = _search(hunt, settings, strategy, summary, plan, search_rows)
+        stage = _search(hunt, settings, strategy, summary, plan, search_rows,
+                        only_stored=confirmed)
         arm = "shrink"
-        found, left_out = _candidates(hunt, settings, stage.seen, summary, shrink_rows)
+        found, left_out = _candidates(hunt, settings, stage.seen, summary, shrink_rows,
+                                      only_stored=confirmed)
     except HuntStopped as stop:
         raise _stopped(call, settings, hunt, stop, "hunt", resume) from None
     except KeyboardInterrupt:
         raise _interrupted(call, hunt, "hunt", resume, kept=hunt.budget().runs_spent,
                            arm=arm if arm in hunt.stored() else None) from None
+    except NotStored as wrong:
+        raise look.Refused(
+            f'the hunt "{hunt.name}" has a confirm stage, which fixed its candidates, and taken '
+            f"up under these settings it would make a run it does not hold ({wrong.condition} "
+            f"on {wrong.case}, in its {wrong.stage}): nothing was run; a new hunt searches "
+            "further", nexts=(_ours(call.prog, "hunt"),)) from None
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(resume,)) from None
 
-    if found:
+    if found and _candidates_held(hunt) != [condition_name(one) for one in found]:
         from poisson_break.confirm import write_candidates
 
-        write_candidates(hunt, found)
+        try:
+            write_candidates(hunt, found)
+        except _refusals() as wrong:
+            raise look.Refused(_one_line(wrong), nexts=(resume,)) from None
     look.show(_hunt_result(call, settings, hunt, summary, stage, found, left_out, search_rows,
                            shrink_rows))
     return EXIT_DONE
@@ -1054,6 +1068,26 @@ def _hunt_estimate(settings: Settings, runs: int) -> tuple[str, str]:
             "with no prices to put in dollars", "the settings' limits")
 
 
+def _has_confirm_stage(hunt: Any) -> bool:
+    """Whether a confirm stage of the hunt is on disk."""
+    from poisson_break.confirm import read_stages
+
+    return bool(read_stages(hunt))
+
+
+def _candidates_held(hunt: Any) -> list[str] | None:
+    """The candidates the hunt's ``candidates.json`` holds, by name and in order, or ``None``
+    when it holds none that can be read."""
+    from poisson_break.confirm import read_candidates
+
+    if not (Path(hunt.folder) / "candidates.json").is_file():
+        return None
+    try:
+        return [condition_name(one) for one in read_candidates(hunt)]
+    except _refusals():
+        return None
+
+
 def _discard_unused(hunt: Any) -> None:
     """Take away a hunt that was made for this run and never used: nothing was run, so nothing
     is lost, and the next hunt takes its number."""
@@ -1064,11 +1098,18 @@ def _discard_unused(hunt: Any) -> None:
 
 
 def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: Any,
-            search_rows: list[Any]) -> Any:
+            search_rows: list[Any], *, only_stored: bool) -> Any:
     """The search stage, run through the search module on the hunt's budget, with every row
-    the runs module made or found stored kept for the result's lines."""
+    the runs module made or found stored kept for the result's lines.
+
+    It starts from where the search stage started, whatever the hunt has stored since: the
+    control's runs, no proposal, and the runs the control left. A hunt taken up again so makes
+    the same calls, in the same order, on the same generator: the search module reads its log
+    back, and the runs module hands back each row it holds rather than make it again. With
+    ``only_stored``, a run the hunt does not hold is refused before it is made, and the log is
+    neither read nor written, so a refused hunt is left as it was."""
     from poisson_break.hunt import run_search
-    from poisson_break.search import Seen, SeenRun, allowed, read_log, search_stage
+    from poisson_break.search import Seen, SeenRun, allowed, search_stage
 
     vary = {"tools": settings.vary.tools, "inputs": settings.vary.inputs,
             "max_call": settings.vary.max_call,
@@ -1078,13 +1119,13 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     seen = Seen(control=summary.calls,
                 runs=tuple(SeenRun(condition=row.condition, case=row.case, seed=row.seed,
                                    outcome=row.outcome) for row in summary.rows),
-                proposals=read_log(hunt.proposals), budget=hunt.budget().runs_left,
+                proposals=(), budget=max(0, settings.search.runs - len(summary.rows)),
                 catalogue=catalogue, set_aside=summary.set_aside,
                 cases_per_condition=settings.search.cases_per_condition)
     bar, tell = _progress("search", plan.search_runs)
 
     def run(entries: Sequence[Any]) -> list[Any]:
-        rows = run_search(hunt, entries)
+        rows = run_search(hunt, entries, only_stored=only_stored)
         search_rows.extend(rows)
         tell(len(search_rows), plan.search_runs)
         return [SeenRun(condition=row.condition, case=row.case, seed=row.seed,
@@ -1093,14 +1134,15 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     with bar:
         stage = search_stage(strategy, name=settings.search.strategy, seen=seen,
                              rng=random.Random(settings.search.seed), run=run,
-                             log=hunt.proposals, reserve=hunt.reserve)
+                             log=None if only_stored else hunt.proposals, reserve=hunt.reserve)
     if stage.stopped is not None:
         raise stage.stopped
     return stage
 
 
 def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
-                shrink_rows: list[Any]) -> tuple[list[Condition], list[Condition]]:
+                shrink_rows: list[Any], *, only_stored: bool
+                ) -> tuple[list[Condition], list[Condition]]:
     """The candidates: the conditions that failed, best first, at most the settings' number,
     each shrunk to the smallest change that still fails as often. A condition failed when its
     score is above nothing: a larger share of its runs failed than of the control's on its
@@ -1137,7 +1179,7 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
                 entry = LogEntry(strategy=settings.search.strategy, condition=smaller,
                                  reason="shrinking a candidate", probability=1.0, state="run",
                                  cases=cases)
-                rows = run_search(hunt, [entry], stage="shrink")
+                rows = run_search(hunt, [entry], stage="shrink", only_stored=only_stored)
                 shrink_rows.extend(rows)
                 return sum(row.outcome == "failed" for row in rows)
 

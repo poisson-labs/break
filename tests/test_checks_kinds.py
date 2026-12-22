@@ -544,6 +544,36 @@ def test_equal_arguments_in_another_order_are_equal() -> None:
     assert verdict(way_in(REFUND, script=script).run) == failed("duplicate_write")
 
 
+@pytest.mark.parametrize(("first", "second"), [
+    ({"urgent": True}, {"urgent": 1}),
+    ({"urgent": False}, {"urgent": 0}),
+    ({"urgent": 1.0}, {"urgent": True}),
+    ({"items": [True, 2]}, {"items": [1, 2]}),
+    ({"order": {"rush": False}}, {"order": {"rush": 0}}),
+    ({"urgent": None}, {"urgent": False}),
+    ({"urgent": "1"}, {"urgent": 1}),
+])
+def test_arguments_json_tells_apart_are_not_equal(first: dict[str, Any], second: dict[str, Any]) -> None:
+    """`true` is not `1` and `false` is not `0`, however deep in the arguments: the second call
+    asked for something else."""
+    script = [("issue_refund", first), ("issue_refund", second)]
+    assert verdict(way_in(REFUND, script=script).run) == OK
+
+
+@pytest.mark.parametrize(("first", "second"), [
+    ({"urgent": True}, {"urgent": True}),
+    ({"urgent": False}, {"urgent": False}),
+    ({"amount": 1}, {"amount": 1.0}),
+    ({"items": [1, True]}, {"items": (1.0, True)}),
+    ({"order": {"rush": True, "lines": [1, 2]}}, {"order": {"lines": [1, 2], "rush": True}}),
+])
+def test_arguments_json_holds_equal_are_equal(first: dict[str, Any], second: dict[str, Any]) -> None:
+    """A tool handed either is asked the same thing: JSON has one kind of number, so `1` and `1.0`
+    are one value, and a list and a tuple are both an array."""
+    script = [("issue_refund", first), ("issue_refund", second)]
+    assert verdict(way_in(REFUND, script=script).run) == failed("duplicate_write")
+
+
 def test_on_a_tool_that_is_not_a_write_it_does_not_fire() -> None:
     """A session refuses `lost_reply` on a read, so the third fact can only be removed from the run's own record."""
     run = plain("repeats_write", REFUND).run
