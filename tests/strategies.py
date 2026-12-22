@@ -7,6 +7,7 @@ loaded from.
 
 from __future__ import annotations
 
+import random
 from typing import Any
 
 from poisson_break.changes import parse
@@ -77,6 +78,23 @@ class FollowsFailures:
             if text not in tried:
                 return _batch((text, f"{len(failed)} failed so far", 1 / (1 + len(tried))))
         return []
+
+
+class OwnDraws:
+    """Draws each proposal with a generator of its own, seeded by the system and not by the hunt, one single tool change at
+    a time until each has been proposed. It proposes in another order each time a hunt is opened, which no hunt can put
+    back as it was."""
+
+    def __init__(self) -> None:
+        self.draw = random.Random()
+
+    def propose(self, seen: Any, budget: int, *, rng: Any) -> list[Proposal]:
+        options = [f"tool:{tool}#1={fault}" for tool, faults in sorted(seen.catalogue.tools.items()) for fault in faults]
+        done = {_name(entry.condition) for entry in seen.proposals if entry.condition is not None}
+        left = [text for text in options if text not in done]
+        if not left:
+            return []
+        return _batch((self.draw.choice(left), "drawn by a generator of its own", 1 / len(options)))
 
 
 # Not a class: an object with a `propose` is used as it is.

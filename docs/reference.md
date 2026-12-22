@@ -39,7 +39,12 @@ the findings it confirmed; under `--json`, with the reason and the run it stoppe
 `recheck --hunt NAME`, with `--old`, `--check` and `--strict` as they were given), and that
 command, run at a terminal, asks before it spends again. `confirm` without `--repeats` on a hunt
 whose latest confirm stage is finished runs nothing and asks nothing: it says the stage is
-already finished, shows its result again and leaves the finding files as they are. A tool the agent called that the
+already finished, shows its result again and leaves the finding files as they are. `hunt --hunt
+NAME` on a hunt that ended runs nothing, prints the result it ended with (under `--json` too) and
+leaves `candidates.json` as it is. With more runs allowed since, it goes on searching where its
+strategy has more to propose, and ends where a hunt made with that many runs ends; once a confirm
+stage is on disk, whose design fixed the candidates, a hunt taken up under settings that would
+make a run it does not hold is refused before that run, with nothing run or written. A tool the agent called that the
 settings do not class stops the stage naming it, and prints first the `init` command that
 writes the settings back as they are with that tool classed `off`, so the hunt can go on, and
 then the command that goes on with it.
@@ -605,7 +610,13 @@ Ctrl-C, a cap or a killed process loses nothing finished. Open the hunt again wi
 `open_hunt(..., name="refund-agent-1", existing=True)` and make the same calls: a run the arm
 already holds is not made again and its stored row is handed back, so exactly what is missing
 runs, on the seeds it would have had. The settings handed in apply from then on, so a raised
-cap lets a stopped hunt go on; the seed and the cases must be the hunt's own.
+cap lets a stopped hunt go on; the seed and the cases must be the hunt's own. `hunt --hunt NAME`
+does this: its search starts again from where the search started, with the control's runs and
+the runs the control left, on a generator from `[search] seed`, and reads `proposals.jsonl` back
+as it goes (How Break searches), so a hunt stopped at any run, in its control, its search or its
+shrinking, ends with the same runs, candidates and result as the same hunt left to run.
+`run_search(..., only_stored=True)` reads back only: a pair it does not hold is `NotStored`, a
+`HuntError`, before any run.
 
 **Your agent, as a plain Prove target.** `RolloutTarget(fn, tools=[...])` drives a function
 `fn(cfg, seed) -> Episode` whose tools are wrapped with `wrap`, and `load_target(settings)` makes
@@ -693,6 +704,22 @@ can hold.
   says every tool change can land, drawn with the stage's generator, fewer when fewer fit. What
   the runs left cannot pay for is logged `not run` and ends the stage. What no case can take is
   logged `not run`, spends nothing and does not end it. `reserve` holds runs back for shrinking.
+- A condition is known by its runs. A proposal in `seen.proposals` logged `run` with no run in
+  `seen.runs` is not a repeat: proposed again, it runs.
+
+**A stage taken up again.** A `log` that already holds entries is the stage as it was made
+before and stopped. Make the stage again with the same arguments, `seen` as it stood when the
+stage first started and the generator on the same seed, and it goes on: each batch it makes as the
+log has it is not written again, and `run` is handed it as before, so `run_search` hands back the
+rows it holds and makes only those it lacks. `screen` and `random` are asked the same questions in
+the same order, so they propose what they proposed, the generator gives the same draws, and the
+stage ends where it would have ended had it never stopped, after any number of stops. From the
+first batch that differs from the log, because the settings or the strategy changed, every entry
+the log holds and the stage has not made is taken as made: each logged `run` is handed to `run`,
+so a proposal logged before its runs were made has them, and each entry is among the proposals
+the strategy is shown. The batch that differed is judged against them, and the stage goes on,
+writing after the log's last line. A last line cut short, which a process killed while writing
+leaves, is taken off the file first, and written whole if the stage makes that proposal again.
 
 **A strategy of your own** is any object with `propose(seen, budget, *, rng)` that returns a list
 of `Proposal`. It is named in the settings by its import path, loaded by `load_strategy` before
@@ -715,8 +742,18 @@ strategy = "my_app.search:FirstCalls"
 ```
 
 A path that cannot be loaded is one line, whatever went wrong: a module or a name that is not
-there, an import that raises, a class that needs arguments, a thing with no `propose`. A strategy
-declares no version; one that cares compares the strategy interface's version constant, named
+there, an import that raises, a class that needs arguments, a thing with no `propose`.
+
+**A strategy of your own in a hunt taken up again.** Break keeps none of a strategy's state: it
+makes the strategy again and asks it the same questions in the same order. One whose proposals
+follow only what it is shown, the budget, the generator it is handed and its own earlier answers
+is taken up as `screen` and `random` are, and ends where the same hunt left to run ends. One that
+draws on anything else, such as a generator of its own, the clock or a file, is promised less:
+every proposal its log lists has its runs, no stored run is made again, and the result counts
+every stored run; from where it first proposes otherwise, the hunt goes on with what it proposes
+now, so its end may not be the one the same hunt left to run would have reached.
+
+A strategy declares no version; one that cares compares the strategy interface's version constant, named
 in [Adding a strategy](extending/strategy.md), which is 1.
 
 **Shrinking.** `shrink(condition, failures=..., calls=...)` makes a candidate smaller.

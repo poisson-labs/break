@@ -2,6 +2,20 @@
 
 ## 0.3.7
 
+- **A hunt taken up again no longer says `nothing found` over what it found (#91).** In 0.3.6
+  and before, `hunt --hunt NAME` printed `nothing found` and exited 0 on any hunt taken up
+  again. A hunt stopped by a cap, by Ctrl-C or by a killed process, then taken up as the stop's
+  own `next:` line says, did not run the proposals its log listed and its store lacked, so it
+  could miss a failure the same hunt left to run finds; and a finished hunt taken up again
+  printed no candidate. If you took up a hunt and it found nothing, take it up again with this
+  version: it runs what the search had not run and prints what the hunt finds. A hunt taken up
+  again now makes the same calls in the same order on the same generator, reads its
+  `proposals.jsonl` back as it goes and makes only the runs its store lacks, so it ends with the
+  same runs, candidates and result as the same hunt left to run; a finished one runs nothing,
+  prints what it found and leaves `candidates.json` as it is. A hunt with a confirm stage on disk,
+  taken up under settings that would make a run it does not hold, is refused before that run
+  (exit 1). `search_stage` takes up a stage from its log in the same way, and a proposal logged
+  `run` with no stored run behind it is no longer a repeat. `run_search` gains `only_stored`.
 - **A refused write is no longer called a duplicate write.** With `lost_reply` on a call that
   the tool itself refused, by raising, Break called the run `duplicate_write` when the agent
   sent the call again, and `confirm` confirmed it, though the tool acted once. A reply now

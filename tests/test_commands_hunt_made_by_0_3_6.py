@@ -20,8 +20,10 @@ Held here: this version gives the same exit codes, the same stored rows on the s
 proposals and finding files, and the same printed documents. Of a recheck's document the numbers Trace computes are
 left to Trace's own tests; what Break decides is compared.
 
-What is held is that the two versions agree, not that each end is the right one: taken up again, the stopped hunt
-makes no run for the four proposals its log lists and its store lacks, in 0.3.6 and here.
+Two ends of 0.3.6 were wrong, and this version is held to the right one instead. Taken up again, a hunt printed
+`nothing found` with no search run: the stopped hunt made no run for the four proposals its log lists and its store
+lacks, and the finished one printed no candidate, though it had one. Here the stopped hunt, taken up, ends where 0.3.6's
+own hunt left to run ended, which is `finished` as it was made, and the finished one prints what it found.
 """
 
 from __future__ import annotations
@@ -115,7 +117,37 @@ def test_the_archive_is_as_0_3_6_wrote_it(tmp_path: Path) -> None:
     assert not (stopped.hunt("desk-1") / "candidates.json").exists()
 
 
-def test_a_hunt_0_3_6_stopped_is_taken_up_to_the_same_end(tmp_path: Path) -> None:
+def ended_as_0_3_6_left_to_run(proj: Project, ran: Any, folder: Path) -> None:
+    """The stopped hunt, taken up, ended where 0.3.6's own hunt left to run ended: `finished` as it was made, before its
+    confirm stage. The same control and search rows on the same seeds, the same proposals and the same candidate, found
+    in 24 runs. Only the eight runs the stopped search lacked were made, each on its own seed."""
+    whole = state(unpacked(folder / "left-to-run", "finished"))
+    got = state(proj)
+    assert ran.exit == 0, ran
+    for arm in ("desk-1-control", "desk-1-search"):
+        assert got["arms"][arm] == whole["arms"][arm], arm
+    assert set(got["arms"]) == {"desk-1-control", "desk-1-search"}
+    assert got["proposals.jsonl"] == whole["proposals.jsonl"]
+    assert got["candidates.json"] == whole["candidates.json"] is not None
+    lines = result_lines(str(ran.out))
+    assert lines[0] == "found 1 candidate in 24 runs ($0.024)"
+    assert "search 12 runs · 6 conditions tried on 2 cases each" in lines
+    assert "1 tool:lookup_order#1=error 2 of 2 failed failed" in lines
+    made = [(run["case"], run["seed"]) for run in proj.runs()]
+    stored_before = {(row[0], row[3]) for row in EXPECTED["stopped_resumed"]["arms"]["desk-1-search"]}
+    assert len(made) == 8 and len(set(made)) == 8, "only the runs the stopped search lacked were made"
+    assert set(made) <= {(row[0], row[3]) for row in whole["arms"]["desk-1-search"]} - stored_before
+
+
+def test_0_3_6_took_up_its_stopped_hunt_to_nothing_found() -> None:
+    """The record of what was wrong: 0.3.6 made no run and found nothing, and stored no row past the four it had."""
+    assert EXPECTED["stopped_resume_exit"] == 0
+    assert result_lines(EXPECTED["stopped_resume_out"])[0].startswith("nothing found")
+    assert "search 0 runs · 0 conditions tried" in result_lines(EXPECTED["stopped_resume_out"])
+    assert len(EXPECTED["stopped_resumed"]["arms"]["desk-1-search"]) == 4
+
+
+def test_a_hunt_0_3_6_stopped_is_taken_up_to_the_end_0_3_6_left_to_run_reached(tmp_path: Path) -> None:
     proj = unpacked(tmp_path, "stopped")
     text = proj.settings.read_text(encoding="utf-8")
     assert '"dollars" = 0.0165' in text
@@ -123,13 +155,7 @@ def test_a_hunt_0_3_6_stopped_is_taken_up_to_the_same_end(tmp_path: Path) -> Non
     assert dict(opened(proj, "desk-1").stored()) == {"control": 12, "search": 4}
 
     ran = cli(proj, "hunt", "--hunt", "desk-1", "--yes")
-    assert ran.exit == EXPECTED["stopped_resume_exit"] == 0, ran
-    assert state(proj) == EXPECTED["stopped_resumed"]
-    assert result_lines(str(ran.out)) == result_lines(EXPECTED["stopped_resume_out"])
-    made = [(run["case"], run["seed"]) for run in proj.runs()]
-    rows = EXPECTED["stopped_resumed"]["arms"]["desk-1-search"]
-    assert len(made) == len(rows) - 4, "only the runs the stopped search lacked were made"
-    assert set(made) <= {(row[0], row[3]) for row in rows}
+    ended_as_0_3_6_left_to_run(proj, ran, tmp_path)
 
 
 @pytest.fixture(scope="module")
@@ -159,12 +185,32 @@ def test_a_hunt_0_3_6_finished_opens_with_every_arm_it_stored(finished: tuple[Pr
     assert list(before["findings"]) == ["1.toml"]
 
 
-@pytest.mark.parametrize("key", ["findings", "finding_1", "resume", "confirm_again", "replay"])
+@pytest.mark.parametrize("key", ["findings", "finding_1", "confirm_again", "replay"])
 def test_reading_and_taking_up_a_hunt_0_3_6_finished_prints_what_0_3_6_prints(finished: tuple[Project, dict[str, Any]],
                                                                               key: str) -> None:
     _proj, ran = finished
     assert ran[key].exit == EXPECTED[f"finished_{key}_exit"] == 0, ran[key]
     assert rounded(json.loads(printed(ran[key], ran["folder"]))) == rounded(json.loads(EXPECTED[f"finished_{key}_out"]))
+
+
+def test_a_hunt_0_3_6_finished_taken_up_prints_what_it_found(finished: tuple[Project, dict[str, Any]]) -> None:
+    """0.3.6 printed `nothing found`, no search run and no candidate. The rest of its document was right, and is the
+    same here."""
+    _proj, ran = finished
+    assert ran["resume"].exit == EXPECTED["finished_resume_exit"] == 0, ran["resume"]
+    got = rounded(json.loads(printed(ran["resume"], ran["folder"])))
+    was = rounded(json.loads(EXPECTED["finished_resume_out"]))
+    assert (was["verdict"], was["search"], was["candidates"]) == ("nothing found", {"runs": 0, "conditions": 0}, [])
+    assert got["verdict"] == "found"
+    assert got["sentence"] == "1 candidate in 24 runs ($0.078)"
+    assert got["search"] == {"runs": 12, "conditions": 6}
+    assert got["candidates"] == [{"number": 1, "condition": "tool:lookup_order#1=error", "failed": 2, "runs": 2,
+                                  "kind": "failed"}]
+    assert got["not_looked_at"] == {**was["not_looked_at"], "singles_untried": 0}
+    assert got["next"] == ["poisson-break confirm"]
+    changed = {"verdict", "sentence", "search", "candidates", "not_looked_at", "next"}
+    assert {key: value for key, value in got.items() if key not in changed} == \
+        {key: value for key, value in was.items() if key not in changed}
 
 
 def test_reading_and_taking_up_a_finished_hunt_runs_and_writes_nothing(finished: tuple[Project, dict[str, Any]]) -> None:
@@ -194,16 +240,14 @@ def reversed_cases(proj: Project) -> None:
     path.write_text("".join(reversed(lines)), encoding="utf-8")
 
 
-def test_a_hunt_0_3_6_stopped_is_taken_up_the_same_with_its_cases_in_another_order(tmp_path: Path) -> None:
+def test_a_hunt_0_3_6_stopped_is_taken_up_to_the_same_end_with_its_cases_in_another_order(tmp_path: Path) -> None:
     proj = unpacked(tmp_path, "stopped")
     text = proj.settings.read_text(encoding="utf-8")
     proj.settings.write_text(text.replace('"dollars" = 0.0165', '"dollars" = 100.0'), encoding="utf-8")
     reversed_cases(proj)
 
     ran = cli(proj, "hunt", "--hunt", "desk-1", "--yes")
-    assert ran.exit == EXPECTED["stopped_resume_exit"] == 0, ran
-    assert state(proj) == EXPECTED["stopped_resumed"], "the hunt goes on in its own order of cases"
-    assert result_lines(str(ran.out)) == result_lines(EXPECTED["stopped_resume_out"])
+    ended_as_0_3_6_left_to_run(proj, ran, tmp_path)
 
 
 def test_a_finding_of_0_3_6_is_rechecked_the_same_with_the_cases_in_another_order(tmp_path: Path) -> None:

@@ -117,6 +117,7 @@ __all__ = [
     "run_once",
     "HuntStopped",
     "HuntError",
+    "NotStored",
     "Target",
     "RolloutTarget",
     "WAYS_IN",
@@ -179,6 +180,19 @@ class HuntError(ValueError):
 
     def __init__(self, message: str) -> None:
         super().__init__(" ".join(str(message).split()))
+
+
+class NotStored(HuntError):
+    """A run asked for of a stage that may only hand back what it holds, and does not hold it:
+    refused before the run is made. ``stage``, ``condition`` and ``case`` name the run."""
+
+    def __init__(self, *, hunt: str, stage: str, condition: str, case: str) -> None:
+        super().__init__(f'the {stage} stage of the hunt "{hunt}" holds no run of '
+                         f'"{condition or "no change"}" on the case "{case}", and only the runs '
+                         "it holds were asked for")
+        self.stage = stage
+        self.condition = condition
+        self.case = case
 
 
 class HuntStopped(Exception):
@@ -1431,11 +1445,11 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
 
 
 def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats: int,
-           about: Mapping[str, Any], on_progress: Callable[[int, int], None] | None
-           ) -> list[RunRow]:
+           about: Mapping[str, Any], on_progress: Callable[[int, int], None] | None,
+           only_stored: bool = False) -> list[RunRow]:
     """Run what is missing of the cells asked for, in the order asked, storing each run as it
     finishes, and hand back one row for each cell: the stored row for a cell the run already
-    holds."""
+    holds. With ``only_stored``, a cell it does not hold is ``NotStored`` before any run."""
     run_id = f"{hunt.name}-{word}"
     if not cells:
         return []
@@ -1459,6 +1473,12 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
     runs_spent = budget.runs_spent
     dollars_spent = budget.dollars_spent
     seconds_spent = budget.seconds_spent
+    if only_stored:
+        missing = next((cell for cell in cells
+                        if (config_hash(cell.config), cell.repeat) not in held), None)
+        if missing is not None:
+            raise NotStored(hunt=hunt.name, stage=stage, condition=missing.text,
+                            case=missing.case)
     every = [row for rows in spent.arms.values() for row in rows]
     dearest = max((_cost(row.tokens, settings) for row in every), default=0.0)
     anything = bool(every)
@@ -1673,7 +1693,8 @@ def _finish(hunt: Hunt, run_id: str, cells: int) -> None:
 
 
 def run_search(hunt: Hunt, entries: Iterable[Any], *, stage: str = "search",
-               on_progress: Callable[[int, int], None] | None = None) -> list[RunRow]:
+               on_progress: Callable[[int, int], None] | None = None,
+               only_stored: bool = False) -> list[RunRow]:
     """Run what a search hands over: each entry's condition once on each of its cases, in the
     entries' order and each entry's cases' order, stored in the one Prove run of the stage,
     ``<hunt>-search`` or, for ``stage="shrink"``, ``<hunt>-shrink``. Hands back one row per run.
@@ -1682,7 +1703,9 @@ def run_search(hunt: Hunt, entries: Iterable[Any], *, stage: str = "search",
     (the ids of the cases to run it on) and ``selection`` (a ``records.Selection``: the
     strategy and the probability it gave the condition), which each of its rows' records
     carries. A shrink row carries the entry's strategy at probability 1, since no strategy
-    proposed it. A pair of case and condition the run already holds is not run again."""
+    proposed it. A pair of case and condition the run already holds is not run again. With
+    ``only_stored``, the call only reads back: if any pair it is asked for is not held, it is
+    ``NotStored``, a ``HuntError``, and nothing is run."""
     hunt = _of(hunt)
     _check_progress(on_progress)
     if stage not in SEARCH_STAGES:
@@ -1713,7 +1736,7 @@ def run_search(hunt: Hunt, entries: Iterable[Any], *, stage: str = "search",
     _asked(hunt, conditions)
     about = {"stage": stage, "condition": None, "cases": None, "repeats": 1}
     return _stage(hunt, word=stage, stage=stage, cells=cells, repeats=1, about=about,
-                  on_progress=on_progress)
+                  on_progress=on_progress, only_stored=only_stored)
 
 
 def control(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = None
