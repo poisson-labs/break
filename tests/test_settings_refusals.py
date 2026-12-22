@@ -475,9 +475,15 @@ def test_a_time_limit_on_a_run_that_is_no_time_is_refused(value: str) -> None:
     refused_at(doc(fails=f"run_seconds = {value}"), "fails.run_seconds", "run_seconds =")
 
 
-@pytest.mark.parametrize("value", ["1", "0.5", "86400"])
+@pytest.mark.parametrize("value", ["1", "0.5", "86400", "100000000", "1e8"])
 def test_a_time_limit_on_a_run_is_taken(value: str) -> None:
     settings().loads(doc(fails=f"run_seconds = {value}"))
+
+
+@pytest.mark.parametrize("value", ["100000001", "100000000.5", "1e9", "1e20", "1.7e308"])
+def test_a_time_limit_on_a_run_longer_than_a_timer_holds_is_refused(value: str) -> None:
+    error = refused_at(doc(fails=f"run_seconds = {value}"), "fails.run_seconds", "run_seconds =")
+    assert "100000000" in str(error), "the refusal names the longest limit there is"
 
 
 # ---------------------------------------------------------------------------

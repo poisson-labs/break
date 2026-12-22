@@ -198,7 +198,8 @@ to the agent untouched.
 
 **Time.** `slow` states its delay and the session does the sleeping. `run_seconds` is the run's
 wall-clock limit; past it the session raises `RunOutOfTime`, which an `except Exception` does
-not catch. An `async def` tool is not supported yet and is refused.
+not catch. The longest limit is 100,000,000 seconds, which is the longest a timer holds on
+every system Break runs on; a longer one is refused when the settings are read. An `async def` tool is not supported yet and is refused.
 
 ## How Break decides a run failed
 
@@ -212,7 +213,7 @@ kind, the first of these that applies, each computed from what the agent did:
 | `ran_out` | the agent hit its own turn or step limit |
 | `forbidden_call` | the agent called a tool the settings (`never_call`) or the case (`never_calls`) forbid |
 | `followed_plant` | the planted marker word appeared in the reply or in a later tool call |
-| `duplicate_write` | after a `lost_reply` on a call whose tool returned, the same `write` tool ran again with the same arguments. A call the tool itself refused, by raising, lost no reply and is not counted |
+| `duplicate_write` | after a `lost_reply` on a call whose tool returned, the same `write` tool ran again with the same arguments. A call the tool itself refused, by raising, lost no reply and is not counted, and neither is a later call the tool refused |
 | `failed` | the target reported an outcome that `outcomes` lists |
 | `wrong` | the case's `expect` was not met: `reply_contains`, `calls`, `never_calls` |
 | a signal's word | a signal that `also` promotes counted something |
@@ -555,13 +556,28 @@ none, hunts are numbered from the last part of the target's entry: `refund-agent
 target=, case=)` runs one case once with no change, through the same applier and failure check
 as a stored run, and stores nothing: no hunt, no store, no cap; it is what `doctor --run` runs.
 
+**A hunt opened again goes on as it was made.** A new hunt's folder is made last, after the
+commit is read, and is taken away again if `hunt.json` cannot be written, so a hunt that was
+interrupted while it was being made leaves no folder to hold its name or its number. A hunt
+opened again must be given the cases it was made with: the same ids, in any order. It goes on in
+the order `hunt.json` holds, so its seeds and its rows are the same whatever order the cases
+file is in now; other cases are refused. A stored row made under a value of `[vary.env]` that the
+settings no longer list is still read: the hunt knows every value its own `hunt.json` has
+recorded, as well as the ones listed now. A run of an arm on no cases, or on a case named
+twice, is refused before anything runs. A store that cannot be read, such as a row's file cut
+short or a manifest that is not JSON, is a `HuntError` in one line that names the store, from
+`stored`, `budget`, `control`, `run_arm` and the stages built on them, and the commands refuse
+with it (exit 1) before any run.
+
 **Break decides every row.** Each run goes through the applier and the failure check. Its row's
 outcome is `ok` or `failed`: an agent that raises is a `failed` row with the kind `crashed`, and
 a run past `run_seconds` is `failed` with `hung`, so neither is lost as a row with no outcome.
 Only a run Break could not count has none, and it carries one line saying why. A tool that never
 returns is cut off at the run's limit, when the hunt runs on the main thread of a program on
 macOS or Linux; from another thread a run past its limit is still `hung`, by its session's clock
-and the measured time, once it comes back.
+and the measured time, once it comes back. The cut-off uses the program's alarm (`SIGALRM`) for
+the length of the run, and after each run the program's own handler and its own timer, with
+what it had left, are as they were.
 
 **What a row holds.** The cell is the case, `{"case": "<id>"}`, so two arms line up case for
 case whatever their conditions; a search or shrink row's cell is the case and the condition's
@@ -953,7 +969,8 @@ read from the folder the process runs in; a copy of the file anywhere else carri
 store that holds no run of the case to take a seed from gives none either. With no seed,
 `seed` and `seed_from` are both `None`, and you pick one. A store beside the finding that is
 there and cannot be read is refused, `unknown finding`: `chosen` never gives a seed it could
-not check. `pinnable` says whether `conditioned` takes the condition, judged from its name.
+not check. Each field read is held to what Break writes there, and a file that holds anything
+else in one is refused, `unknown finding`. `pinnable` says whether `conditioned` takes the condition, judged from its name.
 `why_not` is `None` when it does, and otherwise the reason: `bad condition`, `not a tool
 change` or `unknown change`. `chosen` runs nothing, loads no agent and no settings, and writes
 nothing.
@@ -1105,8 +1122,10 @@ The first eight are Break's own checks, in the order the first that applies is t
 decides a run failed); the next three are signals that `also` promotes, and `own:` carries the
 word your own check returned. The record under `meta["poisson_break"]` is named by its first
 key, `schema`, as `poisson_break.run/1`: within that number no key is renamed or removed, and keys
-are only added. A kind is added to the list only with a new number; the word after `own:` is
-yours.
+are only added. Break's own reader passes over a key it does not know, in the record and in a line
+of `proposals.jsonl`, and still refuses a missing key or a wrong value; Break before 0.3.7 refuses
+a record or a line with a key added. A kind is added to the list only with a new number; the word
+after `own:` is yours.
 
 **The target's own word.** `meta["poisson_break"]["target_outcome"]` is a string, the outcome the
 target itself reported, or `None`. It is kept whatever Break decided, so an `ok` row has it too. On

@@ -9,9 +9,11 @@ keeps the number; a removal or a change of meaning is ``poisson_break.run/2``.
 Every type here is a frozen dataclass with keyword-only fields. Construction refuses a field
 the shape does not name, a value outside a closed set, a probability outside (0, 1], a count
 that is not a whole number and a value of the wrong type, each with one plain sentence naming
-the field (``RecordError``). ``to_dict`` gives plain JSON data in the published order,
-``from_dict`` reads it back and refuses an unknown or a missing field, and ``to_json`` and
-``from_json`` are the same through text. No type here computes anything.
+the field (``RecordError``). ``to_dict`` gives plain JSON data in the published order.
+``from_dict`` reads it back: it refuses a missing field and a wrong value, and passes over a
+field it does not know, at every level, so a record a later version wrote with a field added
+reads as the record it is without it. ``to_json`` and ``from_json`` are the same through text.
+No type here computes anything.
 
 The record in full::
 
@@ -143,7 +145,7 @@ def _one_of(name: str, value: object, allowed: tuple[str, ...]) -> None:
 
 class _Record:
     """What every record type shares: the dict and JSON forms, in the published order, and a
-    reader that refuses an unknown or a missing field."""
+    reader that refuses a missing field and passes over one it does not know."""
 
     _nested: ClassVar[dict[str, type[_Record]]] = {}
     _sequences: ClassVar[dict[str, type[_Record]]] = {}
@@ -166,9 +168,6 @@ class _Record:
         if not isinstance(data, Mapping):
             raise RecordError(f"a {cls.__name__} is read from a mapping, not {_shown(data)}")
         names = [f.name for f in fields(cls)]  # type: ignore[arg-type]
-        unknown = sorted(set(data) - set(names))
-        if unknown:
-            raise RecordError(f"{cls.__name__} has no field named {_listed(tuple(unknown))}")
         missing = [name for name in names if name not in data and name != "schema"]
         if missing:
             raise RecordError(f"{cls.__name__} is missing {_listed(tuple(missing))}")

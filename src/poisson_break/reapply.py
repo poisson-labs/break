@@ -114,6 +114,10 @@ _FINDING_SCHEMA = "poisson_break.finding/1"
 _HUNT_SCHEMA = "poisson_break.hunt/1"
 _JOIN = " + "
 _WORD = re.compile(r"[A-Za-z0-9_]+")
+#: A hunt's name as ``open_hunt`` allows one, and the name of one run in its store: the hunt's
+#: name and an arm's word, so of the same letters and as long as the two make it.
+_HUNT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", re.ASCII)
+_RUN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*", re.ASCII)
 _SETTING = re.compile(r"[^=]+=.+", re.DOTALL)
 _NOT_ON_A_TOOL = ("input", "env", "user", "model")
 _PLANTS = "planted_instruction"
@@ -619,7 +623,9 @@ def _unreadable(path: Path, what: str, cause: BaseException | None = None) -> Re
 
 def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, str]:
     """The six fields ``chosen`` reads of a finding file: number, hunt, condition, cases, arm
-    and judged_by. Any other key is passed over."""
+    and judged_by. Any other key is passed over. Each is held to what Break writes there: a
+    number from 1, a hunt's name, an arm that is one plain name, case ids that are not empty
+    and not repeated, and a judged_by that is not empty."""
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -639,8 +645,18 @@ def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, st
     number, cases = held.get("number"), held.get("cases")
     if isinstance(number, bool) or not isinstance(number, int):
         raise _unreadable(path, "has no number that is a whole number")
+    if number < 1:
+        raise _unreadable(path, f"has the number {number}, and findings are numbered from 1")
     if not isinstance(cases, list) or not cases or not all(isinstance(c, str) for c in cases):
         raise _unreadable(path, "has no cases that are a list of at least one id")
+    if not all(cases) or len(set(cases)) != len(cases):
+        raise _unreadable(path, "has cases with an empty id, or with one id twice")
+    for key, names in (("hunt", _HUNT_NAME), ("arm", _RUN_NAME)):
+        if names.fullmatch(held[key]) is None:
+            raise _unreadable(path, f"has a {key} that is not one plain name: letters, digits, "
+                                    '".", "_" and "-", starting with a letter or a digit')
+    if not held["judged_by"]:
+        raise _unreadable(path, "has a judged_by that is empty")
     return number, held["hunt"], held["condition"], tuple(cases), held["arm"], held["judged_by"]
 
 
@@ -709,10 +725,11 @@ def chosen(finding: str | os.PathLike[str], *, case: str | None = None) -> Chose
     ``None`` and the caller picks one.
 
     Refused, each a ``ReapplyError``: a file that is missing, is not TOML, has another schema,
-    or lacks or mistypes a field read here, and a hunt's store that cannot be read (``unknown
-    finding``); a ``case`` that is not one of the finding's (``unknown case``). A key the file
-    holds that is not read here is passed over. Nothing is run, no agent and no settings file
-    is loaded, and nothing is written."""
+    or lacks or mistypes a field read here, or holds in one a value Break does not write
+    there, and a hunt's store that cannot be read (``unknown finding``); a ``case`` that is
+    not one of the finding's (``unknown case``). A key the file holds that is not read here is
+    passed over. Nothing is run, no agent and no settings file is loaded, and nothing is
+    written."""
     try:
         path = Path(finding)
     except TypeError:

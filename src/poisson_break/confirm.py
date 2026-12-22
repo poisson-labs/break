@@ -381,8 +381,9 @@ def _plural(count: int, one: str, many: str | None = None) -> str:
 
 
 def _env_of(hunt: Hunt) -> dict[str, tuple[Any, ...]]:
-    """The settings' ``[vary.env]`` table, as reading a condition's name takes it."""
-    return {one.name: tuple(one.values) for one in hunt.settings.vary.env}
+    """The ``[vary.env]`` table as reading a condition's name takes it: the settings' own, and
+    for a hunt opened again the values it was made or run with that the settings dropped."""
+    return dict(hunt._env)
 
 
 def _canonical(hunt: Hunt, condition: object) -> str:
