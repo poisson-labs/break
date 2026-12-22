@@ -674,6 +674,25 @@ def test_a_refused_call_and_then_a_lost_one_sent_again_still_fires() -> None:
     assert verdict(scene.run) == failed("duplicate_write")
 
 
+def test_a_retry_the_real_tool_refused_is_not_a_second_write() -> None:
+    """The first refund is made and its reply is lost. The agent sends it again and the service refuses that one, by
+    raising: one refund was made, and nothing was written twice."""
+    refund = Refusing(at=(2,))
+    scene = sends(refund, 2, REFUND)
+    assert (refund.runs, refund.acted) == (2, 1)
+    assert [c.real_ran for c in scene.session.calls if c.tool == "issue_refund"] == [True, True]
+    assert [one.returned for one in scene.session.seen] == [True, False]
+    assert verdict(scene.run) == OK
+
+
+def test_a_refused_retry_and_then_one_that_acts_still_fires() -> None:
+    """The reply is lost, the second send is refused and the third acts: the refund was made twice."""
+    refund = Refusing(at=(2,))
+    scene = sends(refund, 3, REFUND)
+    assert (refund.runs, refund.acted) == (3, 2)
+    assert verdict(scene.run) == failed("duplicate_write")
+
+
 def test_what_a_call_returned_is_kept_with_its_content() -> None:
     """`Seen.returned`: whether the real tool, or its stand-in, ran on the call and returned. A refused call did not
     return, a lost one did, and a call the fault answered without the tool did not."""

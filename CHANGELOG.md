@@ -7,6 +7,10 @@
   sent the call again, and `confirm` confirmed it, though the tool acted once. A reply now
   counts as lost only when the tool returned one. `Seen` in `poisson_break.apply` gains
   `returned`, which says so for each call.
+- **A retry the tool refused is no longer a second write.** After a lost reply, an agent that
+  sent the write again and had it refused by the tool, by raising, was still called
+  `duplicate_write`, though the tool acted once. The later call now counts only when the tool
+  returned, as the first does.
 - **`confirm` and `recheck` print only the limits that stop them.** Their plan's `cap` row named
   the hunt's run limit (`[search] runs`), which holds neither: a confirm stage that said
   `cap 120 runs, 2 hours` made 126 runs. The row now names the dollars, where runs are priced,
