@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.7
+
+- **A refused write is no longer called a duplicate write.** With `lost_reply` on a call that
+  the tool itself refused, by raising, Break called the run `duplicate_write` when the agent
+  sent the call again, and `confirm` confirmed it, though the tool acted once. A reply now
+  counts as lost only when the tool returned one. `Seen` in `poisson_break.apply` gains
+  `returned`, which says so for each call.
+
 ## 0.3.6 (2026-12-17)
 
 Break installs Trace on Python 3.14 too, so `confirm` and `recheck` work there. No command,

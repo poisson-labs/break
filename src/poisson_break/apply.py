@@ -23,10 +23,11 @@ either is content: no argument, no result, no marker.
 
 **What the run saw.** ``session.seen`` is a tuple of ``Seen``, one per tool call the record
 holds, in the same order and apart from the two records: the tool, the call number, the call's
-arguments as they were when it was made, and what the agent was handed back, a result or a
-failure. Each is a copy, or the object itself when it cannot be copied. It is what deciding
-whether a run failed reads, and what a user's own check is shown, and it never reaches a stored
-record. ``session.tools`` is each tool's line as the session was given it.
+arguments as they were when it was made, what the agent was handed back, a result or a
+failure, and whether the real tool or its stand-in returned on that call. Each is a copy, or
+the object itself when it cannot be copied. It is what deciding whether a run failed reads, and
+what a user's own check is shown, and it never reaches a stored record.
+``session.tools`` is each tool's line as the session was given it.
 
 **What a fault is given.** The frozen call context of ``poisson_break.changes``: the tool, its
 arguments, the call number, the condition, the seed, the marker, and ``previous``, the result the
@@ -268,13 +269,19 @@ class Seen:
     ``None``. The kind is the fault's word for a failure Break made (``error``, ``timeout`` or
     ``rate_limited`` at launch) and the exception's type name for anything else the call raised:
     the tool's own exception, or what stopped the run on that call. The arguments and the result
-    are copies taken at the call, or the objects themselves when they cannot be copied."""
+    are copies taken at the call, or the objects themselves when they cannot be copied.
+
+    ``returned`` is whether the real tool, or the stand-in called in its place, ran on this call
+    and returned. It is apart from what the agent was handed: under ``lost_reply`` the tool
+    returned and the agent was handed an error, and a tool that raised its own exception did not
+    return, whatever change was on the call."""
 
     tool: str
     call: int
     args: Mapping[str, Any]
     saw: Any
     error: ToolError | None
+    returned: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -478,6 +485,7 @@ class _Real:
         self._real = real
         self._stand_in = stand_in
         self.runs = 0
+        self.returned = 0
         self.own: BaseException | None = None
 
     def __call__(self) -> Any:
@@ -497,6 +505,7 @@ class _Real:
         if inspect.isawaitable(value):
             raise InstrumentError(f'"{self._tool}" handed back something to await, not a '
                                   "result: Break calls a tool and reads what it returns")
+        self.returned += 1
         self._session._hold(self._tool, value)
         return value
 
@@ -751,9 +760,9 @@ class Session:
 
         saw: Any = None
         failure: ToolError | None = None
+        runner = _Real(self, tool, args, real, classed.stand_in)
         try:
             index = self._landing(tool, number)
-            runner = _Real(self, tool, args, real, classed.stand_in)
             try:
                 outcome = self._outcome(index, runner, tool, args, number)
             finally:
@@ -768,7 +777,8 @@ class Session:
             failure = _failure_seen(wrong)
             raise
         finally:
-            self._keep(slot, Seen(tool=tool, call=number, args=given, saw=saw, error=failure))
+            self._keep(slot, Seen(tool=tool, call=number, args=given, saw=saw, error=failure,
+                                  returned=runner.returned > 0))
 
     def _landing(self, tool: str, number: int) -> int | None:
         """Which change lands on this call: the first in the condition's order that applies to

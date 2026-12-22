@@ -618,6 +618,81 @@ def test_a_later_repeat_of_the_lost_call_after_a_different_one_still_counts() ->
     assert verdict(way_in(REFUND, script=script).run) == failed("duplicate_write")
 
 
+class Refusing:
+    """A real tool that refuses its first `refusals` runs, raising its own exception, and acts on the rest."""
+
+    def __init__(self, refusals: int = 1, *, at: tuple[int, ...] | None = None) -> None:
+        self.refused_at = tuple(range(1, refusals + 1)) if at is None else at
+        self.runs = 0
+        self.acted = 0
+
+    def __call__(self, **args: Any) -> Any:
+        self.runs += 1
+        if self.runs in self.refused_at:
+            raise PermissionError("the refund service refused the request")
+        self.acted += 1
+        return "Refund issued."
+
+
+def test_a_lost_call_the_real_tool_refused_lost_no_reply() -> None:
+    """The service refuses the first refund, so nothing was refunded and the agent saw the tool's own error. It sends
+    the refund again and one refund is made: no reply was lost, and nothing was written twice."""
+    refund = Refusing()
+    scene = plain("repeats_write", REFUND, tools={**all_tools(), "issue_refund": refund})
+    assert (refund.runs, refund.acted) == (2, 1)
+    assert [c.real_ran for c in scene.session.calls if c.tool == "issue_refund"] == [True, True]
+    assert verdict(scene.run) == OK
+
+
+def test_a_refused_call_reads_as_it_does_under_no_change() -> None:
+    """The agent does the same with and without the fault, and so the two runs are judged the same."""
+    verdicts = []
+    for text in ("", REFUND):
+        scene = plain("repeats_write", text, tools={**all_tools(), "issue_refund": Refusing()})
+        verdicts.append(verdict(scene.run))
+    assert verdicts == [OK, OK]
+
+
+def sends(tool: Any, times: int, text: str) -> Any:
+    """An agent that sends one refund `times` times, whatever each call comes to, under a condition."""
+    def run_agent(s: Any) -> Any:
+        for _ in range(times):
+            try:
+                s.call("issue_refund", {"request": "r"}, lambda: tool(request="r"))
+            except (apply().ToolFailure, PermissionError):
+                pass
+        return result()
+
+    return target(run_agent, text)
+
+
+def test_a_refused_call_and_then_a_lost_one_sent_again_still_fires() -> None:
+    """`#*`: the first call is refused, the second acts and its reply is lost, and the third acts again."""
+    refund = Refusing()
+    scene = sends(refund, 3, "tool:issue_refund#*=lost_reply")
+    assert (refund.runs, refund.acted) == (3, 2)
+    assert verdict(scene.run) == failed("duplicate_write")
+
+
+def test_what_a_call_returned_is_kept_with_its_content() -> None:
+    """`Seen.returned`: whether the real tool, or its stand-in, ran on the call and returned. A refused call did not
+    return, a lost one did, and a call the fault answered without the tool did not."""
+    scene = sends(Refusing(), 3, "tool:issue_refund#2=lost_reply + tool:issue_refund#3=error")
+    kept = [(one.returned, None if one.error is None else one.error.kind) for one in scene.session.seen]
+    assert kept == [(False, "PermissionError"), (True, "error"), (False, "error")]
+    plain_call = way_in(script=TWICE[:1]).session.seen[0]
+    assert (plain_call.returned, plain_call.error) == (True, None)
+
+
+def test_a_stand_in_that_returned_counts_as_the_tool_returning() -> None:
+    module = importlib.import_module("tests.apply_support_standin")
+    module.reset()
+    classes = {**CLASSES, "issue_refund": {"class": "write", "stand_in": "tests.apply_support_standin:refund"}}
+    scene = plain("repeats_write", REFUND, classes=classes)
+    module.reset()
+    assert [one.returned for one in scene.session.seen if one.tool == "issue_refund"] == [True, True]
+
+
 # ---------------------------------------------------------------------------
 # what the time is, read as measured
 # ---------------------------------------------------------------------------
