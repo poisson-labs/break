@@ -7,6 +7,11 @@
   sent the call again, and `confirm` confirmed it, though the tool acted once. A reply now
   counts as lost only when the tool returned one. `Seen` in `poisson_break.apply` gains
   `returned`, which says so for each call.
+- **`confirm` and `recheck` print only the limits that stop them.** Their plan's `cap` row named
+  the hunt's run limit (`[search] runs`), which holds neither: a confirm stage that said
+  `cap 120 runs, 2 hours` made 126 runs. The row now names the dollars, where runs are priced,
+  and the hours, such as `cap 2 hours` or `cap $5.00, 2 hours`. A hunt's row is as it was, and
+  so is what stops each command.
 
 ## 0.3.6 (2026-12-17)
 

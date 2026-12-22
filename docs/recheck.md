@@ -50,7 +50,7 @@ poisson-break recheck --yes --check
 plan  recheck 3 findings on the agent as it is now
   findings  1 tool:lookup_order#1=error, 2 tool:lookup_order#1=timeout, 3 tool:lookup_order#1=rate_limited
   runs      54: each finding over the cases and repeats of its reference run
-  cap       120 runs, 2 hours
+  cap       2 hours
   estimate  54 runs, about 0 s; no prices, so no dollars, from the control stage's 0 s a run
 note: Break calls your tools for real: run it against a test environment, never against anything that matters
 rechecked  3 of 3 findings now fail less

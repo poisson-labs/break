@@ -572,7 +572,8 @@ hunt share a seed, and the same settings give the same seeds under any hunt name
 `[vary.env]` is added to the case your target is handed, under the setting's own name.
 
 **The three caps.** `[search] runs` counts the control, search and shrink rows, runs not counted
-among them. With prices in `[limits]`, the next run is priced at the dearest run the hunt has
+among them. It holds the hunt only: a confirm stage and a recheck may take more runs than it, are
+stopped by `dollars` and `hours`, and name those two on their plan's `cap` row. With prices in `[limits]`, the next run is priced at the dearest run the hunt has
 stored, and a stage stops before a run that could pass `dollars`; the first run of a hunt always
 runs. `hours` is the stored runs' seconds, summed, so opening a hunt again does not start the
 clock again. A stage that stops short raises `HuntStopped`, which says why (`runs`, `dollars`,
