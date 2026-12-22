@@ -42,7 +42,10 @@ whose latest confirm stage is finished runs nothing and asks nothing: it says th
 already finished, shows its result again and leaves the finding files as they are. `hunt --hunt
 NAME` on a hunt that ended runs nothing, prints the result it ended with (under `--json` too) and
 leaves `candidates.json` as it is. With more runs allowed since, it goes on searching where its
-strategy has more to propose, and ends where a hunt made with that many runs ends; once a confirm
+strategy has more to propose. Under `screen` it ends where a hunt made with that many runs ends.
+`random` draws by its budget, so under more runs it proposes otherwise and its end is not
+promised to be that one: every proposal its log lists keeps its runs, no stored run is made
+again, and it searches on from them. Once a confirm
 stage is on disk, whose design fixed the candidates, a hunt taken up under settings that would
 make a run it does not hold is refused before that run, with nothing run or written. A tool the agent called that the
 settings do not class stops the stage naming it, and prints first the `init` command that

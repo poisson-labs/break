@@ -320,6 +320,34 @@ def test_a_hunt_that_used_its_runs_taken_up_with_more_goes_on_to_where_a_hunt_ma
     assert folder.made() == wholes["screen"].runs
 
 
+@pytest.mark.parametrize("runs", [20, 26, 32])
+def test_random_taken_up_with_more_runs_goes_on_and_keeps_every_run_it_logged(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runs: int) -> None:
+    """`random` draws by its budget, so under more runs it proposes otherwise from its first batch, and its end is not
+    promised to be the end of a hunt made with them. What is: it goes on searching, every proposal its log lists has
+    its runs, no stored run is made again, and the result counts every run stored."""
+    from poisson_break.changes import name
+    from poisson_break.search import read_log
+
+    folder = Folder(tmp_path / "project", "random", monkeypatch)
+    folder.cap(100.0, runs=runs)
+    code, out = folder.new()
+    assert code == 0, out
+    before = json.loads(out)["search"]["runs"]
+
+    folder.cap(100.0, runs=60)
+    code, out = folder.again()
+    document = json.loads(out)
+    stored = folder.stored()
+    assert code == 0, out
+    assert folder.made() == sum(len(rows) for rows in stored.values()), "no stored run was made again"
+    held = {(row[1], row[0]) for row in stored["h-search"]}
+    for entry in read_log(folder.hunt / "proposals.jsonl"):
+        if entry.state == "run":
+            assert {(name(entry.condition), case) for case in entry.cases} <= held
+    assert document["search"]["runs"] == len(stored["h-search"]) > before, "it went on searching"
+
+
 def test_a_hunt_whose_candidates_a_confirm_stage_fixed_is_refused_before_a_run_it_does_not_hold(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Its candidates cannot be written again, so a hunt with a confirm stage on disk, taken up under settings that would
