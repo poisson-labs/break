@@ -38,6 +38,18 @@ agent that draws random numbers should draw them from it, so that a run can be r
 run could go. Break's verdicts do not use them, and an agent with no such measure passes
 `t=1.0, horizon=1.0`.
 
+The function is a plain one, not `async def`: Break calls it and reads what it returns. An async
+agent is refused when it loads, by `doctor` and by `hunt`, before any run. Name a plain function
+that runs it:
+
+```python
+import asyncio
+
+
+def refund_agent(cfg, seed):
+    return asyncio.run(my_async_agent(cfg, seed))
+```
+
 **Break needs to reach each tool.** A tool Break reaches has a hook in it. Outside a run the tool
 is itself. Inside a run, each call goes through Break, which either passes it on or puts a fault
 in its place. A fault arrives where the tool's own failure would: an `error` is an exception

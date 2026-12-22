@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import datetime
 import importlib
+import inspect
 import json
 import math
 import os
@@ -81,6 +82,7 @@ from poisson_break.apply import (
     Session,
     ToolInfo,
     ToolRefused,
+    _is_async,
 )
 from poisson_break.apply import how_reached as _how_reached
 from poisson_break.apply import tool_lines as _tool_lines
@@ -214,6 +216,16 @@ def _shown(value: object) -> str:
     return f"a {type(value).__name__}"
 
 
+def _async_refusal(what: str, fn: object) -> str:
+    """The one line that refuses an async target: Break calls a target as a plain function, so
+    an async one would run none of its body. It says how to wrap one."""
+    name = getattr(fn, "__name__", None)
+    name = name if isinstance(name, str) and name.isidentifier() else "agent"
+    return (f"{what} is async, and Break calls a plain function and reads the Episode it "
+            "returns: name a plain function that runs it, such as "
+            f"def run(cfg, seed): return asyncio.run({name}(cfg, seed))")
+
+
 def _one_line(wrong: BaseException) -> str:
     text = " ".join(str(wrong).split())
     return f"{type(wrong).__name__}: {text}" if text else type(wrong).__name__
@@ -336,6 +348,8 @@ class RolloutTarget:
         if not callable(fn):
             raise HuntError(f"a rollout target is a function of a case and a seed, not "
                             f"{_shown(fn)}")
+        if _is_async(fn):
+            raise HuntError(_async_refusal(f"the rollout target {_shown(fn)}", fn))
         if isinstance(tools, str):
             raise HuntError(f"a rollout target's tools are a list of names, not {_shown(tools)}")
         names = tuple(tools)
@@ -357,6 +371,15 @@ class RolloutTarget:
             limits: Limits) -> RunResult:
         with session:
             episode = self._fn(dict(case), seed)
+        if inspect.isawaitable(episode):
+            # A plain function that hands back its async agent's coroutine: nothing at load
+            # says so. Closed here, so that it is not left to be collected never awaited.
+            close = getattr(episode, "close", None)
+            if callable(close):
+                close()
+            raise InstrumentError("the target handed back something to await, not an Episode: "
+                                  "Break calls a plain function and reads what it returns, so "
+                                  "run the async agent inside it, as asyncio.run(...) does")
         if not isinstance(episode, Episode):
             raise InstrumentError(f"the target handed back {_shown(episode)}, and a Prove "
                                   "target hands back an Episode")
@@ -393,8 +416,9 @@ def _is_import_path(text: str) -> bool:
 def load_target(settings: Settings) -> Target:
     """The settings' own way in, made and not run: for ``kind = "rollout"``, the function
     ``target.entry`` names by its import path, ``module:name``, listing every tool ``[tools]``
-    names. An entry of another form, one that cannot be imported and one that cannot be called
-    are each a ``HuntError``.
+    names. An entry of another form, one that cannot be imported, one that cannot be called and
+    one that is async are each a ``HuntError``: Break calls the target as a plain function, and
+    the line says how to wrap an async one.
 
     Each tool whose ``[tools]`` line has an ``at`` is then wrapped where that says it is, by
     ``poisson_break.apply.wrap_at_load``: a line it refuses is a ``ToolRefused`` naming the
@@ -424,6 +448,8 @@ def load_target(settings: Settings) -> Target:
     if not callable(found):
         raise HuntError(f'the target "{entry}" is {_shown(found)}, not something that can be '
                         "called")
+    if _is_async(found):
+        raise HuntError(_async_refusal(f'the target "{entry}"', found))
     reached = _how_reached(settings.tools)
     return RolloutTarget(found, tools=[tool.name for tool in settings.tools], reached=reached)
 

@@ -92,5 +92,6 @@ hunt and what your tools do. Run Break against a test environment.
   its own.
 - It cannot change the conversation or the model's own calls. Those changes are named in the
   catalogue and need the adapters.
-- It refuses `async def` tools.
+- It refuses `async def` tools, and an agent that is `async def` until a plain function runs
+  it.
 - It does not run on Windows. It runs on macOS and Linux.

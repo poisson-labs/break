@@ -12,6 +12,11 @@
   `cap 120 runs, 2 hours` made 126 runs. The row now names the dollars, where runs are priced,
   and the hours, such as `cap 2 hours` or `cap $5.00, 2 hours`. A hunt's row is as it was, and
   so is what stops each command.
+- **An async agent is refused when it loads.** With `[target] entry` naming an `async def`
+  function, `doctor` said `ready` and `hunt` ran it, counted nothing and printed Python's "was
+  never awaited" warning. `doctor` now says `not ready` and `hunt`, `confirm`, `replay` and
+  `recheck` refuse before any run, in one line that says Break calls a plain function and how
+  to wrap an async one. `load_target` and `RolloutTarget` raise `HuntError` for it.
 
 ## 0.3.6 (2026-12-17)
 
