@@ -100,6 +100,11 @@
   say why. `doctor` now says `not ready` (exit 4) and `hunt` refuses (exit 1), in one line that
   says how to wrap it. A strategy whose `propose` is async, which was refused only after the
   control had run, is refused in the same place.
+- **A hunt taken up with other cases names them.** With the case file changed, `hunt --hunt`,
+  `confirm`, `replay` and `recheck` said only that the hunt "was made with other cases than
+  these". They now name the cases that are missing and the ones that are new, three at most of
+  each, and the `next:` line is a new hunt. From Python the refusal is `NotAsMade`, a `HuntError`,
+  from `poisson_break.hunt`.
 
 ## 0.3.6 (2026-12-17)
 

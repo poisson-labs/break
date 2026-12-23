@@ -118,6 +118,7 @@ __all__ = [
     "run_once",
     "HuntStopped",
     "HuntError",
+    "NotAsMade",
     "NotStored",
     "Target",
     "RolloutTarget",
@@ -181,6 +182,12 @@ class HuntError(ValueError):
 
     def __init__(self, message: str) -> None:
         super().__init__(" ".join(str(message).split()))
+
+
+class NotAsMade(HuntError):
+    """A hunt opened again with other cases than its own: refused before any run, in a line that
+    names what changed. What changed is put back, or a new hunt is started; the same call is
+    refused again."""
 
 
 class NotStored(HuntError):
@@ -942,7 +949,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     making was interrupted, leaves no folder: its name and its number are free.
 
     A hunt that is there is opened under the settings handed in, which apply from then on, so a
-    raised cap lets a stopped hunt go on. Its seed and its case ids must be the hunt's own. The
+    raised cap lets a stopped hunt go on. Its seed and its case ids must be the hunt's own; other
+    cases are ``NotAsMade``, a ``HuntError`` that names the ones that are missing or new. The
     cases may come in another order: the hunt goes on in the order it was made with, which is
     the order of ``cases`` on the hunt handed back. A ``[vary.env]`` value the hunt was made or
     run with stays readable in a condition's name after the settings drop it."""
@@ -1055,9 +1063,32 @@ def _same_hunt(data: Mapping[str, Any], settings: Settings, ids: tuple[str, ...]
                         "its own seed")
     kept = data.get("cases")
     if (not isinstance(kept, list) or not all(isinstance(ident, str) for ident in kept)
-            or len(set(kept)) != len(kept) or sorted(kept) != sorted(ids)):
-        raise HuntError(f'the hunt "{name}" was made with other cases than these: a hunt is '
-                        "opened again with its own cases")
+            or len(set(kept)) != len(kept)):
+        raise HuntError(f'the hunt "{name}" has no list of the cases it was made with in its '
+                        f"{_HUNT_FILE}")
+    changed = _cases_changed(kept, ids)
+    if changed:
+        raise NotAsMade(f'the hunt "{name}" was made with other cases than these: {changed}. Put '
+                        "them back, or start a new hunt")
+
+
+#: How many case ids a line names on each side before it counts the rest.
+_NAMED = 3
+
+
+def _cases_changed(made: Sequence[str], now: Sequence[str]) -> str:
+    """What differs between the cases a hunt was made with and those it is given now, in any
+    order: the ids missing, then the new ones. Empty when they are the same."""
+    said = []
+    for ids, word in (([one for one in made if one not in set(now)], "missing"),
+                      ([one for one in now if one not in set(made)], "new")):
+        if not ids:
+            continue
+        names = [_shown(ident) for ident in ids[:_NAMED]]
+        if len(ids) > _NAMED:
+            names.append(f"{len(ids) - _NAMED} more")
+        said.append(f"{_listed(names)} {'is' if len(ids) == 1 else 'are'} {word}")
+    return ", and ".join(said)
 
 
 def _make_folder(root: Path, name: str | None, settings: Settings) -> tuple[Path, str]:

@@ -561,7 +561,8 @@ def _command(prog: str, words: Sequence[str]) -> int:
         return left.code
     except HuntError as wrong:
         # a hunt that could not be read where a verb did not expect it: still one plain line
-        raise look.Refused(_one_line(wrong), nexts=(_ours(prog, "doctor"),)) from None
+        raise look.Refused(_one_line(wrong),
+                           nexts=_or_new_hunt(prog, wrong, _ours(prog, "doctor"))) from None
 
 
 # ---------------------------------------------------------------------------
@@ -582,6 +583,14 @@ def _refusals() -> tuple[type[Exception], ...]:
 def _one_line(wrong: BaseException) -> str:
     text = " ".join(str(wrong).split())
     return text or type(wrong).__name__
+
+
+def _or_new_hunt(prog: str, wrong: BaseException, line: str) -> tuple[str, ...]:
+    """The step after a refusal: ``line``, or a new hunt where the hunt is not as it was made,
+    since ``doctor`` finds nothing wrong there and the same command is refused again."""
+    from poisson_break.hunt import NotAsMade
+
+    return (_ours(prog, "hunt") if isinstance(wrong, NotAsMade) else line,)
 
 
 def _after_refusal(wrong: BaseException, resume: str) -> tuple[str, ...]:
@@ -642,7 +651,8 @@ def _open(call: _Call, settings: Settings, *, name: str | None, existing: bool,
         return open_hunt(settings, target=made, cases=cases, name=name, existing=existing)
     except HuntError as wrong:
         verb = "hunt" if existing and "no hunt named" in str(wrong) else "doctor"
-        raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, verb),)) from None
+        raise look.Refused(_one_line(wrong), nexts=_or_new_hunt(
+            call.prog, wrong, _ours(call.prog, verb))) from None
     except NeedsAdapter as wrong:
         raise look.Refused(_one_line(wrong),
                            nexts=_cannot_nexts(call, settings, cases, wrong)) from None
