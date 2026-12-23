@@ -128,6 +128,7 @@ EVERYTHING = doc(
     confirm='candidates = 10\nrepeats = 3\nmax_difference = 0.35\nq = 0.15',
     limits=PRICES + "\nhours = 4",
     output='folder = "runs-here"',
+    rate='mix = "mixes/shop.toml"\ndraws = 250',
 )
 
 
@@ -161,7 +162,7 @@ def test_every_documented_key_comes_back() -> None:
     """Reads the documented file with its commented lines put back, so that a key in it that `EVERYTHING`
     forgot, or one `dump` lost, shows here by name."""
     uncommented = "\n".join(line[2:] if line.startswith("# ") and "=" in line.split("#")[1] else line for line in SAMPLE.splitlines())
-    printed = tomllib.loads(uncommented.replace("# [vary.env]", "[vary.env]"))
+    printed = tomllib.loads(uncommented.replace("# [vary.env]", "[vary.env]").replace("# [rate]", "[rate]"))
     got = written(EVERYTHING)
     for table, keys in printed.items():
         if table in ("tools", "version"):

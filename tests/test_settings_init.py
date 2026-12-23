@@ -37,6 +37,7 @@ KEYS = frozenset({
     "confirm.candidates", "confirm.repeats", "confirm.max_difference", "confirm.q",
     "limits.dollars", "limits.input_per_million", "limits.output_per_million", "limits.hours",
     "output.folder",
+    "rate.mix", "rate.draws",
 })
 # Where the names are the user's own, one repeating flag each.
 FREE = frozenset({"tools", "vary.env"})

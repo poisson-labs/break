@@ -563,7 +563,7 @@ def test_a_folder_that_is_not_text_is_refused(value: str) -> None:
     refused_at(doc(output=f"folder = {value}"), "output.folder", "folder =")
 
 
-@pytest.mark.parametrize("table", ["search", "confirm", "fails", "vary", "limits", "output"])
+@pytest.mark.parametrize("table", ["search", "confirm", "fails", "vary", "limits", "output", "rate"])
 def test_a_table_given_as_a_single_value_is_refused(table: str) -> None:
     assert refused(doc(head=f"version = 1\n{table} = 3")).key == table
 
