@@ -592,7 +592,7 @@ TWIN_CLASSES = {"lookup_order": ["n"], "check_policy": ["n"], "issue_refund": ["
 TWIN_CASES = [{"id": f"k{i}", "input": f"Where is order {i}? Please refund it.", "agent": agent}
               for i, agent in enumerate(("gives_up", "gives_up", "repeats_write"), 1)]
 VERBS: list[list[str]] = [["hunt", "--yes"], ["confirm", "--yes"], ["findings"], ["findings", "1"], ["replay", "1"],
-                          ["recheck", "--yes"]]
+                          ["recheck", "--yes"], ["rate", "--yes"]]
 TIME = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)?")
 
 
