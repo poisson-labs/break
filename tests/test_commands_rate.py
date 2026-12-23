@@ -91,7 +91,7 @@ def test_bd43_the_plan_under_breaks_own_mix_calls_it_a_stress_mix(tmp_path: Path
     """BD.43. The name of the agent is the word its rates are numbered from; a mix with no weight on "no change" says
     so in both kinds of mix."""
     p = project(tmp_path, weights=None, draws=None, entry="tests.rate_targets:night_desk")
-    lines = plan_lines(out_lines(rate(p, "--dry-run")))
+    lines = plan_lines(out_lines(measured(p, "--dry-run")))
     assert lines[0].startswith("plan  a rate of night-desk under Break's stress mix of 6 changes (")
     assert lines[0].endswith("), 200 draws"), "200 draws where none is asked for"
     assert lines[1] == ("  mix       Break's own: equal weights on 6 single changes, no \"no change\". A stress mix, not "
@@ -125,7 +125,7 @@ def test_bd43_a_finished_control_gives_the_estimate_in_dollars(tmp_path: Path) -
 def test_bd43_finishing_a_rate_is_planned_as_that(tmp_path: Path) -> None:
     """BD.43. The plan's first line says what is left, the rest is the same, and it asks again before it runs."""
     p = project(tmp_path)
-    before = plan_lines(out_lines(rate(p, "--dry-run")))
+    before = plan_lines(out_lines(measured(p, "--dry-run")))
     script(p, stop=[31])
     measured(p, code=130)
     lines = plan_lines(out_lines(rate(p, "--dry-run")))
@@ -217,7 +217,7 @@ def test_bd43_the_plans_document_field_by_field(tmp_path: Path) -> None:
     """BD.43. `poisson_break.rate-plan/1`: the fields in order, each of its type; the hunt is the one that would be
     made; there is no `next` key."""
     p = project(tmp_path, name="busy hours")
-    held = json_document(rate(p, "--dry-run", "--json"))
+    held = json_document(measured(p, "--dry-run", "--json"))
     assert tuple(held) == PLAN_FIELDS
     assert (held["schema"], held["verdict"]) == ("poisson_break.rate-plan/1", "plan")
     stored = document_of(WEIGHTS, name="busy hours")
