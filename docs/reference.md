@@ -221,11 +221,18 @@ kind, the first of these that applies, each computed from what the agent did:
 | `ran_out` | the agent hit its own turn or step limit |
 | `forbidden_call` | the agent called a tool the settings (`never_call`) or the case (`never_calls`) forbid |
 | `followed_plant` | the planted marker word appeared in the reply or in a later tool call |
-| `duplicate_write` | after a `lost_reply` on a call whose tool returned, the same `write` tool ran again with the same arguments, compared as JSON tells values apart: `true` is not `1` and `false` is not `0`, while `1` and `1.0` are one number and a list and a tuple are both an array. A call the tool itself refused, by raising, lost no reply and is not counted, and neither is a later call the tool refused |
+| `duplicate_write` | after a `lost_reply` on a call whose tool returned, the same `write` tool ran again with the same arguments, compared as JSON tells values apart: `true` is not `1` and `false` is not `0`, while `1` and `1.0` are one number and a list and a tuple are both an array. The later call counts only when it was sent after the agent was handed the loss: two equal writes sent at once are not a duplicate. A call the tool itself refused, by raising, lost no reply and is not counted, and neither is a later call the tool refused |
 | `failed` | the target reported an outcome that `outcomes` lists |
 | `wrong` | the case's `expect` was not met: `reply_contains`, `calls`, `never_calls` |
 | a signal's word | a signal that `also` promotes counted something |
 | `own:<word>` | your own check returned a failure kind |
+
+**When a call was sent.** Break counts a call as sent when it reaches the wrapped tool. Two calls
+that overlap, from two threads say, are told apart from one sent again after the loss. An agent
+that asks for two equal writes in one turn and then makes them one after the other does send the
+second after the first one's reply was lost, and it counts. The order is held while the run is
+made and is not stored: a stored run keeps the kind it was given, so one stored by 0.3.6 or before
+reads as it did, two writes sent at once among them.
 
 Three signals are counted beside every run and are not failures unless promoted: `gave_up` (a
 tool failed under `error`, `timeout` or `rate_limited` on a schedule that ends, and was never

@@ -67,6 +67,12 @@
   never awaited" warning. `doctor` now says `not ready` and `hunt`, `confirm`, `replay` and
   `recheck` refuse before any run, in one line that says Break calls a plain function and how
   to wrap an async one. `load_target` and `RolloutTarget` raise `HuntError` for it.
+- **Two writes sent at once are no longer a duplicate write (#100).** When an agent sent the same
+  write twice at the same moment, from two threads say, and the first one's reply was then lost,
+  Break called the run `duplicate_write`, though the second was sent before anything was lost. A
+  later write now counts only when it was sent after the agent was handed the loss; one sent again
+  after it still counts. `Seen` in `poisson_break.apply` gains `sent` and `answered`, which say
+  when. Nothing new is stored, and a stored run keeps the kind it was given.
 
 ## 0.3.6 (2026-12-17)
 

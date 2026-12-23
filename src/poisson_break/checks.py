@@ -10,7 +10,7 @@ one failure kind, the first that applies in this order:
     followed_plant    the planted marker word appeared in the reply or in a later tool call
     duplicate_write   after a lost reply, the same write tool ran again with the same arguments;
                       a reply is lost only when the tool returned one, and the later call
-                      counts only when the tool returned too
+                      counts only when it was sent after the loss and the tool returned too
     failed            the target reported an outcome the settings list as failing
     wrong             an expectation of the case was not met
     a signal's word   a signal the settings promote counted something
@@ -46,7 +46,8 @@ call.
   any depth, through mappings, lists, tuples and sets; keys are not read, and a reply that is
   not text is read the same way. With nothing planted no word is a marker.
 - ``duplicate_write``: a ``lost_reply`` landed on a call of a ``write`` tool, and a later call
-  of the same tool ran it again with arguments equal to the lost call's.
+  of the same tool, sent after the agent was handed that loss, ran it again with arguments equal
+  to the lost call's. A call the agent had already sent by then does not answer the loss.
 - ``failed``: the target's own outcome is one of the settings' ``outcomes``. It has no word in
   ``checks``: it is on exactly when ``outcomes`` lists something.
 - ``wrong``: the case's ``expect`` table. ``reply_contains`` is one string, in its exact case.
@@ -561,7 +562,10 @@ def _duplicate_write(run: FinishedRun, landed: Mapping[str, Change]) -> bool:
     """Whether a write whose reply was lost ran again with the same arguments. A reply is lost
     only when the tool returned one: a call the tool itself refused, by raising, handed the
     agent the tool's own error and acted on nothing, so sending it again repeats nothing. The
-    later call counts on the same terms: one the tool refused wrote nothing a second time."""
+    later call counts on the same terms: one the tool refused wrote nothing a second time. It
+    counts only when it was sent after the agent was handed the loss, so a write sent at the same
+    moment as the lost one is not a second one; where the run does not say when, a later call is
+    taken to have been sent later."""
     content = _content(run)
     for place, lost in enumerate(run.calls):
         if _fault_on(lost, landed) != _LOST or not _is_write(run.tools.get(lost.tool)):
@@ -573,9 +577,17 @@ def _duplicate_write(run: FinishedRun, landed: Mapping[str, Change]) -> bool:
             if later.tool != lost.tool or not later.real_ran:
                 continue
             again = content.get((later.tool, later.call))
-            if again is not None and again.returned and _same(again.args, first.args):
+            if (again is not None and again.returned and _sent_after(again, first)
+                    and _same(again.args, first.args)):
                 return True
     return False
+
+
+def _sent_after(later: Seen, first: Seen) -> bool:
+    """Whether a later call was sent after the agent was handed the first one's answer."""
+    if later.sent is None or first.answered is None:
+        return True
+    return later.sent > first.answered
 
 
 def _kinds(run: FinishedRun, settings: _Fails, expect: _Expect) -> tuple[str, ...]:

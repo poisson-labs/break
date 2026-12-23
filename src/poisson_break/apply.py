@@ -24,9 +24,10 @@ either is content: no argument, no result, no marker.
 **What the run saw.** ``session.seen`` is a tuple of ``Seen``, one per tool call the record
 holds, in the same order and apart from the two records: the tool, the call number, the call's
 arguments as they were when it was made, what the agent was handed back, a result or a
-failure, and whether the real tool or its stand-in returned on that call. Each is a copy, or
-the object itself when it cannot be copied. It is what deciding whether a run failed reads, and
-what a user's own check is shown, and it never reaches a stored record.
+failure, whether the real tool or its stand-in returned on that call, and when it was sent and
+answered beside the run's other calls. The arguments and the result are copies, or the objects
+themselves when they cannot be copied. It is what deciding whether a run failed reads, and what a
+user's own check is shown, and it never reaches a stored record.
 ``session.tools`` is each tool's line as the session was given it.
 
 **What a fault is given.** The frozen call context of ``poisson_break.changes``: the tool, its
@@ -97,7 +98,7 @@ import threading
 import time
 import weakref
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import CellType, FrameType, FunctionType, MappingProxyType, ModuleType, TracebackType
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
@@ -274,7 +275,13 @@ class Seen:
     ``returned`` is whether the real tool, or the stand-in called in its place, ran on this call
     and returned. It is apart from what the agent was handed: under ``lost_reply`` the tool
     returned and the agent was handed an error, and a tool that raised its own exception did not
-    return, whatever change was on the call."""
+    return, whatever change was on the call.
+
+    ``sent`` and ``answered`` say when, as places in the one order of every send and every answer
+    of the run, from 1: ``sent`` is when the call reached Break, before anything was done with
+    it, and ``answered`` when the agent was handed its result or its error. A call sent at a
+    place above another's ``answered`` was sent after it. Both are ``None`` in a ``Seen`` made by
+    something that does not say."""
 
     tool: str
     call: int
@@ -282,6 +289,8 @@ class Seen:
     saw: Any
     error: ToolError | None
     returned: bool = False
+    sent: int | None = None
+    answered: int | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -632,6 +641,7 @@ class Session:
         self._counts: dict[str, int] = {}
         self._calls: list[Call | None] = []
         self._seen: list[Seen | None] = []
+        self._moments = 0
         self._landed: list[int | None] = [None] * len(names)
         self._acted: list[bool] = [False] * len(names)
         self._previous: dict[str, Any] = {}
@@ -745,6 +755,10 @@ class Session:
             raise self._stop(ToolRefused(
                 f'the agent called "{tool}", which the settings do not class as read, write or '
                 "off", tool=tool))
+        # The call is sent now. What follows can take time, a copy of a large argument say, and
+        # another call's answer may reach the agent in it.
+        with self._lock:
+            sent = self._moment()
 
         # The arguments are copied before the call takes its number, so that whatever happens
         # from here on leaves both the call's record and its content.
@@ -778,7 +792,7 @@ class Session:
             raise
         finally:
             self._keep(slot, Seen(tool=tool, call=number, args=given, saw=saw, error=failure,
-                                  returned=runner.returned > 0))
+                                  returned=runner.returned > 0, sent=sent))
 
     def _landing(self, tool: str, number: int) -> int | None:
         """Which change lands on this call: the first in the condition's order that applies to
@@ -827,9 +841,14 @@ class Session:
                 self._landed[index] = number if first is None else min(first, number)
 
     def _keep(self, slot: int, one: Seen) -> None:
-        """Keep the call's content, in the call's own place."""
+        """Keep the call's content, in the call's own place, as the agent is handed its answer."""
         with self._lock:
-            self._seen[slot] = one
+            self._seen[slot] = replace(one, answered=self._moment())
+
+    def _moment(self) -> int:
+        """The next place in the order of the run's sends and answers. Asked under the lock."""
+        self._moments += 1
+        return self._moments
 
     def _hold(self, tool: str, value: Any) -> None:
         """Keep what the tool just returned as its previous result, as a copy. Only a fault on

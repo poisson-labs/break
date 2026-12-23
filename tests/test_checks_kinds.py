@@ -16,8 +16,10 @@ A run here is always a scripted agent's, through `tests/checks_support.py`. The 
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import json
+import threading
 import time
 from typing import Any
 
@@ -721,6 +723,106 @@ def test_a_refused_retry_and_then_one_that_acts_still_fires() -> None:
     scene = sends(refund, 3, REFUND)
     assert (refund.runs, refund.acted) == (3, 2)
     assert verdict(scene.run) == failed("duplicate_write")
+
+
+class Overlapping:
+    """An agent that sends one refund from two threads at the same moment, under a condition that loses the first
+    one's reply: the first call's tool does not return until the second has reached its own, and the second's does not
+    return until the first call has come back lost. `then` more sends follow once both are back."""
+
+    def __init__(self, then: int = 0, *, holds_the_copy: bool = False) -> None:
+        self.then = then
+        self.holds_the_copy = holds_the_copy
+        self.runs = 0
+        self.second_sent = threading.Event()
+        self.first_lost = threading.Event()
+
+    def first(self) -> str:
+        self.runs += 1
+        assert self.second_sent.wait(10), "the second call was never sent"
+        return "Refund issued."
+
+    def second(self) -> str:
+        self.runs += 1
+        self.second_sent.set()
+        assert self.first_lost.wait(10), "the first call never came back"
+        return "Refund issued."
+
+    def plain(self) -> str:
+        self.runs += 1
+        return "Refund issued."
+
+    def copied(self) -> Any:
+        """An argument that is still being copied for the call's record when the first reply is lost: the call has been
+        sent, and has no number yet."""
+        outer = self
+
+        class Slow:
+            def __deepcopy__(self, memo: Any) -> str:
+                outer.second_sent.set()
+                assert outer.first_lost.wait(10), "the first call never came back"
+                return "r"
+
+        return Slow() if self.holds_the_copy else "r"
+
+    def __call__(self, s: Any) -> Any:
+        wrong: list[BaseException] = []
+
+        def send(request: Any, tool: Any) -> None:
+            try:
+                s.call("issue_refund", {"request": request}, tool)
+            except apply().ToolFailure:
+                self.first_lost.set()
+            except BaseException as other:
+                wrong.append(other)
+
+        first = threading.Thread(target=send, args=("r", self.first))
+        first.start()
+        while not self.runs:  # the first call has its number before the second is sent
+            time.sleep(0.001)
+        second = threading.Thread(target=send, args=(self.copied(), self.second))
+        second.start()
+        first.join(20)
+        second.join(20)
+        assert not wrong and not first.is_alive() and not second.is_alive(), wrong
+        for _ in range(self.then):
+            s.call("issue_refund", {"request": "r"}, self.plain)
+        return result()
+
+
+@pytest.mark.parametrize("holds_the_copy", [False, True], ids=["in its tool", "on its way in"])
+def test_a_write_sent_before_the_reply_was_lost_is_not_a_duplicate(holds_the_copy: bool) -> None:
+    """Two equal writes sent at the same moment, and then the first one's reply is lost. The agent sent the second
+    knowing nothing of the loss, so it is not the loss it answered."""
+    agent = Overlapping(holds_the_copy=holds_the_copy)
+    scene = target(agent, REFUND)
+    assert agent.runs == 2
+    assert [(c.call, c.change, c.real_ran) for c in scene.session.calls] == [(1, REFUND, True), (2, None, True)]
+    assert [(one.returned, dict(one.args)) for one in scene.session.seen] == [(True, {"request": "r"})] * 2
+    assert verdict(scene.run) == OK
+
+
+def test_a_write_sent_again_after_two_that_overlapped_still_fires() -> None:
+    """The third send came after the loss, whatever overlapped before it."""
+    agent = Overlapping(then=1)
+    scene = target(agent, REFUND)
+    assert agent.runs == 3
+    assert verdict(scene.run) == failed("duplicate_write")
+
+
+def test_when_a_call_was_sent_and_answered_is_kept_as_one_order() -> None:
+    """`Seen.sent` and `Seen.answered`: places in one order of every send and every answer of the run."""
+    one_by_one = way_in(REFUND, script=TWICE).session.seen
+    assert [(one.sent, one.answered) for one in one_by_one] == [(1, 2), (3, 4)]
+    first, second = target(Overlapping(), REFUND).session.seen
+    assert first.sent < second.sent < first.answered < second.answered
+
+
+def test_a_run_with_no_word_of_when_reads_by_the_calls_order() -> None:
+    """A `Seen` made by hand, or by a way in of its own, may not say when. A later call then counts as it did."""
+    run = plain("repeats_write", REFUND).run
+    unsaid = tuple(dataclasses.replace(one, sent=None, answered=None) for one in run.seen)
+    assert verdict(dataclasses.replace(run, seen=unsaid)) == failed("duplicate_write")
 
 
 def test_what_a_call_returned_is_kept_with_its_content() -> None:
