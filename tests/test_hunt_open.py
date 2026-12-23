@@ -10,6 +10,7 @@ nothing was made and nothing ran.
 from __future__ import annotations
 
 import datetime
+import importlib
 import shutil
 import tomllib
 from pathlib import Path
@@ -536,3 +537,21 @@ def test_a_rollout_target_can_be_made_from_a_function_in_hand(tmp_path: Path) ->
     assert [info.name for info in made.tools()] == ["lookup_order"]
     with pytest.raises(TypeError):
         hunt().RolloutTarget(targets().refund_agent, ["lookup_order"])
+
+
+def test_a_hunt_hands_back_its_tools_as_a_run_takes_them_read_only(tmp_path: Path) -> None:
+    """What the search's `allowed` takes as `tools`, so that no caller writes the settings' lines a second time."""
+    h = open_new(root(tmp_path))
+    apply = importlib.import_module("poisson_break.apply")
+    assert dict(h.tools) == dict(apply.tool_lines(h.settings.tools)) and h.tools
+    with pytest.raises(TypeError):
+        h.tools["lookup_order"] = "off"
+    with pytest.raises(AttributeError):
+        h.tools = {}
+
+
+def test_a_hunt_with_no_control_yet_and_one_made_as_asked_pass_the_control_check(tmp_path: Path) -> None:
+    h = open_new(root(tmp_path))
+    hunt().check_control(h)
+    hunt().control(h)
+    hunt().check_control(h)

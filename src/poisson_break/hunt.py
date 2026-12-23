@@ -125,6 +125,8 @@ __all__ = [
     "WAYS_IN",
     "way_in_can",
     "check_vary",
+    "check_loads",
+    "check_control",
     "load_target",
     "Limits",
     "ToolInfo",
@@ -582,6 +584,12 @@ class Hunt:
     def __repr__(self) -> str:
         return f'<Hunt "{self.name}" in {self.folder}>'
 
+    @property
+    def tools(self) -> Mapping[str, Any]:
+        """Each tool's line by the tool's name, in the shape a run takes: what the search's
+        ``allowed`` takes as ``tools``. Read-only."""
+        return self._lines
+
     def budget(self) -> Budget:
         """What the hunt may spend and what it has spent so far, read from its store. A store
         that cannot be read is a ``HuntError``."""
@@ -915,8 +923,9 @@ def _varied(settings: Settings) -> Iterator[Change]:
         yield Change(surface="model", tool=None, fault=fault, call="#1")
 
 
-def _loads(settings: Settings, lines: Mapping[str, Any], capabilities: Capabilities) -> None:
-    """Load the user's own check and every stand-in, and run neither."""
+def check_loads(settings: Settings, capabilities: Capabilities) -> None:
+    """Refuse, before any run, a check of the user's own or a tool's line that a run could not
+    use: ``HuntError`` in one line. The check and every stand-in are loaded and neither is run."""
     own = settings.fails.own
     if own is not None:
         try:
@@ -924,7 +933,8 @@ def _loads(settings: Settings, lines: Mapping[str, Any], capabilities: Capabilit
         except InstrumentError as wrong:
             raise HuntError(str(wrong)) from wrong
     try:
-        Session(Condition(changes=()), seed=0, tools=lines, capabilities=capabilities)
+        Session(Condition(changes=()), seed=0, tools=_tool_lines(settings.tools),
+                capabilities=capabilities)
     except InstrumentError as wrong:
         raise HuntError(str(wrong)) from wrong
 
@@ -979,7 +989,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
                             "or none for a numbered one")
 
     listed, capabilities = _asked_of(target, settings)
-    _loads(settings, _tool_lines(settings.tools), capabilities)
+    check_loads(settings, capabilities)
 
     commit: dict[str, Any] | None = None
     if not existing:
@@ -1701,7 +1711,7 @@ def _hold_as_made(hunt: Hunt, arm: str, about: Mapping[str, Any]) -> None:
                     f"{_HUNT_FILE}")
 
 
-def hold_control(hunt: Hunt) -> None:
+def check_control(hunt: Hunt) -> None:
     """Refuse a hunt whose control was made otherwise than its settings ask for now, before
     anything is planned on it: ``NotAsMade``, the line ``control`` refuses it with. Nothing is
     run, and a hunt with no control yet passes."""
@@ -1898,7 +1908,7 @@ def run_once(settings: Settings, *, target: Target, case: Mapping[str, Any]) -> 
     held = (case,)
     (ident,) = _case_ids(held)
     listed, capabilities = _asked_of(target, settings)
-    _loads(settings, _tool_lines(settings.tools), capabilities)
+    check_loads(settings, capabilities)
     control_runs = settings.search.control_repeats
     plan = HuntPlan(control_runs=control_runs,
                     search_runs=max(0, settings.search.runs - control_runs),

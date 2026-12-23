@@ -94,7 +94,7 @@
 - **`doctor` and `hunt` word a check or a stand-in they cannot load in the same way.** `doctor`
   said `could not be loaded (0)` where `hunt` said `could not be loaded (SystemExit: 0)`, and that
   something "is not something that can be called" where `hunt` said what it is. Both now print the
-  line `hunt` printed.
+  line `hunt` printed, from one function, `check_loads` in `poisson_break.hunt`.
 - **An async check of your own is refused before any run (#103).** With `[fails] own` naming an
   `async def`, `doctor` said `ready`, and `hunt` made ten runs, counted none of them and did not
   say why. `doctor` now says `not ready` (exit 4) and `hunt` refuses (exit 1), in one line that
@@ -103,7 +103,7 @@
 - **A hunt taken up after a setting or the cases changed says what changed (#104).** With `[search]
   control_repeats` edited, `hunt --hunt NAME` said the control "was made under another condition,
   other cases or another number of repeats", after printing its plan, and its `next:` line was the
-  command it had just refused; `confirm` said there was no finished control. Both now name the
+  same command; `confirm` said there was no finished control. Both now name the
   setting with both numbers, before the plan and under `--dry-run` too. With the case file
   changed, `hunt --hunt`, `confirm`, `replay` and `recheck` name the cases that are missing and new,
   three at most of each. The `next:` line of both refusals is a new hunt. From Python they are

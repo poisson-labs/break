@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from poisson_break import look
-from poisson_break.apply import ToolRefused, tool_lines, wrapped_while
+from poisson_break.apply import ToolRefused, wrapped_while
 from poisson_break.changes import (
     CATALOG,
     ChangeError,
@@ -898,10 +898,10 @@ def _control_complete(hunt: Any) -> bool:
 
 def _control_is_as_made(hunt: Any) -> bool:
     """Whether the hunt's control is the one its settings ask for now."""
-    from poisson_break.hunt import NotAsMade, hold_control
+    from poisson_break.hunt import NotAsMade, check_control
 
     try:
-        hold_control(hunt)
+        check_control(hunt)
     except NotAsMade:
         return False
     return True
@@ -925,7 +925,7 @@ def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int
 
 
 def _hunt(call: _Call) -> int:
-    from poisson_break.hunt import HuntStopped, NotStored, control, hold_control
+    from poisson_break.hunt import HuntStopped, NotStored, check_control, control
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -973,7 +973,7 @@ def _hunt(call: _Call) -> int:
                  target=target)
     if resumed:
         try:
-            hold_control(hunt)
+            check_control(hunt)
             left = max(plan.runs - hunt.budget().runs_spent, 0)
             rows.append(look.Row("left", f"{_n(left, 'run')} of {look.fmt_count(plan.runs)}"))
             data["runs"] = left
@@ -1121,7 +1121,7 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     vary = {"tools": settings.vary.tools, "inputs": settings.vary.inputs,
             "max_call": settings.vary.max_call,
             "env": {one.name: one.values for one in settings.vary.env}}
-    catalogue = allowed(vary=vary, tools=tool_lines(settings.tools),
+    catalogue = allowed(vary=vary, tools=hunt.tools,
                         capabilities=hunt.target.capabilities())
     seen = Seen(control=summary.calls,
                 runs=tuple(SeenRun(condition=row.condition, case=row.case, seed=row.seed,
@@ -1348,9 +1348,9 @@ def _control_summary(call: _Call, settings: Settings, hunt: Any, verb: str) -> A
     """What the control measured, asked of the runs module on a control that is finished, so
     nothing runs; a control with runs missing is a refusal naming the hunt to finish, and one
     made with another number of repeats than the settings ask for now is one naming both."""
-    from poisson_break.hunt import HuntStopped, control, hold_control
+    from poisson_break.hunt import HuntStopped, check_control, control
 
-    hold_control(hunt)
+    check_control(hunt)
     if not _control_complete(hunt):
         raise look.Refused(f'the hunt "{hunt.name}" has no finished control, and candidates are '
                            "confirmed against what the control measured",
@@ -2012,9 +2012,7 @@ def _trace_note() -> tuple[str | None, str | None]:
 
 
 def _doctor(call: _Call) -> int:
-    from poisson_break.apply import Session
-    from poisson_break.checks import _check
-    from poisson_break.hunt import check_vary, run_once
+    from poisson_break.hunt import check_loads, check_vary, run_once
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -2048,10 +2046,7 @@ def _doctor(call: _Call) -> int:
         check_registered(settings.vary.tools)
         capabilities = target.capabilities()
         check_vary(settings, capabilities, kind=getattr(target, "kind", None))
-        Session(Condition(changes=()), seed=0, tools=tool_lines(settings.tools),
-                capabilities=capabilities)
-        if settings.fails.own is not None:
-            _check(settings.fails.own)
+        check_loads(settings, capabilities)
     except NeedsAdapter as wrong:
         return problem(_one_line(wrong), _cannot_nexts(call, settings, cases, wrong))
     except _refusals() as wrong:
