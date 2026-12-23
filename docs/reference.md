@@ -1017,7 +1017,10 @@ there and cannot be read is refused, `unknown finding`: `chosen` never gives a s
 not check. Each field read is held to what Break writes there, and a file that holds anything
 else in one is refused, `unknown finding`. `pinnable` says whether `conditioned` takes the condition, judged from its name.
 `why_not` is `None` when it does, and otherwise the reason: `bad condition`, `not a tool
-change` or `unknown change`. `chosen` runs nothing, loads no agent and no settings, and writes
+change` or `unknown change`. A fault of your own is known only once the module that registers it
+is imported, so in a process that has not imported it a finding on that fault has `pinnable` false
+and `why_not` `unknown change`, though `conditioned` takes the condition there and looks the fault
+up at the first call. `chosen` runs nothing, loads no agent and no settings, and writes
 nothing.
 
 **Tool changes only.** A condition holding an input, surroundings, conversation or model change

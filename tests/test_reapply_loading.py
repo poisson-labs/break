@@ -246,6 +246,21 @@ print(json.dumps([got.pinnable, got.why_not, got.condition]))
     assert out == [False, "unknown change", OWN_CANONICAL]
 
 
+def test_pinnable_on_a_fault_of_your_own_turns_true_once_its_module_is_imported(tmp_path: Path) -> None:
+    root = write_src(tmp_path / "app", own_fault=True)
+    path = tmp_path / "finding.toml"
+    path.write_text(finding_text(condition=OWN_CANONICAL), encoding="utf-8")
+    out = _run(root, LATE + f'''
+from poisson_break.reapply import chosen
+before = chosen({str(path)!r})
+w = conditioned(late, before.condition, settings=ROOT + "/break.toml", prepare=registers)
+taken = called_with(w, 1)
+after = chosen({str(path)!r})
+print(json.dumps([before.pinnable, before.why_not, taken, after.pinnable, after.why_not]))
+''')
+    assert out == [False, "unknown change", "ran", True, None]
+
+
 # ---------------------------------------------------------------------------
 # an agent imported inside the target
 # ---------------------------------------------------------------------------

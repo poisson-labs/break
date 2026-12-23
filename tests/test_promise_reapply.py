@@ -189,6 +189,11 @@ def test_the_page_gives_why_not_s_words_and_seed_from_s_none() -> None:
     assert "With no seed, `seed` and `seed_from` are both `None`" in _section()
 
 
+def test_the_page_says_when_a_finding_on_a_fault_of_your_own_is_not_pinnable() -> None:
+    assert ("in a process that has not imported it a finding on that fault has `pinnable` false and `why_not` `unknown "
+            "change`, though `conditioned` takes the condition there") in _section()
+
+
 @pytest.mark.parametrize(("condition", "why_not"), [
     ("tool:lookup_order#1=timeout", None),
     ("tool:lookup_order=timeout", "bad condition"),

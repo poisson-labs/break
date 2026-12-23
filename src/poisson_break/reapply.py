@@ -614,9 +614,11 @@ class Chosen:
     """What ``chosen`` read of a finding: its number (``finding``), ``hunt``, ``condition`` as
     the file holds it, ``cases``, ``judged_by``, the ``case`` and ``seed`` it is replayed on,
     ``seed_from`` (``first failed run``, ``first run``, or ``None`` with no seed), ``pinnable``
-    (whether ``conditioned`` in this process takes the condition, judged from its name) and
-    ``why_not``, ``None`` or the reason it does not: ``bad condition``, ``not a tool change``
-    or ``unknown change``."""
+    (whether ``conditioned`` takes the condition, judged from its name) and ``why_not``,
+    ``None`` or the reason it does not: ``bad condition``, ``not a tool change`` or ``unknown
+    change``. A fault this process has not registered reads as ``unknown change``, a fault of
+    the agent's own included until its module is imported, though ``conditioned`` leaves such a
+    one to the first call."""
 
     finding: int
     hunt: str
