@@ -9,7 +9,7 @@ The interface is versioned as `CHECK_INTERFACE_VERSION`, which is 1.
 
 ## What a check is
 
-A check is a function that takes one run and returns `None` when the run is fine, or one word
+A check is a plain function, not `async def`, that takes one run and returns `None` when the run is fine, or one word
 that names the failure. Break records the word as the failure kind `own:<word>`. The word is ASCII
 letters, digits, `_` and `-`.
 

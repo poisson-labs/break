@@ -95,6 +95,11 @@
   said `could not be loaded (0)` where `hunt` said `could not be loaded (SystemExit: 0)`, and that
   something "is not something that can be called" where `hunt` said what it is. Both now print the
   line `hunt` printed.
+- **An async check of your own is refused before any run (#103).** With `[fails] own` naming an
+  `async def`, `doctor` said `ready`, and `hunt` made ten runs, counted none of them and did not
+  say why. `doctor` now says `not ready` (exit 4) and `hunt` refuses (exit 1), in one line that
+  says how to wrap it. A strategy whose `propose` is async, which was refused only after the
+  control had run, is refused in the same place.
 
 ## 0.3.6 (2026-12-17)
 

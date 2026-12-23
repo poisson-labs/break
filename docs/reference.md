@@ -286,7 +286,9 @@ a verdict that rests on your check says so (`judged_by` is `your check`). A chec
 or returns anything else, makes the run not counted, and nothing it does to the view reaches
 the run. The stored run keeps the type of what it raised or returned and none of its text. A
 failure kind is kept as the check returned it, so return a word of your own and not one taken from
-the reply.
+the reply. An `async def` check is refused before any run, by `doctor` and by `hunt`: Break calls a
+plain function and reads what it returns, so name one that runs yours,
+`def check(run): return asyncio.run(my_check(run))`.
 
 ## The settings file
 
@@ -763,7 +765,8 @@ strategy = "my_app.search:FirstCalls"
 ```
 
 A path that cannot be loaded is one line, whatever went wrong: a module or a name that is not
-there, an import that raises, a class that needs arguments, a thing with no `propose`.
+there, an import that raises, a class that needs arguments, a thing with no `propose`, a `propose` that is
+`async def`.
 
 **A strategy of your own in a hunt taken up again.** Break keeps none of a strategy's state: it
 makes the strategy again and asks it the same questions in the same order. One whose proposals

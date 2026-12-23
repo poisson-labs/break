@@ -76,7 +76,8 @@ what the agent read or said; ``shown`` is the line with the text, for a terminal
 **The user's own check.** Named by its import path in ``own``, ``module:name``. It is called
 with one ``RunView`` and nothing else, only on a run every step above found ok. ``None`` means
 ok; a failure kind, a non-empty word of ASCII letters, digits, ``_`` and ``-``, fails the run as
-``own:<word>``. Anything else it returns, and anything it raises but ``KeyboardInterrupt``, is
+``own:<word>``. An async check is refused when it is loaded, since calling one runs none of it.
+Anything else it returns, and anything it raises but ``KeyboardInterrupt``, is
 an instrument error, and the run is not counted. A ``RunView`` is read-only at the top and in
 each call's ``args``; what it holds inside those is a private copy of the same kind of thing,
 made for that one call of the check, so nothing a check does reaches the run.
@@ -96,7 +97,14 @@ from types import MappingProxyType
 from typing import Any, cast
 
 from poisson_break import records
-from poisson_break.apply import RunOutOfTime, RunResult, Seen, Session, ToolRefused
+from poisson_break.apply import (
+    RunOutOfTime,
+    RunResult,
+    Seen,
+    Session,
+    ToolRefused,
+    _is_async,
+)
 from poisson_break.changes import Change, InstrumentError, ToolError, _kind_of, _text_of
 from poisson_break.changes import name as _name_of
 from poisson_break.interfaces import CHECK_INTERFACE_VERSION
@@ -518,6 +526,11 @@ def _check(path: str) -> Callable[..., Any]:
     if not callable(found):
         raise InstrumentError(f'your check, "{path}", is {_shown(found)}, not something that '
                               "can be called")
+    if _is_async(found):
+        raise InstrumentError(
+            f'your check, "{path}", is async, and Break calls a plain function and reads what it '
+            "returns: name a plain function that runs it, such as def check(run): return "
+            f"asyncio.run({attribute.rpartition('.')[2]}(run))")
     return cast(Callable[..., Any], found)
 
 

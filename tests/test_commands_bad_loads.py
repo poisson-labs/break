@@ -105,9 +105,21 @@ BAD: list[Any] = [
                  id="a check is not there"),
     pytest.param({"own": "mine:items"}, CHECK + '"mine:items", is a list, not something that can be called',
                  id="a check is a list"),
+    pytest.param({"own": "mine:acheck"},
+                 CHECK + '"mine:acheck", is async, and Break calls a plain function and reads what it returns: name a '
+                 "plain function that runs it, such as def check(run): return asyncio.run(acheck(run))",
+                 id="a check is async"),
+    pytest.param({"own": "mine:asks"},
+                 CHECK + '"mine:asks", is async, and Break calls a plain function and reads what it returns: name a '
+                 "plain function that runs it, such as def check(run): return asyncio.run(asks(run))",
+                 id="a check is an object with an async call"),
     pytest.param({"strategy": "exits:Search"},
                  'the strategy "exits:Search" could not be loaded: importing exits raised SystemExit: 0',
                  id="a strategy's module exits"),
+    pytest.param({"strategy": "mine:Search"},
+                 'the strategy "mine:Search" has an async propose, and Break calls a plain one and reads the proposals '
+                 "it returns: run the async one inside it, such as def propose(self, seen, budget, *, rng): return "
+                 "asyncio.run(self.search(seen, budget, rng=rng))", id="a strategy's propose is async"),
 ]
 
 
