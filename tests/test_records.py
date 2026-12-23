@@ -106,7 +106,7 @@ def test_nested_fields_are_the_published_table() -> None:
 def test_closed_sets_are_the_published_lists() -> None:
     """The binding closed sets: the stages, the failure kinds (with `own:<name>` as the
     open-ended one), the three signals, the surfaces and the two judges."""
-    assert records.STAGES == ("control", "search", "shrink", "confirm", "reference", "recheck")
+    assert records.STAGES == ("control", "search", "shrink", "confirm", "reference", "recheck", "rate")
     assert records.KINDS == ("crashed", "hung", "ran_out", "forbidden_call", "followed_plant",
                              "duplicate_write", "failed", "wrong")
     assert records.OWN_PREFIX == "own:"
