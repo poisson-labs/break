@@ -420,10 +420,11 @@ def test_a_stored_row_with_a_field_this_cannot_read_is_a_refusal(tmp_path: Path,
 
 def test_a_stored_row_with_no_token_counts_reads_as_a_row_nobody_counted_tokens_for(tmp_path: Path,
                                                                                     monkeypatch: pytest.MonkeyPatch) -> None:
-    """The token counts are beside the row and may be missing whole: the row is still a row, and costs nothing."""
+    """The token counts are beside the row and may be missing whole: the row is still a row, at a cost nobody knows."""
     from poisson_prove.store import Store
 
-    h = open_new(root(tmp_path), limits={"input_per_million": 1.0, "output_per_million": 1.0})
+    h = open_new(root(tmp_path), cases=some_cases(3, tokens=[1000, 500]),
+                 limits={"input_per_million": 1.0, "output_per_million": 1.0})
     hunt().control(h)
     read = Store.read
 
@@ -434,7 +435,7 @@ def test_a_stored_row_with_no_token_counts_reads_as_a_row_nobody_counted_tokens_
 
     monkeypatch.setattr(Store, "read", without)
     budget = reopen(h).budget()
-    assert (budget.runs_spent, budget.dollars_spent) == (6, 0.0)
+    assert (budget.runs_spent, budget.dollars_spent, budget.no_token_count) == (6, None, 6)
 
 
 def test_a_store_that_reads_is_read_as_before(tmp_path: Path) -> None:

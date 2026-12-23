@@ -707,12 +707,17 @@ def _unclassed(stop: Any) -> list[str]:
 def _stopped(call: _Call, settings: Settings, hunt: Any, stop: Any, verb: str,
              resume: str) -> look.Stopped:
     """A stage that stopped short, as a result: the runs module's own line, then, for a tool
-    nobody classed, the ``init`` command that classes it off, then the command that goes on
-    with the same hunt; exit 3."""
+    nobody classed, the ``init`` command that classes it off, or, for an agent that gives no
+    token count, the command that starts a new hunt, then the command that goes on with the
+    same hunt; exit 3."""
     nexts: list[str] = []
     tools = _unclassed(stop)
     if tools:
         nexts.append(_classing_line(call, settings, hunt.cases, tools))
+    if getattr(stop, "reason", "") == "no token count":
+        # this hunt's runs hold no count to price by, so an agent mended to give one needs a
+        # new hunt; the line after goes on with this one, once the settings hold no prices
+        nexts.append(_ours(call.prog, "hunt"))
     nexts.append(resume)
     data: dict[str, Any] = {"hunt": hunt.name, "reason": str(getattr(stop, "reason", "")),
                             "arm": str(getattr(stop, "arm", "")),
@@ -858,6 +863,19 @@ def _priced(settings: Settings) -> bool:
     return settings.limits.input_per_million is not None and settings.limits.dollars is not None
 
 
+def _spent_text(settings: Settings, spent: Any) -> str:
+    """What a hunt's runs cost, after its count of runs: nothing without prices. A total that
+    holds runs with no token count says how many, since each is in it at an estimate, and one
+    nobody could price is unknown."""
+    if not _priced(settings):
+        return ""
+    silent = f"{_n(spent.no_token_count, 'run')} gave no token count"
+    if spent.dollars_spent is None:
+        return f" (cost unknown: {silent})"
+    total = look.fmt_dollars(spent.dollars_spent)
+    return f" (at least {total}: {silent})" if spent.no_token_count else f" ({total})"
+
+
 def _tools_text(settings: Settings) -> str:
     said = []
     for tool in settings.tools:
@@ -977,7 +995,7 @@ def _hunt(call: _Call) -> int:
             if _priced(settings):
                 # its control has run, so what is left is priced at what one control run cost, as
                 # confirm prices a stage
-                if measured is not None and measured.dollars_per_run is not None:
+                if measured is not None:
                     estimate, source = _spend_estimate(settings, measured, left)
                     data["dollars"] = _spend_dollars(settings, measured, left)
             elif measured is not None and measured.seconds_per_run is not None:
@@ -1243,12 +1261,12 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, stage
     from poisson_break.search import coverage
 
     spent = hunt.budget()
-    money = (f" ({look.fmt_dollars(spent.dollars_spent)})"
-             if _priced(settings) and spent.dollars_spent is not None else "")
+    money = _spent_text(settings, spent)
     control_text = (f"{_n(summary.runs, 'run')} · {look.fmt_count(summary.failed)} "
                     f"failed ({_rate(summary.rate)})")
-    if summary.dollars_per_run is not None and _priced(settings):
-        control_text += f" · {look.fmt_dollars(summary.dollars_per_run)} a run"
+    if _priced(settings):
+        control_text += (" · cost unknown" if summary.dollars_per_run is None else
+                         f" · {look.fmt_dollars(summary.dollars_per_run)} a run")
     if summary.set_aside:
         count = len(summary.set_aside)
         fails = "case fails" if count == 1 else "cases fail"
@@ -1315,6 +1333,8 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, stage
                           "pairs_untried": cover.pairs_untried},
         "wrote": wrote,
     }
+    if spent.no_token_count:
+        data["no_token_count"] = spent.no_token_count
     if found:
         return look.Result("found", f"{_n(len(found), 'candidate')} in "
                                     f"{_n(spent.runs_spent, 'run')}{money}",
@@ -1492,7 +1512,8 @@ def _confirm(call: _Call) -> int:
 
 def _spend_dollars(settings: Settings, summary: Any, runs: int) -> float | None:
     """What the estimate puts in dollars, as a number: the runs at what the control stage
-    measured one to cost; ``None`` without prices or before the control has run."""
+    measured one to cost; ``None`` without prices, before the control has run, and when no run
+    of the control gave a token count."""
     if summary is not None and _priced(settings) and summary.dollars_per_run is not None:
         return float(runs * summary.dollars_per_run)
     return None
@@ -1504,6 +1525,9 @@ def _spend_estimate(settings: Settings, summary: Any, runs: int) -> tuple[str, s
         return (f"about {look.fmt_dollars(runs * summary.dollars_per_run)} for "
                 f"{_n(runs, 'run')}",
                 f"the control stage's {look.fmt_dollars(summary.dollars_per_run)} a run")
+    if _priced(settings):
+        return (f"{_n(runs, 'run')}, cost unknown",
+                "the control stage, where no run gave a token count")
     if summary.seconds_per_run is not None:
         return (f"{_n(runs, 'run')}, about "
                 f"{look.fmt_duration(runs * summary.seconds_per_run)}; no prices, so no dollars",

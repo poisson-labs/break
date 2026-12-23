@@ -30,6 +30,7 @@ from tests.hunt_support import (
     rows,
     settings_for,
     some_cases,
+    stopped,
     targets,
     told,
 )
@@ -243,17 +244,17 @@ def test_a_planted_word_in_a_plain_targets_reply_is_seen_only_if_the_reply_is_ha
 
 def test_a_plain_targets_tokens_are_what_its_episodes_meta_says(tmp_path: Path) -> None:
     """`tokens_in` and `tokens_out`. They price the run and are held to `max_tokens`; a target that hands
-    none over costs nothing and is over no allowance."""
+    none over is over no allowance, and with a cap in dollars it stops the hunt, which cannot hold it."""
     over: dict[str, Any] = {"fails": {"max_tokens": 1000}, "limits": {"input_per_million": 1.0,
                                                                      "output_per_million": 2.0}}
     cases = some_cases(2, tokens=[1000, 500])
     said = plain_hunt(tmp_path / "said", cases, **over)
     silent = plain_hunt(tmp_path / "silent", cases, entry=BARE, **over)
-    for h in (said, silent):
-        hunt().control(h)
+    hunt().control(said)
+    assert stopped(lambda: hunt().control(silent)).reason == "no token count"
     assert said.budget().dollars_spent == pytest.approx(4 * 0.002)
     assert {record(r).failure.signals.over_budget for r in rows(said, "control")} == {1}
-    assert silent.budget().dollars_spent == 0
+    assert silent.budget().dollars_spent is None
     assert {record(r).failure.signals.over_budget for r in rows(silent, "control")} == {0}
 
 
