@@ -33,15 +33,28 @@ before anything is run, and what is wrong is a ``MixError``: one line that names
   ``version``, ``document``, ``inputs`` and ``rule``. They are carried as written. The one rule,
   ``share_when_called``, counts calls, and how much of the time a tool is flaky is not a count of
   calls, so such a file holds no by-rate change.
+
+**What a name does.** ``CATALOGUE_VERSION`` is the number of what the catalogue's names do to an
+agent. It goes up when anything an agent can read or meet from a name that is already there
+changes: a fault's error or its words, a planted text, a delay, a returned value, the calls a
+by-rate change lands on, what a call number counts, or how a name is written. It does not go up
+when a name is added, or when the words of Break's own screens and refusals change.
+
+``changes_digest`` names a condition by its changes, not by its name: the same digest for the same
+changes, in any order, whether or not they landed. It is how a stored run finds its condition in a
+mix.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import os
 import re
 import tomllib
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePath
 from typing import Any
@@ -61,13 +74,22 @@ from poisson_break.settings import (
 
 __all__ = [
     "SCHEMA",
+    "CATALOGUE_VERSION",
     "MixError",
     "load",
     "loads",
+    "changes_digest",
 ]
 
 SCHEMA = "poisson_break.distribution/1"
 """The published shape's name: the first key of a mix file and of the document made from it."""
+
+CATALOGUE_VERSION = 1
+"""The number of what the catalogue's names do to an agent. Raise it when a name that is already
+there comes to do anything else."""
+
+_CHANGES_SCHEMA = "poisson_break.changes/1"
+_CHANGE_KEYS = ("surface", "tool", "fault", "call")
 
 _NO_CHANGE = "no change"
 """How a mix file writes the condition that changes nothing. The empty name is the same."""
@@ -309,6 +331,45 @@ def _weight(key: str, written: object) -> int:
 
 
 # ---------------------------------------------------------------------------
+# the digest of a condition's changes
+# ---------------------------------------------------------------------------
+
+
+def changes_digest(changes: Sequence[Mapping[str, object]]) -> str:
+    """The SHA-256, in lower-case hex, of what a condition changes. ``changes`` is the list a run's
+    record holds under ``condition``: one mapping for each change. Its surface, tool, fault and
+    call are read; whether the change landed, and on which call, is passed over. A change written
+    twice counts once, the order does not matter, and no change is the empty list.
+
+    Anything else is a ``TypeError``: a condition's name, a list of texts, a mapping without one
+    of the four, or one of the four that is neither text nor ``None``."""
+    if isinstance(changes, str | bytes) or not isinstance(changes, Sequence):
+        raise TypeError("changes are the list a run's record holds, not "
+                        f"{type(changes).__name__}")
+    held: dict[str, list[object]] = {}
+    for change in changes:
+        if not isinstance(change, Mapping) or not all(key in change for key in _CHANGE_KEYS):
+            raise TypeError("a change is a mapping with surface, tool, fault and call, as a run's "
+                            "record holds one")
+        four = [change[key] for key in _CHANGE_KEYS]
+        if not all(value is None or isinstance(value, str) for value in four):
+            raise TypeError("a change's surface, tool, fault and call are each text or None")
+        held[_ascii_json(four)] = four
+    return _sha256(_ascii_json({"changes": [held[text] for text in sorted(held)],
+                                "schema": _CHANGES_SCHEMA}))
+
+
+def _ascii_json(value: object) -> str:
+    """The one JSON text of a value: keys sorted, no space outside a string, and every character
+    past ASCII as its escape."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("ascii")).hexdigest()
+
+
+# ---------------------------------------------------------------------------
 # the document
 # ---------------------------------------------------------------------------
 
@@ -316,8 +377,8 @@ def _weight(key: str, written: object) -> int:
 def _document(weights: Iterable[tuple[Condition, int]], *, kind: str, name: str | None,
               file: str | None, source: Mapping[str, Any]) -> dict[str, Any]:
     """The one document of a mix, from its conditions and their weights as whole numbers."""
-    named = {_name_of(condition): weight for condition, weight in weights}
-    shared = math.gcd(*named.values())
+    named = {_name_of(condition): (condition, weight) for condition, weight in weights}
+    shared = math.gcd(*(weight for _, weight in named.values()))
     return {
         "schema": SCHEMA,
         "over": "condition",
@@ -325,8 +386,10 @@ def _document(weights: Iterable[tuple[Condition, int]], *, kind: str, name: str 
         "kind": kind,
         "name": name,
         "file": file,
-        "total": str(sum(named.values()) // shared),
-        "entries": [{"condition": condition, "weight": str(named[condition] // shared),
-                     "source": source["kind"]} for condition in sorted(named)],
+        "total": str(sum(weight for _, weight in named.values()) // shared),
+        "entries": [{"condition": text, "weight": str(weight // shared),
+                     "changes": changes_digest([asdict(change) for change in condition.changes]),
+                     "source": source["kind"]} for text, (condition, weight) in sorted(
+                         named.items(), key=lambda one: one[0])],
         "sources": [dict(source)],
     }
