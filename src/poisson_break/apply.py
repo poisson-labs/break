@@ -112,6 +112,8 @@ from poisson_break.changes import (
     NeedsAdapter,
     Result,
     ToolError,
+    _kind_of,
+    _text_of,
     applies,
     check_capabilities,
     parse,
@@ -320,7 +322,7 @@ def _shown(value: object) -> str:
 
 
 def _one_line(wrong: BaseException) -> str:
-    text = " ".join(str(wrong).split())
+    text = _text_of(wrong)
     return f"{type(wrong).__name__}: {text}" if text else type(wrong).__name__
 
 
@@ -503,8 +505,9 @@ class _Real:
             try:
                 value = self._stand_in(**self._args)
             except Exception as wrong:
-                raise InstrumentError(f'the stand-in for "{self._tool}" raised '
-                                      f"{_one_line(wrong)}") from wrong
+                raised = f'the stand-in for "{self._tool}" raised '
+                raise InstrumentError(f"{raised}{_one_line(wrong)}",
+                                      kept=f"{raised}{type(wrong).__name__}") from wrong
         else:
             try:
                 value = self._real()
@@ -740,15 +743,18 @@ class Session:
             raise stopped
         if not isinstance(tool, str):
             raise self._stop(InstrumentError(
-                f"a tool is called by its name, not by {_shown(tool)}"))
+                f"a tool is called by its name, not by {_shown(tool)}",
+                kept=f"a tool is called by its name, not by {_kind_of(tool)}"))
         if not isinstance(args, Mapping):
-            raise self._stop(InstrumentError(
-                f'the arguments of a call of "{tool}" are {_shown(args)}, not a mapping of '
-                "their names to their values"))
+            said = f'the arguments of a call of "{tool}" are'
+            rest = "not a mapping of their names to their values"
+            raise self._stop(InstrumentError(f"{said} {_shown(args)}, {rest}",
+                                             kept=f"{said} {_kind_of(args)}, {rest}"))
         if not callable(real):
-            raise self._stop(InstrumentError(
-                f'a call of "{tool}" came with {_shown(real)} to run the real tool, not '
-                "something that can be called"))
+            said = f'a call of "{tool}" came with'
+            rest = "to run the real tool, not something that can be called"
+            raise self._stop(InstrumentError(f"{said} {_shown(real)} {rest}",
+                                             kept=f"{said} {_kind_of(real)} {rest}"))
         if self._deadline is not None and time.monotonic() >= self._deadline:
             raise self._stop(self._out_of_time())
         if classed is None:
@@ -820,8 +826,9 @@ class Session:
                     seed=self._seed, previous=self._held(tool), marker=self._marker)
                 generator = _generator(self._seed, tool, number, text)
             except Exception as wrong:
-                raise InstrumentError(f'the call of "{tool}" could not be handed to "{text}" '
-                                      f"({_one_line(wrong)})") from wrong
+                said = f'the call of "{tool}" could not be handed to "{text}"'
+                raise InstrumentError(f"{said} ({_one_line(wrong)})",
+                                      kept=f"{said} ({type(wrong).__name__})") from wrong
             return run_fault(fault, context, real=runner, params=parameters, rng=generator)
         except InstrumentError as wrong:
             if wrong is runner.own:
@@ -898,7 +905,8 @@ class Session:
             raise stopped
         if not isinstance(case, Mapping):
             raise self._stop(InstrumentError(
-                f"a case is the mapping of its line, not {_shown(case)}"))
+                f"a case is the mapping of its line, not {_shown(case)}",
+                kept=f"a case is the mapping of its line, not {_kind_of(case)}"))
         try:
             seen: dict[str, Any] = copy.deepcopy(dict(case))
         except Exception:
@@ -919,8 +927,9 @@ class Session:
                     if acted[index]:
                         seen["turns"] = script
             except Exception as wrong:
-                broke = InstrumentError(f'"{self._names[index]}" could not be applied to the '
-                                        f"case ({_one_line(wrong)})")
+                said = f'"{self._names[index]}" could not be applied to the case'
+                broke = InstrumentError(f"{said} ({_one_line(wrong)})",
+                                        kept=f"{said} ({type(wrong).__name__})")
                 broke.__cause__ = wrong
                 break
         if broke is not None:

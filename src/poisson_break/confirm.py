@@ -320,8 +320,9 @@ class Replayed:
     kind: str | None
     calls: tuple[records.Call, ...]
     error: str | None = None
-    """For a run that was not counted, its one line of error, the line a stored row of it
-    carries; ``None`` for a run that was counted."""
+    """For a run that was not counted, its one line of error in full: the line a stored row of it
+    carries, with the text of an error or of what was handed back, which a stored row leaves
+    out. ``None`` for a run that was counted."""
 
 
 @dataclass(frozen=True, kw_only=True)

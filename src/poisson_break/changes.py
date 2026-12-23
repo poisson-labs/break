@@ -164,7 +164,34 @@ class UnknownFault(ChangeError):
 
 class InstrumentError(Exception):
     """Break's own failure, or a fault's: never a tool fault the agent sees, never an agent
-    failure. A run that ends here is not counted."""
+    failure. A run that ends here is not counted.
+
+    The message is the line shown while the run is made. ``kept`` is the line the stored run
+    holds in its place, for a message that quotes something the run held, such as a tool's
+    result in a fault's own error: it says the same with a type where the message has the text.
+    With none given the stored run holds the message itself, so a way in that raises one with
+    text of the agent's in it gives ``kept`` too."""
+
+    def __init__(self, *args: object, kept: str | None = None) -> None:
+        super().__init__(*args)
+        self.kept = kept
+
+
+def _kind_of(value: object) -> str:
+    """What a value is, by its type alone and none of what it holds: ``a str``, ``an int``,
+    ``None``. For the line a stored run keeps."""
+    if value is None:
+        return "None"
+    word = type(value).__name__
+    return f"{'an' if word[:1].lower() in tuple('aeiou') else 'a'} {word}"
+
+
+def _text_of(wrong: BaseException) -> str:
+    """An error's own text on one line, and nothing for one that cannot give its text."""
+    try:
+        return " ".join(str(wrong).split())
+    except Exception:
+        return ""
 
 
 # ---------------------------------------------------------------------------
@@ -897,8 +924,8 @@ def run_fault(fault: Fault, call: CallContext, *, real: Callable[[], Any],
     except Exception as wrong:
         if counted.raised is not None and wrong is counted.raised:
             raise
-        raise InstrumentError(
-            f'the fault "{fault.name}" raised {type(wrong).__name__}: {wrong}') from wrong
+        raised = f'the fault "{fault.name}" raised {type(wrong).__name__}'
+        raise InstrumentError(f"{raised}: {_text_of(wrong)}", kept=raised) from wrong
     if counted.raised is not None:
         raise counted.raised
     expected = 1 if fault.real_runs else 0
@@ -911,18 +938,22 @@ def run_fault(fault: Fault, call: CallContext, *, real: Callable[[], Any],
         delay = outcome.delay
         if (isinstance(delay, bool) or not isinstance(delay, int | float)
                 or not math.isfinite(delay) or delay < 0):
-            raise InstrumentError(f'the fault "{fault.name}" states a delay of {_shown(delay)}, '
-                                  "not a number of seconds of 0 or more")
+            rest = "not a number of seconds of 0 or more"
+            raise InstrumentError(
+                f'the fault "{fault.name}" states a delay of {_shown(delay)}, {rest}',
+                kept=f'the fault "{fault.name}" states as its delay {_kind_of(delay)}, {rest}')
         return outcome
     if isinstance(outcome, ToolError):
         if not isinstance(outcome.kind, str) or not outcome.kind:
             raise InstrumentError(f'the fault "{fault.name}" returned an error with no kind')
         if not isinstance(outcome.message, str):
-            raise InstrumentError(f'the fault "{fault.name}" returned an error whose message is '
-                                  f"{_shown(outcome.message)}, not text")
+            said = f'the fault "{fault.name}" returned an error whose message is '
+            raise InstrumentError(f"{said}{_shown(outcome.message)}, not text",
+                                  kept=f"{said}{_kind_of(outcome.message)}, not text")
         return outcome
-    raise InstrumentError(f'the fault "{fault.name}" returned {_shown(outcome)}, not a Result or '
-                          "a ToolError")
+    said = f'the fault "{fault.name}" returned '
+    raise InstrumentError(f"{said}{_shown(outcome)}, not a Result or a ToolError",
+                          kept=f"{said}{_kind_of(outcome)}, not a Result or a ToolError")
 
 
 # ---------------------------------------------------------------------------

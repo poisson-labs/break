@@ -73,6 +73,18 @@
   later write now counts only when it was sent after the agent was handed the loss; one sent again
   after it still counts. `Seen` in `poisson_break.apply` gains `sent` and `answered`, which say
   when. Nothing new is stored, and a stored run keeps the kind it was given.
+- **The store keeps no text from a check's error (#101).** The one line on a stored run that was
+  not counted held the text of the error your own check raised, or the text it returned, and that
+  often quotes the agent's reply. The same line held the reply itself when a target handed back
+  text and not an `Episode`, and the text of an error from a stand-in or a fault of your own. It
+  stayed on your own disk, in the hunt's `store/`, and the reference said it was not there. The
+  store now keeps the type and none of the text: `your check raised ValueError`. The text shows on
+  the terminal instead: a hunt that stops because its runs could not be counted now says why the
+  last one was not, and `replay` prints the line in full. A hunt made before this keeps the lines it
+  has; delete its folder to drop them. `Verdict` and `FinishedRun` in `poisson_break.checks` gain
+  `shown`, and `InstrumentError` gains `kept`, for a way in of your own.
+- **An error that cannot give its own text no longer ends the hunt.** A check that raised one was
+  an unexpected failure inside Break (exit 3); its run is now one that was not counted.
 
 ## 0.3.6 (2026-12-17)
 
