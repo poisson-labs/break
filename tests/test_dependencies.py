@@ -188,7 +188,7 @@ def test_breaks_prove_floor_is_0_7_1() -> None:
     ("poisson_prove.store", ("Store", "StoreError", "EpisodeRecord", "RunManifest", "config_hash")),
     ("poisson_prove.executor", ("plan", "Plan")),
     ("poisson_prove.sampler", ("SweepSpec",)),
-    ("poisson_prove.stats", ("bh", "holm")),
+    ("poisson_prove.stats", ("bh", "holm", "wilson")),
 ])
 def test_prove_store_planner_sampler_and_adjustment_import_from_public_modules(module: str,
                                                                                names: tuple[str, ...]) -> None:
@@ -207,7 +207,8 @@ def test_the_import_test_names_every_prove_name_the_package_imports() -> None:
     import ast
 
     held = {("poisson_prove", "Episode"), ("poisson_prove.executor", "plan"), ("poisson_prove.executor", "Plan"),
-            ("poisson_prove.sampler", "SweepSpec"), ("poisson_prove.stats", "bh"), ("poisson_prove.stats", "holm")}
+            ("poisson_prove.sampler", "SweepSpec"), ("poisson_prove.stats", "bh"), ("poisson_prove.stats", "holm"),
+            ("poisson_prove.stats", "wilson")}
     held |= {("poisson_prove.store", n) for n in ("Store", "StoreError", "EpisodeRecord", "RunManifest", "config_hash")}
     found = set()
     for path in sorted((REPO / "src" / "poisson_break").rglob("*.py")):
