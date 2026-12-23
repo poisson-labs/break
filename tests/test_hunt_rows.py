@@ -504,7 +504,7 @@ PUBLISHED = """\
 poisson_break:
   schema:      "poisson_break.run/1"
   hunt:        the hunt's name
-  stage:       control | search | shrink | confirm | reference | recheck
+  stage:       control | search | shrink | confirm | reference | recheck | rate
   arm:         the arm's name, <hunt>-<arm>
   case:        the case's id
   condition:
