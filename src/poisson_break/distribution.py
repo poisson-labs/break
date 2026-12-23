@@ -54,6 +54,13 @@ when a name is added, or when the words of Break's own screens and refusals chan
 ``changes_digest`` names a condition by its changes, not by its name: the same digest for the same
 changes, in any order, whether or not they landed. It is how a stored run finds its condition in a
 mix.
+
+**The draw.** A rate runs one case under one condition for each draw. ``draw`` says which: the
+condition by its weight, and the case with an equal chance for each, the two apart from each other.
+Both come from a hash of the seed, the rate's number and the draw's own number, so a draw is the
+same on every machine and does not move with any other draw, with how many are planned, or with
+what a run came to. ``plan`` lists the draws a rate makes. A pair that is drawn again is run again
+and counted again: leaving it out would bias the rate.
 """
 
 from __future__ import annotations
@@ -64,9 +71,11 @@ import math
 import os
 import re
 import tomllib
+from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
+from itertools import accumulate
 from pathlib import PurePath
 from typing import Any
 
@@ -92,6 +101,8 @@ __all__ = [
     "default",
     "canonical_text",
     "changes_digest",
+    "draw",
+    "plan",
 ]
 
 SCHEMA = "poisson_break.distribution/1"
@@ -449,3 +460,46 @@ def _document(weights: Iterable[tuple[Condition, int]], *, kind: str, name: str 
     }
     document["id"] = _sha256(canonical_text(document))
     return document
+
+
+# ---------------------------------------------------------------------------
+# the draw
+# ---------------------------------------------------------------------------
+
+
+def draw(document: Mapping[str, Any], *, seed: int, number: int, k: int, cases: int
+         ) -> tuple[str, int]:
+    """Draw ``k`` of the rate numbered ``number`` under ``seed``: the canonical name of the
+    condition, and the place of the case among the hunt's ``cases``, from 0. Draws and rates are
+    counted from 1."""
+    return _drawn(*_running(document), seed=seed, number=number, k=k, cases=cases)
+
+
+def plan(document: Mapping[str, Any], *, seed: int, number: int, draws: int, cases: int
+         ) -> list[tuple[str, int]]:
+    """The runs a rate of ``draws`` draws makes, in order: draw 1 to draw ``draws``, each as
+    ``draw`` gives it, a pair that comes again among them."""
+    names, upto = _running(document)
+    return [_drawn(names, upto, seed=seed, number=number, k=k, cases=cases)
+            for k in range(1, draws + 1)]
+
+
+def _running(document: Mapping[str, Any]) -> tuple[list[str], list[int]]:
+    """The conditions in the document's order, and the sum of the weights up to each."""
+    entries = document["entries"]
+    return ([entry["condition"] for entry in entries],
+            list(accumulate(int(entry["weight"]) for entry in entries)))
+
+
+def _drawn(names: Sequence[str], upto: Sequence[int], *, seed: int, number: int, k: int,
+           cases: int) -> tuple[str, int]:
+    if number < 1 or k < 1 or cases < 1:
+        raise ValueError("rates and draws are counted from 1, and a draw needs a case: this is "
+                         f"draw {k} of rate {number} on {cases} cases")
+    place = _hashed(f"{seed}-rate-{number}-{k}-condition") % upto[-1]
+    return names[bisect_right(upto, place)], _hashed(f"{seed}-rate-{number}-{k}-case") % cases
+
+
+def _hashed(text: str) -> int:
+    """A text's SHA-256 as one whole number, its most significant byte first."""
+    return int.from_bytes(hashlib.sha256(text.encode("ascii")).digest(), "big")
