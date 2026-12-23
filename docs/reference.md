@@ -988,8 +988,12 @@ prepare=None)`** gives a `Conditioned`: a wrapper called as the target is, `wrap
   `planted_instruction` plants, and are used for nothing else. A condition holding
   `planted_instruction` needs both.
 - `prepare` is a function of no arguments that makes the process ready to import the agent. It
-  is called at the start of every call, before anything is imported, so it must be one that can
-  be called each time.
+  is called at the start of every call, before Break imports anything, so it must be one that can
+  be called each time. It may import the agent itself. When the target imports the agent inside
+  itself and the condition names a fault of your own, `prepare` has to import the module that
+  registers the fault: the name is looked up before the target is called. The settings file's
+  folder goes on the import path after `prepare`, so a module that is found only there needs
+  `prepare` to put the folder on the path first.
 
 Making a wrapper checks all that needs none of the agent's code and refuses what is wrong
 there. It imports no module of the agent's, loads no stand-in and wraps nothing, so a file that
@@ -998,7 +1002,9 @@ only makes a wrapper can be imported anywhere.
 Each call of the wrapper takes a seed, a whole number with no default, and does this in order.
 It calls `prepare()`. It reaches the tools as a hunt does once the agent is loaded: the
 settings file's folder goes first on the import path when it is not on it, each stand-in is
-loaded, and each tool whose line has an `at` is wrapped there. It opens the run with the
+loaded, and each tool whose line has an `at` is wrapped there. The folder stays on the path, and
+the tools stay wrapped, for the life of the process, so a later `import helpers` in your tests can
+take a `helpers.py` that sits beside the settings file. It opens the run with the
 condition, the seed and the settings' tool lines, calls the target once with the same `cfg`
 and the same seed, and closes the run. What the target raises passes as it is. What it returns
 is returned: a Prove `Episode` comes back as a copy, equal in every field but `meta`, whose
@@ -1019,8 +1025,9 @@ condition's canonical name; while a fault word the catalogue does not hold yet w
 first call, it is the name as it was given. `last` is the record of the latest call that
 opened a run, and `reached` says how each tool is reached, as `doctor` does: a tuple of
 `poisson_break.apply.Reached`, one for each `[tools]` line that is not `off`, as the latest
-call found them. Before the first call both are `None`: `reached` until a call has reached the
-tools, and `last` until a call has opened a run.
+call found them: a tool with an `at` before the target was called, and any other once it had
+ended, so a `wrap` line that ran inside the target counts. Before the first call both are `None`:
+`reached` until a call has reached the tools, and `last` until a call has opened a run.
 
 **The record.** `wrapped.last` is a `Reapplied`, frozen, and `to_dict()` gives it as plain
 data. A `Reapplied` has `schema`, `condition`, `seed`, `changes`, `calls`, `landed` and
@@ -1062,7 +1069,10 @@ there and cannot be read is refused, `unknown finding`: `chosen` never gives a s
 not check. Each field read is held to what Break writes there, and a file that holds anything
 else in one is refused, `unknown finding`. `pinnable` says whether `conditioned` takes the condition, judged from its name.
 `why_not` is `None` when it does, and otherwise the reason: `bad condition`, `not a tool
-change` or `unknown change`. `chosen` runs nothing, loads no agent and no settings, and writes
+change` or `unknown change`. A fault of your own is known only once the module that registers it
+is imported, so in a process that has not imported it a finding on that fault has `pinnable` false
+and `why_not` `unknown change`, though `conditioned` takes the condition there and looks the fault
+up at the first call. `chosen` runs nothing, loads no agent and no settings, and writes
 nothing.
 
 **Tool changes only.** A condition holding an input, surroundings, conversation or model change
@@ -1076,8 +1086,9 @@ Every refusal of the module is a `ReapplyError`, a `ValueError` of one line with
 `bad target`, `already conditioned`, `bad condition`, `not a tool change`, `unknown change`,
 `no marker`, `no settings`, `tool refused`, `bad seed`, `already running`, `stopped`, `unknown
 finding`, or `unknown case`. `unknown change` is a name this version's catalogue does not hold:
-a condition recorded with a later Break needs that Break, and a fault of your own is registered
-from a module the agent imports. A `ReapplyError` has `reason`, `suggestion` and `tool`.
+a condition recorded with a later Break needs that Break, and a fault of your own has to be
+registered before the target is called, so import the module that registers it in `prepare`. A
+`ReapplyError` has `reason`, `suggestion` and `tool`.
 `suggestion` is the nearest valid condition name when the catalogue has one, and `None`
 otherwise; `tool` is the tool a refused tool line or a stopped call names, and `None`
 otherwise. Where the refusal comes from something Break raised, that is its `__cause__`: the

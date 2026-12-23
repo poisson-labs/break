@@ -125,6 +125,18 @@ def test_last_and_reached_are_none_before_the_first_call_and_set_after_it(tmp_pa
     assert "Before the first call both are `None`" in _section()
 
 
+def test_the_page_says_prepare_registers_a_fault_of_your_own_and_when_reached_is_found() -> None:
+    section = _section()
+    assert ("When the target imports the agent inside itself and the condition names a fault of your own, `prepare` "
+            "has to import the module that registers the fault") in section
+    assert "so import the module that registers it in `prepare`" in _sentence("`unknown change` is a name")
+    assert "so a `wrap` line that ran inside the target counts" in _sentence("as the latest call found them")
+
+
+def test_the_page_says_the_settings_folder_stays_on_the_import_path() -> None:
+    assert "The folder stays on the path, and the tools stay wrapped, for the life of the process" in _section()
+
+
 # ---------------------------------------------------------------------------
 # the record
 # ---------------------------------------------------------------------------
@@ -179,6 +191,11 @@ def test_the_page_gives_why_not_s_words_and_seed_from_s_none() -> None:
     assert re.findall(r"`([a-z ]+)`", _sentence("`why_not` is `None` when it does, and otherwise the reason:")) \
         == WHY_NOT
     assert "With no seed, `seed` and `seed_from` are both `None`" in _section()
+
+
+def test_the_page_says_when_a_finding_on_a_fault_of_your_own_is_not_pinnable() -> None:
+    assert ("in a process that has not imported it a finding on that fault has `pinnable` false and `why_not` `unknown "
+            "change`, though `conditioned` takes the condition there") in _section()
 
 
 @pytest.mark.parametrize(("condition", "why_not"), [

@@ -95,6 +95,24 @@
   never awaited" warning. `doctor` now says `not ready` and `hunt`, `confirm`, `replay` and
   `recheck` refuse before any run, in one line that says Break calls a plain function and how
   to wrap an async one. `load_target` and `RolloutTarget` raise `HuntError` for it.
+- **`conditioned` says how to put back a fault of your own (#94).** A target that imports the agent
+  inside itself had such a fault refused on every call, `unknown change`, in a line that asked for
+  what was already so. The refusal and the reference now say what works: import the module that
+  registers the fault in `prepare`. `reached` is also right after the first call of such a target,
+  where it said `not seen` of a tool a `wrap` line reaches until the second.
+- **A finding file that cannot be read is refused with the reason (#95).** `chosen` said "could not
+  be read as text" of a file you may not read, of a folder and of a file in another encoding alike.
+  The line now says which: `could not be read (Permission denied)`, `(Is a directory)`, or `(line 4
+  is not text in UTF-8)`. A file that is not TOML is refused with its line and column. It is still
+  `unknown finding`, and the line holds nothing of what the file holds.
+- **A refusal of `conditioned` names the change you wrote (#96).** With a fault Break does not hold
+  yet on a tool the settings do not class, the cause of the refusal, which a traceback prints
+  first, named another change, with `error` in the fault's place. The cause and its `change` now
+  hold the name as written. A name with a mistyped start, such as `tools:lookup_order#0=timeout`,
+  is refused in a line that lists what a change starts with. The reasons are the same.
+- **A re-applied run no longer needs the folder the process started in.** Under `python -c` or an
+  interactive Python whose folder had been deleted, every call of a `Conditioned` raised a bare
+  `FileNotFoundError`. It now runs.
 - **Two writes sent at once are no longer a duplicate write (#100).** When an agent sent the same
   write twice at the same moment, from two threads say, and the first one's reply was then lost,
   Break called the run `duplicate_write`, though the second was sent before anything was lost. A
