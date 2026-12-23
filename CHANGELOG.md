@@ -85,6 +85,12 @@
   `shown`, and `InstrumentError` gains `kept`, for a way in of your own.
 - **An error that cannot give its own text no longer ends the hunt.** A check that raised one was
   an unexpected failure inside Break (exit 3); its run is now one that was not counted.
+- **A stand-in's module that exits is refused (#102).** When the module a `stand_in` names called
+  `sys.exit()` as it was imported, `doctor` and `hunt` printed nothing and ended with that
+  module's exit code, so with `sys.exit(0)` a CI step on `doctor` passed though nothing was
+  checked, and a program that called `conditioned` was ended on the spot. `doctor` now says `not
+  ready` (exit 4), `hunt` refuses (exit 1), and `conditioned` raises as it does for any stand-in
+  that cannot be loaded.
 
 ## 0.3.6 (2026-12-17)
 

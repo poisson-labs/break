@@ -346,7 +346,10 @@ def _stand_in(tool: str, path: object) -> Callable[..., Any]:
         found: Any = importlib.import_module(module_name)
         for part in attribute.split("."):
             found = getattr(found, part)
-    except Exception as wrong:
+    except KeyboardInterrupt:
+        raise
+    except BaseException as wrong:
+        # A module that exits while it is imported is one that did not load.
         raise ToolRefused(f'the stand-in for "{tool}", "{path}", could not be loaded '
                           f"({_one_line(wrong)})", tool=tool) from wrong
     if not callable(found):
