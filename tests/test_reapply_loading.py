@@ -16,6 +16,10 @@ Invariants held here (each case in a fresh child, on the system under `src/`):
            no module that is loaded, the first call is `unknown change`, its line holding the installed version, the
            target never called; `chosen` on a finding with that name, in a process that has not imported the module,
            gives `pinnable` false, `unknown change`.
+
+Held here too, of an agent that the target imports inside itself: a fault of its own is refused at every call, in a line
+that says to import the module that registers it in `prepare`, and with that the same agent runs; and `reached` is right
+after the first call, however the target ended, with a tool that has an `at` line not asked for again.
 """
 
 from __future__ import annotations
@@ -26,6 +30,18 @@ from typing import Any
 import pytest
 
 from tests.reapply_support import SHOW_REFUSAL, child, finding_text, prepare_source, write_src
+
+# One tool a `wrap` line reaches, above one an `at` line does.
+SRC_SETTINGS_ONE_OF_EACH = '''version = 1
+
+[target]
+kind = "rollout"
+entry = "my_app.agent:run"
+
+[tools]
+check_stock = "read"
+lookup_order = { class = "read", at = "my_app.tools:lookup_order" }
+'''
 
 ONE = "tool:lookup_order#1=timeout"
 
@@ -228,3 +244,125 @@ got = chosen({str(path)!r})
 print(json.dumps([got.pinnable, got.why_not, got.condition]))
 ''', cwd=tmp_path)
     assert out == [False, "unknown change", OWN_CANONICAL]
+
+
+# ---------------------------------------------------------------------------
+# an agent imported inside the target
+# ---------------------------------------------------------------------------
+
+# A target that imports the agent itself, and two preparations: one that only makes the import possible, and one that
+# also imports the module that registers the fault.
+LATE = '''
+called = []
+
+
+def late(cfg, seed):
+    called.append(seed)
+    return target(cfg, seed)
+
+
+def ready():
+    if SRC not in sys.path:
+        sys.path.insert(0, SRC)
+    os.environ["MY_APP_KEY"] = "placeholder-key"
+    os.environ["MY_APP_BASE"] = "http://model.invalid"
+
+
+def registers():
+    ready()
+    import my_app.faults  # noqa: F401
+
+
+def called_with(w, seed):
+    try:
+        w({"id": "k1", "input": "q"}, seed)
+    except Exception as wrong:
+        return shown(wrong)
+    return "ran"
+'''
+
+
+@pytest.mark.parametrize("wrap_line", [False, True], ids=["an at line", "a wrap line"])
+def test_a_fault_registered_only_inside_the_target_is_refused_and_the_line_names_prepare(tmp_path: Path,
+                                                                                         wrap_line: bool) -> None:
+    root = write_src(tmp_path / "app", own_fault=True, wrap_line=wrap_line)
+    out = _run(root, LATE + f'''
+w = conditioned(late, {OWN!r}, settings=ROOT + "/break.toml", prepare=ready)
+print(json.dumps({{"said": [called_with(w, 1), called_with(w, 2)], "called": called}}))
+''')
+    assert out["called"] == []
+    for refused in out["said"]:
+        assert (refused["type"], refused["reason"], refused["cause"]) == ("ReapplyError", "unknown change",
+                                                                          "ChangeError")
+        assert ("a fault of your own has to be registered before the target is called: import the module that "
+                "registers it in prepare") in refused["text"]
+
+
+@pytest.mark.parametrize("wrap_line", [False, True], ids=["an at line", "a wrap line"])
+def test_the_same_agent_runs_when_prepare_imports_the_module_that_registers_the_fault(tmp_path: Path,
+                                                                                      wrap_line: bool) -> None:
+    root = write_src(tmp_path / "app", own_fault=True, wrap_line=wrap_line)
+    out = _run(root, LATE + f'''
+w = conditioned(late, {OWN!r}, settings=ROOT + "/break.toml", prepare=registers)
+said = [called_with(w, 1), called_with(w, 2)]
+from my_app import agent
+print(json.dumps({{"said": said, "called": called, "calls": calls(w), "saw": [str(x) for x in agent.SAW]}}))
+''')
+    assert out["said"] == ["ran", "ran"] and out["called"] == [1, 2]
+    assert out["calls"] == [["lookup_order", 1, OWN_CANONICAL, False]]
+    assert out["saw"] == ["Your parcel was lost."] * 2
+
+
+@pytest.mark.parametrize("ends", ["returns", "raises", "stops"])
+def test_reached_is_right_after_the_first_call_of_a_target_that_imports_the_agent(tmp_path: Path, ends: str) -> None:
+    root = write_src(tmp_path / "app", wrap_line=True)
+    out = _run(root, LATE + f'''
+from poisson_break.apply import wrap
+unclassed = wrap("nobody_classed_me", lambda: None)
+ends = {ends!r}
+
+
+def ending(cfg, seed):
+    late(cfg, seed)
+    if ends == "raises":
+        raise RuntimeError("the target fell over")
+    if ends == "stops":
+        unclassed()
+
+
+w = conditioned(ending, {ONE!r}, settings=ROOT + "/break.toml", prepare=ready)
+out = []
+for seed in (1, 2):
+    said = called_with(w, seed)
+    out.append([said if said == "ran" else said["reason"] or said["type"], [[r.tool, r.how] for r in w.reached],
+                calls(w)[0]])
+print(json.dumps(out))
+''')
+    said = {"returns": "ran", "raises": "RuntimeError", "stops": "stopped"}[ends]
+    assert out == [[said, [["lookup_order", "wrap"]], ["lookup_order", 1, ONE, False]]] * 2
+
+
+def test_a_tool_with_an_at_line_is_not_asked_for_again_after_the_target(tmp_path: Path) -> None:
+    """A `wrap` line that runs inside the target for a tool that also has an `at` line is refused at the next call. The
+    call that ran keeps its answer, and what it found of the tool."""
+    root = write_src(tmp_path / "app", settings=SRC_SETTINGS_ONE_OF_EACH)
+    out = _run(root, LATE + f'''
+from poisson_break.apply import wrap
+
+
+def wraps_both(cfg, seed):
+    wrap("lookup_order", lambda query: "another")
+    wrap("check_stock", lambda item: "another")
+    late(cfg, seed)
+    return "ran"
+
+
+w = conditioned(wraps_both, {ONE!r}, settings=ROOT + "/break.toml", prepare=ready)
+first = w({{"id": "k1", "input": "q"}}, 1)
+reached = [[r.tool, r.how, r.at, len(r.places) > 0] for r in w.reached]
+print(json.dumps({{"first": first, "reached": reached, "landed": w.last.landed, "second": called_with(w, 2)}}))
+''')
+    assert out["first"] == "ran" and out["landed"] is True
+    assert out["reached"] == [["check_stock", "wrap", None, False],
+                              ["lookup_order", "at load", "my_app.tools:lookup_order", True]]
+    assert out["second"]["reason"] == "tool refused"

@@ -67,6 +67,11 @@
   never awaited" warning. `doctor` now says `not ready` and `hunt`, `confirm`, `replay` and
   `recheck` refuse before any run, in one line that says Break calls a plain function and how
   to wrap an async one. `load_target` and `RolloutTarget` raise `HuntError` for it.
+- **`conditioned` says how to put back a fault of your own (#94).** A target that imports the agent
+  inside itself had such a fault refused on every call, `unknown change`, in a line that asked for
+  what was already so. The refusal and the reference now say what works: import the module that
+  registers the fault in `prepare`. `reached` is also right after the first call of such a target,
+  where it said `not seen` of a tool a `wrap` line reaches until the second.
 
 ## 0.3.6 (2026-12-17)
 

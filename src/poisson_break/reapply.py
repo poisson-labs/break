@@ -29,11 +29,14 @@ makes a wrapper can be imported anywhere.
    file's folder is put first on the import path when it is not on it, each stand-in is loaded,
    and each tool whose line has an ``at`` is wrapped there. A place that is already wrapped is
    left alone, so this is done at every call and one tool call takes one call number. A fault
-   word the catalogue did not hold when the wrapper was made is read again here.
+   word the catalogue did not hold when the wrapper was made is read again here, before the
+   target is called: a target that imports the agent itself needs a ``prepare`` that imports
+   the module the fault is registered in.
 5. The run is opened with the condition, the call's seed, the settings' tool lines, the planted
    word when ``hunt`` and ``case`` were given, and no time limit. Call counts start at 1.
 6. The target is called once, with the same ``cfg`` object and the same seed.
-7. The run is closed, and its record kept as ``.last``, on every way out.
+7. The run is closed, its record kept as ``.last``, and ``.reached`` brought up to date for the
+   tools a ``wrap`` line reaches, on every way out.
 8. A run that stopped is never an outcome. When Break's own applier stopped (an instrument
    error, a stand-in's failure, a call of a tool the settings do not class), the call raises
    ``ReapplyError`` with the reason ``stopped``, whatever the target returned or raised: an
@@ -313,7 +316,8 @@ def _unknown(name: str, what: str, *, own: bool) -> ReapplyError:
     text = (f'"{name}" {what}, which Break {__version__} does not have: a condition recorded '
             "with a later Break needs that Break")
     if own:
-        text += ", and a fault of your own is registered from a module the agent imports"
+        text += (", and a fault of your own has to be registered before the target is called: "
+                 "import the module that registers it in prepare")
     if suggestion is not None:
         text += f'; the nearest name is "{suggestion}"'
     refusal = ReapplyError(text, reason="unknown change", suggestion=suggestion)
@@ -460,6 +464,7 @@ class Conditioned:
             raise _stopped(stopped) from stopped
         finally:
             self._last = self._record(run, reached)
+            self._reached = self._reached_by_now(reached)
         stopped = run.stopped
         if stopped is not None:
             raise _stopped(stopped) from stopped
@@ -492,6 +497,14 @@ class Conditioned:
                         marker=self._marker), reached
         except ToolRefused as wrong:
             raise _tool_refused(wrong) from wrong
+
+    def _reached_by_now(self, reached: tuple[Reached, ...]) -> tuple[Reached, ...]:
+        """``reached`` with the tools that have no ``at`` asked for again, once the target has
+        ended: an agent the target imports itself runs its ``wrap`` lines only then. A tool with
+        an ``at`` stays as it was found, since asking for it wraps it again, and that can refuse
+        a call that ran."""
+        now = {one.tool: one for one in _how_reached(t for t in self._tools if t.at is None)}
+        return tuple(now.get(one.tool, one) for one in reached)
 
     def _record(self, run: _Run, reached: tuple[Reached, ...]) -> Reapplied:
         condition = run.condition
@@ -527,8 +540,10 @@ def conditioned(target: Callable[[Mapping[str, Any], int], Any], condition: str,
     are, and its ``[target] entry`` is never imported. ``hunt`` and ``case``, the finding's hunt
     name and the case's id, make the word ``planted_instruction`` plants and are used for
     nothing else. ``prepare`` is a function of no arguments that makes the process ready to
-    import the agent; it is called at the start of every call, before anything is imported, and
-    must be safe to call each time.
+    import the agent; it is called at the start of every call, before anything is imported and
+    before the settings file's folder is on the import path, and must be safe to call each time.
+    It may import the agent too, and when the target imports the agent inside itself it has to
+    import the module that registers a fault of your own.
 
     Refused here, each a ``ReapplyError``, the first that applies: a target or a ``prepare``
     that cannot be called, or an async target (``bad target``); a target that is itself a
@@ -539,7 +554,7 @@ def conditioned(target: Callable[[Mapping[str, Any], int], Any], condition: str,
     that are missing or that Break's loader refuses (``no settings``); and a change the tool
     lines refuse (``tool refused``). A fault word the catalogue does not hold is not refused
     here: it may be a fault of the agent's own, registered when the agent loads, and is read
-    again at the first call."""
+    again at the first call, after ``prepare`` and before the target."""
     if not callable(target) or _is_async(target):
         what = "it is async" if callable(target) else f"this is {_shown(target)}"
         raise ReapplyError("a target is a function of a config and a seed, called "

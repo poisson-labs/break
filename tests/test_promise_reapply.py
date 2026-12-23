@@ -125,6 +125,14 @@ def test_last_and_reached_are_none_before_the_first_call_and_set_after_it(tmp_pa
     assert "Before the first call both are `None`" in _section()
 
 
+def test_the_page_says_prepare_registers_a_fault_of_your_own_and_when_reached_is_found() -> None:
+    section = _section()
+    assert ("When the target imports the agent inside itself and the condition names a fault of your own, `prepare` "
+            "has to import the module that registers the fault") in section
+    assert "so import the module that registers it in `prepare`" in _sentence("`unknown change` is a name")
+    assert "so a `wrap` line that ran inside the target counts" in _sentence("as the latest call found them")
+
+
 # ---------------------------------------------------------------------------
 # the record
 # ---------------------------------------------------------------------------
