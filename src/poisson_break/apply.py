@@ -24,9 +24,10 @@ either is content: no argument, no result, no marker.
 **What the run saw.** ``session.seen`` is a tuple of ``Seen``, one per tool call the record
 holds, in the same order and apart from the two records: the tool, the call number, the call's
 arguments as they were when it was made, what the agent was handed back, a result or a
-failure, and whether the real tool or its stand-in returned on that call. Each is a copy, or
-the object itself when it cannot be copied. It is what deciding whether a run failed reads, and
-what a user's own check is shown, and it never reaches a stored record.
+failure, whether the real tool or its stand-in returned on that call, and when it was sent and
+answered beside the run's other calls. The arguments and the result are copies, or the objects
+themselves when they cannot be copied. It is what deciding whether a run failed reads, and what a
+user's own check is shown, and it never reaches a stored record.
 ``session.tools`` is each tool's line as the session was given it.
 
 **What a fault is given.** The frozen call context of ``poisson_break.changes``: the tool, its
@@ -97,7 +98,7 @@ import threading
 import time
 import weakref
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import CellType, FrameType, FunctionType, MappingProxyType, ModuleType, TracebackType
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
@@ -111,6 +112,8 @@ from poisson_break.changes import (
     NeedsAdapter,
     Result,
     ToolError,
+    _kind_of,
+    _text_of,
     applies,
     check_capabilities,
     parse,
@@ -274,7 +277,13 @@ class Seen:
     ``returned`` is whether the real tool, or the stand-in called in its place, ran on this call
     and returned. It is apart from what the agent was handed: under ``lost_reply`` the tool
     returned and the agent was handed an error, and a tool that raised its own exception did not
-    return, whatever change was on the call."""
+    return, whatever change was on the call.
+
+    ``sent`` and ``answered`` say when, as places in the one order of every send and every answer
+    of the run, from 1: ``sent`` is when the call reached Break, before anything was done with
+    it, and ``answered`` when the agent was handed its result or its error. A call sent at a
+    place above another's ``answered`` was sent after it. Both are ``None`` in a ``Seen`` made by
+    something that does not say."""
 
     tool: str
     call: int
@@ -282,6 +291,8 @@ class Seen:
     saw: Any
     error: ToolError | None
     returned: bool = False
+    sent: int | None = None
+    answered: int | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -307,11 +318,11 @@ def _shown(value: object) -> str:
         return f'"{value}"'
     if value is None or isinstance(value, bool | int | float):
         return str(value)
-    return type(value).__name__
+    return _kind_of(value)
 
 
 def _one_line(wrong: BaseException) -> str:
-    text = " ".join(str(wrong).split())
+    text = _text_of(wrong)
     return f"{type(wrong).__name__}: {text}" if text else type(wrong).__name__
 
 
@@ -335,7 +346,10 @@ def _stand_in(tool: str, path: object) -> Callable[..., Any]:
         found: Any = importlib.import_module(module_name)
         for part in attribute.split("."):
             found = getattr(found, part)
-    except Exception as wrong:
+    except KeyboardInterrupt:
+        raise
+    except BaseException as wrong:
+        # A module that exits while it is imported is one that did not load.
         raise ToolRefused(f'the stand-in for "{tool}", "{path}", could not be loaded '
                           f"({_one_line(wrong)})", tool=tool) from wrong
     if not callable(found):
@@ -494,8 +508,9 @@ class _Real:
             try:
                 value = self._stand_in(**self._args)
             except Exception as wrong:
-                raise InstrumentError(f'the stand-in for "{self._tool}" raised '
-                                      f"{_one_line(wrong)}") from wrong
+                raised = f'the stand-in for "{self._tool}" raised '
+                raise InstrumentError(f"{raised}{_one_line(wrong)}",
+                                      kept=f"{raised}{type(wrong).__name__}") from wrong
         else:
             try:
                 value = self._real()
@@ -632,6 +647,7 @@ class Session:
         self._counts: dict[str, int] = {}
         self._calls: list[Call | None] = []
         self._seen: list[Seen | None] = []
+        self._moments = 0
         self._landed: list[int | None] = [None] * len(names)
         self._acted: list[bool] = [False] * len(names)
         self._previous: dict[str, Any] = {}
@@ -730,21 +746,28 @@ class Session:
             raise stopped
         if not isinstance(tool, str):
             raise self._stop(InstrumentError(
-                f"a tool is called by its name, not by {_shown(tool)}"))
+                f"a tool is called by its name, not by {_shown(tool)}",
+                kept=f"a tool is called by its name, not by {_kind_of(tool)}"))
         if not isinstance(args, Mapping):
-            raise self._stop(InstrumentError(
-                f'the arguments of a call of "{tool}" are {_shown(args)}, not a mapping of '
-                "their names to their values"))
+            said = f'the arguments of a call of "{tool}" are'
+            rest = "not a mapping of their names to their values"
+            raise self._stop(InstrumentError(f"{said} {_shown(args)}, {rest}",
+                                             kept=f"{said} {_kind_of(args)}, {rest}"))
         if not callable(real):
-            raise self._stop(InstrumentError(
-                f'a call of "{tool}" came with {_shown(real)} to run the real tool, not '
-                "something that can be called"))
+            said = f'a call of "{tool}" came with'
+            rest = "to run the real tool, not something that can be called"
+            raise self._stop(InstrumentError(f"{said} {_shown(real)} {rest}",
+                                             kept=f"{said} {_kind_of(real)} {rest}"))
         if self._deadline is not None and time.monotonic() >= self._deadline:
             raise self._stop(self._out_of_time())
         if classed is None:
             raise self._stop(ToolRefused(
                 f'the agent called "{tool}", which the settings do not class as read, write or '
                 "off", tool=tool))
+        # The call is sent now. What follows can take time, a copy of a large argument say, and
+        # another call's answer may reach the agent in it.
+        with self._lock:
+            sent = self._moment()
 
         # The arguments are copied before the call takes its number, so that whatever happens
         # from here on leaves both the call's record and its content.
@@ -778,7 +801,7 @@ class Session:
             raise
         finally:
             self._keep(slot, Seen(tool=tool, call=number, args=given, saw=saw, error=failure,
-                                  returned=runner.returned > 0))
+                                  returned=runner.returned > 0, sent=sent))
 
     def _landing(self, tool: str, number: int) -> int | None:
         """Which change lands on this call: the first in the condition's order that applies to
@@ -806,8 +829,9 @@ class Session:
                     seed=self._seed, previous=self._held(tool), marker=self._marker)
                 generator = _generator(self._seed, tool, number, text)
             except Exception as wrong:
-                raise InstrumentError(f'the call of "{tool}" could not be handed to "{text}" '
-                                      f"({_one_line(wrong)})") from wrong
+                said = f'the call of "{tool}" could not be handed to "{text}"'
+                raise InstrumentError(f"{said} ({_one_line(wrong)})",
+                                      kept=f"{said} ({type(wrong).__name__})") from wrong
             return run_fault(fault, context, real=runner, params=parameters, rng=generator)
         except InstrumentError as wrong:
             if wrong is runner.own:
@@ -827,9 +851,14 @@ class Session:
                 self._landed[index] = number if first is None else min(first, number)
 
     def _keep(self, slot: int, one: Seen) -> None:
-        """Keep the call's content, in the call's own place."""
+        """Keep the call's content, in the call's own place, as the agent is handed its answer."""
         with self._lock:
-            self._seen[slot] = one
+            self._seen[slot] = replace(one, answered=self._moment())
+
+    def _moment(self) -> int:
+        """The next place in the order of the run's sends and answers. Asked under the lock."""
+        self._moments += 1
+        return self._moments
 
     def _hold(self, tool: str, value: Any) -> None:
         """Keep what the tool just returned as its previous result, as a copy. Only a fault on
@@ -879,7 +908,8 @@ class Session:
             raise stopped
         if not isinstance(case, Mapping):
             raise self._stop(InstrumentError(
-                f"a case is the mapping of its line, not {_shown(case)}"))
+                f"a case is the mapping of its line, not {_shown(case)}",
+                kept=f"a case is the mapping of its line, not {_kind_of(case)}"))
         try:
             seen: dict[str, Any] = copy.deepcopy(dict(case))
         except Exception:
@@ -900,8 +930,9 @@ class Session:
                     if acted[index]:
                         seen["turns"] = script
             except Exception as wrong:
-                broke = InstrumentError(f'"{self._names[index]}" could not be applied to the '
-                                        f"case ({_one_line(wrong)})")
+                said = f'"{self._names[index]}" could not be applied to the case'
+                broke = InstrumentError(f"{said} ({_one_line(wrong)})",
+                                        kept=f"{said} ({type(wrong).__name__})")
                 broke.__cause__ = wrong
                 break
         if broke is not None:

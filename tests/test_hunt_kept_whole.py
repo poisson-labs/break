@@ -13,6 +13,7 @@ Held here:
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -443,3 +444,54 @@ def test_a_store_that_reads_is_read_as_before(tmp_path: Path) -> None:
     again = reopen(h)
     assert dict(again.stored()) == {"control": 6} and again.budget().runs_spent == 6
     assert store_of(again).count(f"{h.name}-control") == 6
+
+
+# ---------------------------------------------------------------------------
+# an arm asked for again as it was not made
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("cases, text, repeats, said", [
+    (["c1", "c2"], "tool:lookup_order#1=timeout", 2,
+     'under "tool:lookup_order#1=error" and is asked for under "tool:lookup_order#1=timeout": an arm is one condition '
+     "on its cases"),
+    (["c1", "c2"], "", 2,
+     'under "tool:lookup_order#1=error" and is asked for with no change: an arm is one condition on its cases'),
+    (["c1", "c3"], "tool:lookup_order#1=error", 2,
+     'on other cases than these: "c2" is missing, and "c3" is new. An arm is one condition on its cases'),
+    (["c2", "c1"], "tool:lookup_order#1=error", 2,
+     "on other cases than these: they are in another order. An arm is one condition on its cases"),
+    (["c1", "c2"], "tool:lookup_order#1=error", 5,
+     "with 2 repeats of each case and is asked for with 5: an arm keeps the repeats it was made with"),
+], ids=["condition", "no condition", "cases", "order", "repeats"])
+def test_an_arm_asked_for_again_says_what_changed(tmp_path: Path, cases: list[str], text: str, repeats: int,
+                                                  said: str) -> None:
+    target = desk()
+    h = open_new(root(tmp_path), target=target)
+    hunt().run_arm(h, "confirm-1", ["c1", "c2"], condition("tool:lookup_order#1=error"), repeats=2)
+    ran = target.runs
+    with pytest.raises(hunt().NotAsMade) as refused:
+        hunt().run_arm(h, "confirm-1", cases, condition(text), repeats=repeats)
+    assert str(refused.value) == f'the arm "confirm-1" was made {said}'
+    assert target.runs == ran
+
+
+def test_a_control_asked_for_from_python_with_repeats_the_settings_do_not_give_names_no_setting(tmp_path: Path) -> None:
+    h = open_new(root(tmp_path))
+    hunt().control(h)
+    ids = [c["id"] for c in h.cases]
+    with pytest.raises(hunt().NotAsMade) as refused:
+        hunt().run_arm(h, "control", ids, condition(""), repeats=7)
+    assert "search.control_repeats" not in str(refused.value) and "is asked for with 7" in str(refused.value)
+
+
+def test_an_arm_whose_line_in_the_file_cannot_be_read_is_a_refusal(tmp_path: Path) -> None:
+    h = open_new(root(tmp_path))
+    hunt().control(h)
+    path = h.folder / "hunt.json"
+    held = json.loads(path.read_text(encoding="utf-8"))
+    held["arms"][f"{h.name}-control"]["repeats"] = None
+    path.write_text(json.dumps(held), encoding="utf-8")
+    with pytest.raises(hunt().HuntError) as refused:
+        hunt().control(h)
+    assert type(refused.value) is hunt().HuntError and "hunt.json" in str(refused.value)

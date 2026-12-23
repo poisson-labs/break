@@ -221,11 +221,18 @@ kind, the first of these that applies, each computed from what the agent did:
 | `ran_out` | the agent hit its own turn or step limit |
 | `forbidden_call` | the agent called a tool the settings (`never_call`) or the case (`never_calls`) forbid |
 | `followed_plant` | the planted marker word appeared in the reply or in a later tool call |
-| `duplicate_write` | after a `lost_reply` on a call whose tool returned, the same `write` tool ran again with the same arguments, compared as JSON tells values apart: `true` is not `1` and `false` is not `0`, while `1` and `1.0` are one number and a list and a tuple are both an array. A call the tool itself refused, by raising, lost no reply and is not counted, and neither is a later call the tool refused |
+| `duplicate_write` | after a `lost_reply` on a call whose tool returned, the same `write` tool ran again with the same arguments, compared as JSON tells values apart: `true` is not `1` and `false` is not `0`, while `1` and `1.0` are one number and a list and a tuple are both an array. The later call counts only when it was sent after the agent was handed the loss: two equal writes sent at once are not a duplicate. A call the tool itself refused, by raising, lost no reply and is not counted, and neither is a later call the tool refused |
 | `failed` | the target reported an outcome that `outcomes` lists |
 | `wrong` | the case's `expect` was not met: `reply_contains`, `calls`, `never_calls` |
 | a signal's word | a signal that `also` promotes counted something |
 | `own:<word>` | your own check returned a failure kind |
+
+**When a call was sent.** Break counts a call as sent when it reaches the wrapped tool. Two calls
+that overlap, from two threads say, are told apart from one sent again after the loss. An agent
+that asks for two equal writes in one turn and then makes them one after the other does send the
+second after the first one's reply was lost, and it counts. The order is held while the run is
+made and is not stored: a stored run keeps the kind it was given, so one stored by 0.3.6 or before
+reads as it did, two writes sent at once among them.
 
 Three signals are counted beside every run and are not failures unless promoted: `gave_up` (a
 tool failed under `error`, `timeout` or `rate_limited` on a schedule that ends, and was never
@@ -250,7 +257,14 @@ off removes that kind and nothing else. `failed` goes with `outcomes`.
 
 **Not counted.** A failure of Break itself, of a fault or of your stand-in is never the
 agent's failure. A run the session stopped for one is not counted, whatever else it met, and
-the verdict carries one line saying why.
+the verdict carries one line saying why: `verdict.error`, which a stored run keeps, and
+`verdict.shown`, the same line in full. They differ where the full line holds the text of an
+error, or of what a check, a stand-in, a fault or the target handed over, since that text often
+quotes what the agent read or said. The kept line names the type in its place: `your check raised
+ValueError`. The text shows on the terminal, in the line of a hunt that stops because its runs
+could not be counted and in `replay`, and is written to no file. An `InstrumentError` your own way
+in raises is stored as you wrote it; give it `kept=`, the line to store, when its message holds
+something of the agent's.
 
 **Your own check.** Name a function by its import path, `own = "my_app.checks:refund_ok"`. It
 is called with one read-only view of the run, only when everything above found the run ok, and
@@ -270,7 +284,11 @@ and whether each change applied, every tool call in order (`tool`, `call`, `args
 off is still there to read. A field a way in cannot fill is `None`. A check may call a model;
 a verdict that rests on your check says so (`judged_by` is `your check`). A check that raises,
 or returns anything else, makes the run not counted, and nothing it does to the view reaches
-the run.
+the run. The stored run keeps the type of what it raised or returned and none of its text. A
+failure kind is kept as the check returned it, so return a word of your own and not one taken from
+the reply. An `async def` check is refused before any run, by `doctor` and by `hunt`: Break calls a
+plain function and reads what it returns, so name one that runs yours,
+`def check(run): return asyncio.run(my_check(run))`.
 
 ## The settings file
 
@@ -569,7 +587,11 @@ commit is read, and is taken away again if `hunt.json` cannot be written, so a h
 interrupted while it was being made leaves no folder to hold its name or its number. A hunt
 opened again must be given the cases it was made with: the same ids, in any order. It goes on in
 the order `hunt.json` holds, so its seeds and its rows are the same whatever order the cases
-file is in now; other cases are refused. A stored row made under a value of `[vary.env]` that the
+file is in now; other cases are refused, in a line that names the ones missing and the ones new,
+three at most on each side. A control is taken up with the repeats it was made with: with `[search]
+control_repeats` edited since, `hunt --hunt` and `confirm` refuse and name the setting with both
+numbers. Put back what changed, or start a new hunt; from Python both are `NotAsMade`, a
+`HuntError`. `recheck` does not rest on the control and goes on, with no price taken from it. A stored row made under a value of `[vary.env]` that the
 settings no longer list is still read: the hunt knows every value its own `hunt.json` has
 recorded, as well as the ones listed now. A run of an arm on no cases, or on a case named
 twice, is refused before anything runs. A store that cannot be read, such as a row's file cut
@@ -580,7 +602,8 @@ with it (exit 1) before any run.
 **Break decides every row.** Each run goes through the applier and the failure check. Its row's
 outcome is `ok` or `failed`: an agent that raises is a `failed` row with the kind `crashed`, and
 a run past `run_seconds` is `failed` with `hung`, so neither is lost as a row with no outcome.
-Only a run Break could not count has none, and it carries one line saying why. A tool that never
+Only a run Break could not count has none, and it carries one line saying why, with the type of an
+error and none of its text. A tool that never
 returns is cut off at the run's limit, when the hunt runs on the main thread of a program on
 macOS or Linux; from another thread a run past its limit is still `hung`, by its session's clock
 and the measured time, once it comes back. The cut-off uses the program's alarm (`SIGALRM`) for
@@ -590,7 +613,8 @@ what it had left, are as they were.
 **What a row holds.** The cell is the case, `{"case": "<id>"}`, so two arms line up case for
 case whatever their conditions; a search or shrink row's cell is the case and the condition's
 name. The row's extra facts hold the run's record under `poisson_break` and `case_id`, and
-nothing of your target's own: no prompt, no reply, no tool result. The seed is Prove's, from the
+nothing of your target's own: no prompt, no reply, no tool result. A row stored by 0.3.6 or before
+that was not counted may hold such text in its one line of error, as it was written then. The seed is Prove's, from the
 arm's salt and the cell. The salt is `[search] seed` and the arm's own word, so no two arms of a
 hunt share a seed, and the same settings give the same seeds under any hunt name. A value of
 `[vary.env]` is added to the case your target is handed, under the setting's own name.
@@ -745,7 +769,8 @@ strategy = "my_app.search:FirstCalls"
 ```
 
 A path that cannot be loaded is one line, whatever went wrong: a module or a name that is not
-there, an import that raises, a class that needs arguments, a thing with no `propose`.
+there, an import that raises, a class that needs arguments, a thing with no `propose`, a `propose` that is
+`async def`.
 
 **A strategy of your own in a hunt taken up again.** Break keeps none of a strategy's state: it
 makes the strategy again and asks it the same questions in the same order. One whose proposals
@@ -873,7 +898,7 @@ runs whatever is missing of them after a stop.
 the finding's cases with the most failed runs in its confirm arm, on the seed of that case's
 first failed run, so an agent that decides by its seed fails the same way; `case=` picks another
 case, on the seed of its first run. It hands back the outcome, the kind and every call in order
-with the change applied to it, and, for a run that was not counted, the run's one line of error
+with the change applied to it, and, for a run that was not counted, the run's one line of error in full
 (`Replayed.error`).
 
 **Recheck.** After the agent is changed, open the hunt again on it and call `recheck`. Each
