@@ -66,7 +66,6 @@ from poisson_break.settings import (
     INIT_FLAGS,
     Settings,
     SettingsError,
-    _plan_made,
     dump,
     equivalent_init_command,
     install_command,
@@ -947,11 +946,13 @@ def _hunt(call: _Call) -> int:
     if args.name is not None and args.hunt is not None:
         raise look.Usage("give --name for a new hunt, or --hunt to go on with one, not both",
                          nexts=(_ours(call.prog, "hunt", "--help"),))
+    resumed = args.hunt is not None
     settings = _settings(call)
     cases = _cases(call, settings)
     try:
         strategy = load_strategy(settings.search.strategy)
-        plan = (plan_hunt if args.hunt is None else _plan_made)(settings, cases=len(cases))
+        if not resumed:
+            plan = plan_hunt(settings, cases=len(cases))
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "doctor"),)) from None
     target = _target(call, settings)
@@ -960,6 +961,12 @@ def _hunt(call: _Call) -> int:
         check_registered(settings.vary.tools)
     except ChangeError as wrong:
         raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "doctor"),)) from None
+    hunt: Any = None
+    if resumed:
+        # opened even for a dry run, so its plan is the hunt's own and what is left of it:
+        # opening one that is there writes nothing, and a name that is not a hunt is refused
+        hunt = _open(call, settings, name=args.hunt, existing=True, target=target)
+        plan = hunt.plan
     word = settings.target.entry.rsplit(":", 1)[-1].split(".")[-1]
     rows: list[look.Row | look.Line | look.Table] = [
         look.Row("target", f"{settings.target.entry} ({settings.target.kind})"),
@@ -975,17 +982,14 @@ def _hunt(call: _Call) -> int:
     data: dict[str, Any] = {"dollars": None, "target": settings.target.entry,
                             "kind": settings.target.kind, "cases": len(cases), "runs": plan.runs,
                             "control_runs": plan.control_runs, "search_runs": plan.search_runs}
-    resumed = args.hunt is not None
     if args.dry_run and not resumed:
         # a new hunt's dry run opens none, since opening one makes its folder
         _start(call, look.Plan(sentence, estimate=estimate, source=source, detail=tuple(rows),
                                schema=_plan_schema("hunt"), data=data))
         return EXIT_DONE
 
-    # a hunt taken up is opened even for a dry run, so its plan is what is left: opening one
-    # that is there writes nothing, and a name that is not a hunt is refused
-    hunt = _open(call, settings, name=args.hunt if resumed else args.name, existing=resumed,
-                 target=target)
+    if not resumed:
+        hunt = _open(call, settings, name=args.name, existing=False, target=target)
     if resumed:
         try:
             left = max(plan.runs - hunt.budget().runs_spent, 0)
