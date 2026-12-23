@@ -122,6 +122,9 @@ _WORD = re.compile(r"[A-Za-z0-9_]+")
 _HUNT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", re.ASCII)
 _RUN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*", re.ASCII)
 _SETTING = re.compile(r"[^=]+=.+", re.DOTALL)
+#: Where a file stops being TOML, as ``tomllib`` ends its line. The words before it can hold a
+#: key or a character of the file, so they are not repeated.
+_TOML_PLACE = re.compile(r"\(at (?:line \d+, column \d+|end of document)\)$")
 _NOT_ON_A_TOOL = ("input", "env", "user", "model")
 _PLANTS = "planted_instruction"
 
@@ -638,6 +641,17 @@ def _unreadable(path: Path, what: str, cause: BaseException | None = None) -> Re
     return refusal
 
 
+def _why_unread(wrong: OSError | ValueError) -> str:
+    """Why a file could not be read, in the system's words and without the path. The error for
+    bytes that are not UTF-8 quotes one of them, so for those it is the line they are on."""
+    if isinstance(wrong, UnicodeDecodeError):
+        line = wrong.object.count(b"\n", 0, wrong.start) + 1
+        return f"line {line} is not text in UTF-8"
+    if isinstance(wrong, OSError):
+        return wrong.strerror or type(wrong).__name__
+    return str(wrong)
+
+
 def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, str]:
     """The six fields ``chosen`` reads of a finding file: number, hunt, condition, cases, arm
     and judged_by. Any other key is passed over. Each is held to what Break writes there: a
@@ -648,11 +662,13 @@ def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, st
     except FileNotFoundError:
         raise _unreadable(path, "is not there: there is no such file") from None
     except (OSError, ValueError) as wrong:
-        raise _unreadable(path, "could not be read as text", wrong) from wrong
+        raise _unreadable(path, f"could not be read ({_why_unread(wrong)})", wrong) from wrong
     try:
         held = tomllib.loads(text)
     except tomllib.TOMLDecodeError as wrong:
-        raise _unreadable(path, "is not TOML", wrong) from wrong
+        place = _TOML_PLACE.search(str(wrong))
+        raise _unreadable(path, "is not TOML" if place is None else f"is not TOML {place.group()}",
+                          wrong) from wrong
     if held.get("schema") != _FINDING_SCHEMA:
         raise _unreadable(path, f"is not a {_FINDING_SCHEMA} file: its schema is "
                                 f"{_shown(held.get('schema'))}")

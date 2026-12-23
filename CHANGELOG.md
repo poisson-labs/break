@@ -72,6 +72,11 @@
   what was already so. The refusal and the reference now say what works: import the module that
   registers the fault in `prepare`. `reached` is also right after the first call of such a target,
   where it said `not seen` of a tool a `wrap` line reaches until the second.
+- **A finding file that cannot be read is refused with the reason (#95).** `chosen` said "could not
+  be read as text" of a file you may not read, of a folder and of a file in another encoding alike.
+  The line now says which: `could not be read (Permission denied)`, `(Is a directory)`, or `(line 4
+  is not text in UTF-8)`. A file that is not TOML is refused with its line and column. It is still
+  `unknown finding`, and the line holds nothing of what the file holds.
 
 ## 0.3.6 (2026-12-17)
 
