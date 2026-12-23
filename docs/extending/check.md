@@ -9,7 +9,7 @@ The interface is versioned as `CHECK_INTERFACE_VERSION`, which is 1.
 
 ## What a check is
 
-A check is a function that takes one run and returns `None` when the run is fine, or one word
+A check is a plain function, not `async def`, that takes one run and returns `None` when the run is fine, or one word
 that names the failure. Break records the word as the failure kind `own:<word>`. The word is ASCII
 letters, digits, `_` and `-`.
 
@@ -29,7 +29,9 @@ A field your way in cannot fill is `None`.
 
 Break calls the check once for each run, after the run, and only when its own checks found the
 run ok. The check cannot change the run. If it raises, or returns anything but `None` or a
-word, the run is not counted, and Break says why. A check may call a model. Break does not pay
+word, the run is not counted, and Break says why. The stored run keeps the type of the error, or of
+what was returned, and none of its text; the text shows on the terminal. The word is kept as the
+check returned it, so return a word of your own, not one taken from the reply. A check may call a model. Break does not pay
 for that and does not prevent it, and every finding that rests on your check says so where it
 is printed: its `judged by` line reads `your check`.
 
