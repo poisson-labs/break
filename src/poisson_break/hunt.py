@@ -185,9 +185,9 @@ class HuntError(ValueError):
 
 
 class NotAsMade(HuntError):
-    """A hunt opened again with other cases than its own: refused before any run, in a line that
-    names what changed. What changed is put back, or a new hunt is started; the same call is
-    refused again."""
+    """A hunt opened again with other cases than its own, or an arm asked for again as it was not
+    made: refused before any run, in a line that names what changed. What changed is put back, or
+    a new hunt is started; the same call is refused again."""
 
 
 class NotStored(HuntError):
@@ -1077,8 +1077,8 @@ _NAMED = 3
 
 
 def _cases_changed(made: Sequence[str], now: Sequence[str]) -> str:
-    """What differs between the cases a hunt was made with and those it is given now, in any
-    order: the ids missing, then the new ones. Empty when they are the same."""
+    """What differs between the cases a hunt or an arm was made with and those it is given now,
+    in any order: the ids missing, then the new ones. Empty when they are the same."""
     said = []
     for ids, word in (([one for one in made if one not in set(now)], "missing"),
                       ([one for one in now if one not in set(made)], "new")):
@@ -1671,6 +1671,50 @@ def _of(hunt: object) -> Hunt:
     return hunt
 
 
+def _hold_as_made(hunt: Hunt, arm: str, about: Mapping[str, Any]) -> None:
+    """Refuse an arm that is there and was made otherwise than it is asked for now, naming the
+    first thing that changed: its condition, its cases or its repeats. An arm that is not there
+    yet, and one asked for as it was made, pass."""
+    made = _read_file(hunt.folder)["arms"].get(f"{hunt.name}-{arm}")
+    if made is None or all(made.get(key) == value for key, value in about.items()):
+        return
+    was = f'the arm "{arm}" was made'
+    before, now = made.get("condition"), about["condition"]
+    if isinstance(before, str) and before != now:
+        words = [f'under "{text}"' if text else "with no change" for text in (before, now)]
+        raise NotAsMade(f"{was} {words[0]} and is asked for {words[1]}: an arm is one condition "
+                        "on its cases")
+    held = made.get("cases")
+    if isinstance(held, list) and held != about["cases"]:
+        changed = _cases_changed(held, about["cases"]) or "they are in another order"
+        raise NotAsMade(f"{was} on other cases than these: {changed}. An arm is one condition on "
+                        "its cases")
+    count, asked = made.get("repeats"), about["repeats"]
+    if isinstance(count, int) and count != asked:
+        if arm == "control" and asked == hunt.settings.search.control_repeats:
+            raise NotAsMade(f"the control was made with {_plural(count, 'repeat')} of each case, "
+                            f"and search.control_repeats is now {asked}: put it back to {count}, "
+                            "or start a new hunt")
+        raise NotAsMade(f"{was} with {_plural(count, 'repeat')} of each case and is asked for "
+                        f"with {asked}: an arm keeps the repeats it was made with")
+    raise HuntError(f'what the arm "{arm}" was made with could not be read from the hunt\'s '
+                    f"{_HUNT_FILE}")
+
+
+def hold_control(hunt: Hunt) -> None:
+    """Refuse a hunt whose control was made otherwise than its settings ask for now, before
+    anything is planned on it: ``NotAsMade``, the line ``control`` refuses it with. Nothing is
+    run, and a hunt with no control yet passes."""
+    hunt = _of(hunt)
+    _hold_as_made(hunt, "control", _control_about(hunt))
+
+
+def _control_about(hunt: Hunt) -> dict[str, Any]:
+    return {"stage": "control", "condition": "",
+            "cases": [str(case.get("id")) for case in hunt.cases],
+            "repeats": hunt.settings.search.control_repeats}
+
+
 def run_arm(hunt: Hunt, arm: str, cases: Sequence[str], condition: Condition | str, *,
             repeats: int, on_progress: Callable[[int, int], None] | None = None
             ) -> list[RunRow]:
@@ -1682,7 +1726,8 @@ def run_arm(hunt: Hunt, arm: str, cases: Sequence[str], condition: Condition | s
     Every row carries the settings' strategy at probability 1. A run the arm already holds is
     not made again, so the same call on a stopped arm runs what is missing, and on a finished
     arm runs nothing. An arm asked for again under another condition, other cases or another
-    number of repeats is refused, and so is an arm of no cases or of a case named twice."""
+    number of repeats is ``NotAsMade``, a ``HuntError`` naming what changed. An arm of no cases
+    or of a case named twice is refused too."""
     hunt = _of(hunt)
     _check_progress(on_progress)
     if not isinstance(arm, str) or _SAFE_NAME.fullmatch(arm) is None:
@@ -1710,10 +1755,7 @@ def run_arm(hunt: Hunt, arm: str, cases: Sequence[str], condition: Condition | s
     _asked(hunt, [resolved])
 
     about = {"stage": stage, "condition": text, "cases": ids, "repeats": repeats}
-    made = _read_file(hunt.folder)["arms"].get(f"{hunt.name}-{arm}")
-    if made is not None and any(made.get(key) != value for key, value in about.items()):
-        raise HuntError(f'the arm "{arm}" was made under another condition, other cases or '
-                        "another number of repeats, and an arm is one condition on its cases")
+    _hold_as_made(hunt, arm, about)
 
     selection = records.Selection(strategy=hunt.settings.search.strategy, probability=1)
     cells = [_Cell(case=ident, condition=resolved, text=text, config={"case": ident},

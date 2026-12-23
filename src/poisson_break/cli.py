@@ -896,6 +896,17 @@ def _control_complete(hunt: Any) -> bool:
     return bool(hunt.stored().get("control", 0) >= cells)
 
 
+def _control_is_as_made(hunt: Any) -> bool:
+    """Whether the hunt's control is the one its settings ask for now."""
+    from poisson_break.hunt import NotAsMade, hold_control
+
+    try:
+        hold_control(hunt)
+    except NotAsMade:
+        return False
+    return True
+
+
 def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int], None]]:
     """Progress on stderr for a stage, and the callback that moves it to what the library has
     done so far."""
@@ -914,7 +925,7 @@ def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int
 
 
 def _hunt(call: _Call) -> int:
-    from poisson_break.hunt import HuntStopped, NotStored, control
+    from poisson_break.hunt import HuntStopped, NotStored, control, hold_control
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -962,6 +973,7 @@ def _hunt(call: _Call) -> int:
                  target=target)
     if resumed:
         try:
+            hold_control(hunt)
             left = max(plan.runs - hunt.budget().runs_spent, 0)
             rows.append(look.Row("left", f"{_n(left, 'run')} of {look.fmt_count(plan.runs)}"))
             data["runs"] = left
@@ -979,8 +991,10 @@ def _hunt(call: _Call) -> int:
             else:
                 estimate, source = _hunt_estimate(settings, left)
         except _refusals() as wrong:
-            # what the hunt holds could not be read: nothing has run, so it is a refusal
-            raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "doctor"),)) from None
+            # what the hunt holds could not be read, or its control is not the one the settings
+            # ask for now: nothing has run, so it is a refusal
+            raise look.Refused(_one_line(wrong), nexts=_or_new_hunt(
+                call.prog, wrong, _ours(call.prog, "doctor"))) from None
     data = {"dollars": data.pop("dollars"), "hunt": hunt.name, **data}
     try:
         if not _start(call, look.Plan(sentence, estimate=estimate, source=source,
@@ -1332,9 +1346,11 @@ def _stage_left(stage: Any) -> int:
 
 def _control_summary(call: _Call, settings: Settings, hunt: Any, verb: str) -> Any:
     """What the control measured, asked of the runs module on a control that is finished, so
-    nothing runs; a control with runs missing is a refusal naming the hunt to finish."""
-    from poisson_break.hunt import HuntStopped, control
+    nothing runs; a control with runs missing is a refusal naming the hunt to finish, and one
+    made with another number of repeats than the settings ask for now is one naming both."""
+    from poisson_break.hunt import HuntStopped, control, hold_control
 
+    hold_control(hunt)
     if not _control_complete(hunt):
         raise look.Refused(f'the hunt "{hunt.name}" has no finished control, and candidates are '
                            "confirmed against what the control measured",
@@ -1841,8 +1857,10 @@ def _recheck(call: _Call) -> int:
                                      "repeats of its reference run"
                                      + (", twice" if old is not None else "")))
     rows.append(look.Row("cap", _cap(settings, runs=False)))
-    summary = _control_summary(call, settings, hunt, "recheck") if _control_complete(hunt) \
-        else None
+    # a recheck runs the findings' own cases and repeats: the control only prices it, and one the
+    # settings no longer ask for prices nothing
+    summary = _control_summary(call, settings, hunt, "recheck") \
+        if _control_is_as_made(hunt) and _control_complete(hunt) else None
     estimate, source = (_spend_estimate(settings, summary, runs) if summary is not None
                         else (_n(runs, "run"), "the plan's counts"))
     data["dollars"] = _spend_dollars(settings, summary, runs)

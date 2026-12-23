@@ -588,8 +588,10 @@ interrupted while it was being made leaves no folder to hold its name or its num
 opened again must be given the cases it was made with: the same ids, in any order. It goes on in
 the order `hunt.json` holds, so its seeds and its rows are the same whatever order the cases
 file is in now; other cases are refused, in a line that names the ones missing and the ones new,
-three at most on each side. Put them back, or start a new hunt; from Python it is `NotAsMade`, a
-`HuntError`. A stored row made under a value of `[vary.env]` that the
+three at most on each side. A control is taken up with the repeats it was made with: with `[search]
+control_repeats` edited since, `hunt --hunt` and `confirm` refuse and name the setting with both
+numbers. Put back what changed, or start a new hunt; from Python both are `NotAsMade`, a
+`HuntError`. `recheck` does not rest on the control and goes on, with no price taken from it. A stored row made under a value of `[vary.env]` that the
 settings no longer list is still read: the hunt knows every value its own `hunt.json` has
 recorded, as well as the ones listed now. A run of an arm on no cases, or on a case named
 twice, is refused before anything runs. A store that cannot be read, such as a row's file cut

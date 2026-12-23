@@ -100,11 +100,17 @@
   say why. `doctor` now says `not ready` (exit 4) and `hunt` refuses (exit 1), in one line that
   says how to wrap it. A strategy whose `propose` is async, which was refused only after the
   control had run, is refused in the same place.
-- **A hunt taken up with other cases names them.** With the case file changed, `hunt --hunt`,
-  `confirm`, `replay` and `recheck` said only that the hunt "was made with other cases than
-  these". They now name the cases that are missing and the ones that are new, three at most of
-  each, and the `next:` line is a new hunt. From Python the refusal is `NotAsMade`, a `HuntError`,
-  from `poisson_break.hunt`.
+- **A hunt taken up after a setting or the cases changed says what changed (#104).** With `[search]
+  control_repeats` edited, `hunt --hunt NAME` said the control "was made under another condition,
+  other cases or another number of repeats", after printing its plan, and its `next:` line was the
+  command it had just refused; `confirm` said there was no finished control. Both now name the
+  setting with both numbers, before the plan and under `--dry-run` too. With the case file
+  changed, `hunt --hunt`, `confirm`, `replay` and `recheck` name the cases that are missing and new,
+  three at most of each. The `next:` line of both refusals is a new hunt. From Python they are
+  `NotAsMade`, a `HuntError`, from `poisson_break.hunt`, and an arm asked for again under another
+  condition is named too.
+- **`recheck` runs with `control_repeats` lowered.** It was refused, though it runs the finding's
+  own cases and repeats and takes nothing but a price from the control.
 
 ## 0.3.6 (2026-12-17)
 
