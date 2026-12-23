@@ -294,28 +294,27 @@ def _judged(name: object) -> tuple[str | None, list[str], list[str]]:
     return None, pieces, kinds
 
 
-def _whats_wrong(piece: str) -> tuple[str, ChangeError | None]:
-    """The catalogue's own words for why ``piece`` does not read, and the ``ChangeError`` it
-    raised for it. An empty piece is read as the catalogue reads one between two joins."""
-    try:
-        parse(piece or _JOIN)
-    except ChangeError as wrong:
-        text = str(wrong)
-        if wrong.suggestion is not None:
-            text = text.removesuffix(f'; did you mean "{wrong.suggestion}"')
-        return text, wrong
-    return "it is not a change", None
-
-
-def _unknown(name: str, what: str, *, own: bool) -> ReapplyError:
-    """The refusal of a name whose form is right and whose word this catalogue does not hold."""
+def _change_error(name: str) -> ChangeError:
+    """The ``ChangeError`` the catalogue raises for ``name``, one it is known not to read."""
     try:
         parse(name)
     except ChangeError as wrong:
-        cause: ChangeError | None = wrong
-    else:
-        cause = None
-    suggestion = None if cause is None else cause.suggestion
+        return wrong
+    raise AssertionError(f'the catalogue reads "{name}"')
+
+
+def _whats_wrong(piece: str) -> tuple[str, ChangeError]:
+    """The catalogue's own words for why ``piece`` does not read, and the ``ChangeError`` it
+    raised for it. An empty piece is read as the catalogue reads one between two joins."""
+    wrong = _change_error(piece or _JOIN)
+    text = str(wrong)
+    if wrong.suggestion is not None:
+        text = text.removesuffix(f'; did you mean "{wrong.suggestion}"')
+    return text, wrong
+
+
+def _unknown(name: str, what: str, cause: ChangeError, *, own: bool) -> ReapplyError:
+    """The refusal of a name whose form is right and whose word this catalogue does not hold."""
     *some, last = records.SURFACES
     held = "" if own else f" (a change starts with {', '.join(some)} or {last})"
     text = (f'"{name}" {what}, which Break {__version__} does not have{held}: a condition '
@@ -323,9 +322,9 @@ def _unknown(name: str, what: str, *, own: bool) -> ReapplyError:
     if own:
         text += (", and a fault of your own has to be registered before the target is called: "
                  "import the module that registers it in prepare")
-    if suggestion is not None:
-        text += f'; the nearest name is "{suggestion}"'
-    refusal = ReapplyError(text, reason="unknown change", suggestion=suggestion)
+    if cause.suggestion is not None:
+        text += f'; the nearest name is "{cause.suggestion}"'
+    refusal = ReapplyError(text, reason="unknown change", suggestion=cause.suggestion)
     refusal.__cause__ = cause
     return refusal
 
@@ -351,7 +350,7 @@ def _refused_name(name: object, reason: str, pieces: list[str], kinds: list[str]
                             "back on tool calls only", reason=reason)
     piece = pieces[kinds.index(_SURFACE)]
     return _unknown(name, f'holds "{piece}", which starts with "{piece.split(":", 1)[0]}"',
-                    own=False)
+                    _change_error(name), own=False)
 
 
 # ---------------------------------------------------------------------------
@@ -365,8 +364,7 @@ def _tool_refused(wrong: ToolRefused) -> ReapplyError:
     return refusal
 
 
-def _check_lines(name: str, pieces: list[str], kinds: list[str],
-                 tools: tuple[ToolLine, ...]) -> None:
+def _check_lines(pieces: list[str], kinds: list[str], tools: tuple[ToolLine, ...]) -> None:
     """Hold each change to the settings' lines, with nothing loaded: a tool with no line, an
     ``off`` tool and ``lost_reply`` on a tool that is not safe to repeat are refused as a run
     refuses them. A fault word the catalogue does not hold yet stands as a known one here, and
@@ -501,7 +499,7 @@ class Conditioned:
                                    if _piece(piece) == _WAITS)
                     raise _unknown(self._name,
                                    f'names the fault "{waiting.rpartition("=")[2]}"',
-                                   own=True) from wrong
+                                   wrong, own=True) from wrong
             return _Run(self._condition, seed=seed, tools=self._lines,
                         marker=self._marker), reached
         except ToolRefused as wrong:
@@ -607,7 +605,7 @@ def conditioned(target: Callable[[Mapping[str, Any], int], Any], condition: str,
         raise ReapplyError(f"the settings at {path} cannot be used: {_line(wrong)}",
                            reason="no settings") from wrong
 
-    _check_lines(condition, pieces, kinds, loaded.tools)
+    _check_lines(pieces, kinds, loaded.tools)
     return Conditioned(target, condition, parsed, settings=loaded,
                        folder=os.path.dirname(os.path.abspath(path)), marker=word,
                        prepare=prepare)
