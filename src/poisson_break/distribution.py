@@ -341,12 +341,14 @@ def _condition(key: str, on: Allowed) -> Condition:
     except ChangeError as wrong:
         why = str(wrong) if len(key) <= _LONG else "the catalogue cannot read it"
         raise MixError(why if key in why else f"{_said(key)}: {why}") from None
-    except ValueError:  # a call number of more digits than Python reads
-        raise MixError(f"{_said(key)} gives a call number too long to be read") from None
+    except ValueError:  # a call or a turn of more digits than Python reads
+        raise MixError(f"{_said(key)} holds a number of too many digits to be read") from None
     trouble = _outside(condition, on)
     if trouble is None:
         return condition
     change, why = trouble
+    if len(why) > _LONG:  # a call number of very many digits, written out
+        why = f"its call is past the settings' max_call of {on.max_call}"
     holds = "" if change == key else f"{_said(key)} holds "
     raise MixError(f"{holds}{_said(change)}, which is outside what the settings allow: {why}")
 
