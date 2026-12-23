@@ -316,8 +316,10 @@ def _unknown(name: str, what: str, *, own: bool) -> ReapplyError:
     else:
         cause = None
     suggestion = None if cause is None else cause.suggestion
-    text = (f'"{name}" {what}, which Break {__version__} does not have: a condition recorded '
-            "with a later Break needs that Break")
+    *some, last = records.SURFACES
+    held = "" if own else f" (a change starts with {', '.join(some)} or {last})"
+    text = (f'"{name}" {what}, which Break {__version__} does not have{held}: a condition '
+            "recorded with a later Break needs that Break")
     if own:
         text += (", and a fault of your own has to be registered before the target is called: "
                  "import the module that registers it in prepare")
@@ -357,9 +359,8 @@ def _refused_name(name: object, reason: str, pieces: list[str], kinds: list[str]
 # ---------------------------------------------------------------------------
 
 
-def _tool_refused(wrong: ToolRefused, text: str | None = None) -> ReapplyError:
-    refusal = ReapplyError(str(wrong) if text is None else text, reason="tool refused",
-                           tool=wrong.tool)
+def _tool_refused(wrong: ToolRefused) -> ReapplyError:
+    refusal = ReapplyError(str(wrong), reason="tool refused", tool=wrong.tool)
     refusal.__cause__ = wrong
     return refusal
 
@@ -369,7 +370,7 @@ def _check_lines(name: str, pieces: list[str], kinds: list[str],
     """Hold each change to the settings' lines, with nothing loaded: a tool with no line, an
     ``off`` tool and ``lost_reply`` on a tool that is not safe to repeat are refused as a run
     refuses them. A fault word the catalogue does not hold yet stands as a known one here, and
-    the refusal names the change as it was written."""
+    the refusal and its cause name the change as it was written."""
     written: dict[str, str] = {}
     probe: list[str] = []
     for piece, kind in zip(pieces, kinds, strict=True):
@@ -382,10 +383,11 @@ def _check_lines(name: str, pieces: list[str], kinds: list[str],
     try:
         Session(parse(_JOIN.join(probe)), seed=0, tools=_tool_lines(tools, stand_ins=False))
     except ToolRefused as wrong:
-        text = str(wrong)
         if wrong.change in written:
-            text = text.replace(f'"{wrong.change}"', f'"{written[wrong.change]}"')
-        raise _tool_refused(wrong, text) from wrong
+            given = written[wrong.change]
+            wrong = ToolRefused(str(wrong).replace(f'"{wrong.change}"', f'"{given}"'),
+                                tool=wrong.tool, change=given)
+        raise _tool_refused(wrong) from wrong
 
 
 # ---------------------------------------------------------------------------

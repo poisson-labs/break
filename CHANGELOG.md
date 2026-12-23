@@ -77,6 +77,11 @@
   The line now says which: `could not be read (Permission denied)`, `(Is a directory)`, or `(line 4
   is not text in UTF-8)`. A file that is not TOML is refused with its line and column. It is still
   `unknown finding`, and the line holds nothing of what the file holds.
+- **A refusal of `conditioned` names the change you wrote (#96).** With a fault Break does not hold
+  yet on a tool the settings do not class, the cause of the refusal, which a traceback prints
+  first, named another change, with `error` in the fault's place. The cause and its `change` now
+  hold the name as written. A name with a mistyped start, such as `tools:lookup_order#0=timeout`,
+  is refused in a line that lists what a change starts with. The reasons are the same.
 
 ## 0.3.6 (2026-12-17)
 
