@@ -34,6 +34,17 @@ before anything is run, and what is wrong is a ``MixError``: one line that names
   ``share_when_called``, counts calls, and how much of the time a tool is flaky is not a count of
   calls, so such a file holds no by-rate change.
 
+**The document and its id.** A mix is kept as one document of plain data, and its ``id`` is the
+SHA-256 of ``canonical_text``: the conditions and their weights, reduced to whole numbers with no
+common divisor, and the catalogue's number. Two files that give every condition the same share have
+one id, whatever they are called, whatever order they are in and wherever their weights came from.
+The id does not cover the cases, the agent, the checks, the stand-ins, the tools' own lines in the
+settings, or a fault registered from outside this package.
+
+``default`` is Break's own mix, for when none is declared: every single change the settings allow,
+each as likely as the next, and never ``"no change"``. It is a stress mix and not anybody's traffic,
+and it moves with the settings.
+
 **What a name does.** ``CATALOGUE_VERSION`` is the number of what the catalogue's names do to an
 agent. It goes up when anything an agent can read or meet from a name that is already there
 changes: a fault's error or its words, a planted text, a delay, a returned value, the calls a
@@ -59,7 +70,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import PurePath
 from typing import Any
 
-from poisson_break.changes import ChangeError, Condition, _parse_one, parse
+from poisson_break.changes import Change, ChangeError, Condition, _parse_one, parse
 from poisson_break.changes import name as _name_of
 from poisson_break.search import Allowed, _outside
 from poisson_break.settings import (
@@ -78,6 +89,8 @@ __all__ = [
     "MixError",
     "load",
     "loads",
+    "default",
+    "canonical_text",
     "changes_digest",
 ]
 
@@ -145,9 +158,13 @@ def loads(text: str, *, file: str, allowed: Allowed) -> dict[str, Any]:
     the settings write it, and ``allowed`` is what the settings let a run change. Refused with
     ``MixError``, before any run, when anything in it is not as a mix file is written.
 
-    The document's weights are whole numbers with no common divisor, written as text, so two files
-    that give every condition the same share give the same weights. Its entries are in the order of
-    their conditions' names, whatever order the file has them in."""
+    The document holds ``schema``, ``id``, ``catalogue`` (the catalogue's number), ``over`` and
+    ``cases`` (what a share is over, and how a case is picked: one value each today), ``kind``
+    (``declared``, or ``default`` for Break's own mix), ``name`` (the label), ``file``, ``total``,
+    ``entries`` and ``sources``. An entry is a condition's canonical name (empty for no change),
+    its reduced weight, the digest of its changes, and where the weight came from. Weights and
+    their total are whole numbers written as text. The entries are in the order of their names,
+    whatever order the file has them in."""
     held = _toml(text)
     schema = held.get("schema")
     if schema != SCHEMA:
@@ -374,13 +391,50 @@ def _sha256(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def default(allowed: Allowed) -> dict[str, Any]:
+    """Break's own mix, as the same document: a weight of 1 for every single change the settings
+    allow, which is each fault on each call of each tool it can land on up to ``max_call``, each
+    input operator, and each listed value of each setting. It holds no pair and no "no change", and
+    has no name and no file. Settings that let Break change nothing are refused with ``MixError``:
+    there is nothing to draw from."""
+    singles = [Change(surface="tool", tool=tool, fault=fault, call=f"#{call}")
+               for tool, faults in allowed.tools.items() for fault in faults
+               for call in range(1, allowed.max_call + 1)]
+    singles += [Change(surface="input", tool=None, fault=word, call=None)
+                for word in allowed.inputs]
+    singles += [Change(surface="env", tool=setting, fault=value, call=None)
+                for setting, values in allowed.env.items() for value in values]
+    if not singles:
+        raise MixError("there is nothing to draw from: the settings let Break change nothing")
+    return _document([(Condition(changes=(change,)), 1) for change in singles],
+                     kind="default", name=None, file=None, source={"kind": "default"})
+
+
+def canonical_text(document: Mapping[str, Any]) -> str:
+    """The exact text a document's id is the SHA-256 of: ASCII, one line of JSON with its keys
+    sorted and no space outside a string. It holds the catalogue's number, what a share is over, how
+    a case is picked, the schema, and each condition's name with its weight as text.
+
+    The entries stand as the document has them, which is the order a draw walks them in: a document
+    whose entries were moved gives another text, and no longer the one its id names."""
+    return _ascii_json({
+        "cases": document["cases"],
+        "catalogue": document["catalogue"],
+        "entries": [[entry["condition"], entry["weight"]] for entry in document["entries"]],
+        "over": document["over"],
+        "schema": document["schema"],
+    })
+
+
 def _document(weights: Iterable[tuple[Condition, int]], *, kind: str, name: str | None,
               file: str | None, source: Mapping[str, Any]) -> dict[str, Any]:
     """The one document of a mix, from its conditions and their weights as whole numbers."""
     named = {_name_of(condition): (condition, weight) for condition, weight in weights}
     shared = math.gcd(*(weight for _, weight in named.values()))
-    return {
+    document = {
         "schema": SCHEMA,
+        "id": "",
+        "catalogue": CATALOGUE_VERSION,
         "over": "condition",
         "cases": "uniform",
         "kind": kind,
@@ -393,3 +447,5 @@ def _document(weights: Iterable[tuple[Condition, int]], *, kind: str, name: str 
                          named.items(), key=lambda one: one[0])],
         "sources": [dict(source)],
     }
+    document["id"] = _sha256(canonical_text(document))
+    return document
