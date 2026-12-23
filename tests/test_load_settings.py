@@ -170,11 +170,14 @@ INIT_FLAGS_ON_MAIN = {
     "--input-per-million": "limits.input_per_million", "--output-per-million": "limits.output_per_million",
     "--hours": "limits.hours", "--folder": "output.folder",
 }
+#: The two a rate adds, after them.
+RATE_FLAGS = {"--mix": "rate.mix", "--draws": "rate.draws"}
 
 
-def test_no_flag_is_added() -> None:
-    """No command gains a flag; `init`'s flags are the ones on `main`, in the same order."""
-    assert list(settings().INIT_FLAGS.items()) == list(INIT_FLAGS_ON_MAIN.items())
+def test_init_takes_these_flags_and_no_others() -> None:
+    """Wrapping at load gives no command a flag: `init`'s are the ones there were, in the same order, and then the two
+    of the `[rate]` table."""
+    assert list(settings().INIT_FLAGS.items()) == [*INIT_FLAGS_ON_MAIN.items(), *RATE_FLAGS.items()]
 
 
 SPEC_TOOL_FLAG = 'lookup_order = { class = "read", at = "my_app.tools:lookup_order" }'
