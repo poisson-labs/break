@@ -255,10 +255,16 @@ def test_with_prices_the_cost_of_a_run_is_its_tokens_at_the_two_prices(tmp_path:
     assert summary.dollars_per_run == pytest.approx(0.004)
 
 
-def test_a_run_whose_way_in_saw_no_tokens_costs_nothing(tmp_path: Path) -> None:
-    """Tokens nobody counted are over nothing."""
-    summary = hunt().control(open_new(root(tmp_path), limits=PRICES))
-    assert summary.dollars_per_run == 0
+def test_the_cost_of_a_run_is_the_mean_of_the_runs_that_gave_a_count(tmp_path: Path) -> None:
+    """A run that crashed gave none, and is in no mean: not as nothing, and not as an estimate."""
+    cases = [case("a", tokens=[1000, 500]), case("b", tokens=[3000, 1500]), case("c", does="crash")]
+    summary = hunt().control(open_new(root(tmp_path), cases=cases, limits=PRICES))
+    assert summary.dollars_per_run == pytest.approx(0.004)
+
+
+def test_the_cost_of_a_run_is_unknown_when_no_run_gave_a_count(tmp_path: Path) -> None:
+    summary = hunt().control(open_new(root(tmp_path), cases=[case("a", does="crash")], limits=PRICES))
+    assert summary.runs == 2 and summary.dollars_per_run is None
 
 
 def test_the_time_of_a_run_is_measured(tmp_path: Path) -> None:

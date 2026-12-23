@@ -209,7 +209,7 @@ class Design:
     reference arm, ``reference_runs`` those of all of them were every candidate confirmed, and
     ``runs`` the sum: the counts ``plan_confirm`` gives. ``dollars`` and ``reference_dollars``
     price ``confirm_runs`` and ``reference_runs`` at what one control run cost, and are ``None``
-    when the settings give no prices."""
+    when the settings give no prices and when no control run gave a token count."""
 
     cases: tuple[str, ...]
     repeats: int
@@ -898,7 +898,8 @@ def design(candidates: Sequence[Condition | str], settings: Settings,
     One control arm and one arm for each candidate, in the candidates' order, every arm on the
     cases the control did not set aside, in the cases' own order, each the settings' confirm
     ``repeats`` times. The counts are ``plan_confirm``'s for these cases and candidates, and
-    the dollars the control's cost of one run times the runs, ``None`` without prices."""
+    the dollars the control's cost of one run times the runs, ``None`` without prices or with
+    no control run that gave a token count."""
     if not isinstance(settings, Settings):
         raise TypeError(f"a design is worked out from settings, not {type(settings).__name__}")
     if not isinstance(control, ControlSummary):

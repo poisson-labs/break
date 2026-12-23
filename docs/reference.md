@@ -18,8 +18,8 @@ The commands, the settings file, how runs are stored, and the library under the 
 Every verb follows the shared look: the verdict line first on stdout, problems on stderr as one
 `error:` line with the command to run next under it, `--json` as one strict document whose
 first keys are `schema`, `verdict` and `sentence` (named `poisson_break.<verb>-result/1`, and a
-plan `poisson_break.<verb>-plan/1`, with `dollars` beside its estimate, null without prices or
-before the control has run), and the shared exit codes: 0 done, 1 refused before anything was spent or written, 2 a mistake on
+plan `poisson_break.<verb>-plan/1`, with `dollars` beside its estimate, null without prices,
+before the control has run, or when no run of the control gave a token count), and the shared exit codes: 0 done, 1 refused before anything was spent or written, 2 a mistake on
 the command line, 3 stopped after work started, 4 a check you asked for did not pass, 130
 interrupted. Two documents carry another name: Ctrl-C before a verb's work starts prints one
 named `poisson_break.stopped/1`, and a no to `start?` prints `stopped`, nothing was run, under
@@ -395,7 +395,9 @@ every kind in this release, and a later version that ships an extra hands back i
 
 **Prices and the cap.** Without prices Break caps runs and time and shows no dollars. With both
 prices and no `dollars`, the cap is $5.00. A cap needs both prices, since it is counted from
-them.
+them, and an agent that hands back `tokens_in` and `tokens_out` for its runs: one that gives no
+token count is stopped, since its cap could not be held (The three caps). A side priced at 0
+needs no count.
 
 ### Cases
 
@@ -496,7 +498,11 @@ The control stage runs every case `control_repeats` times, and search and shrink
 times in each, and then one more arm for each finding as its reference; on the defaults that is
 more than the hunt that found the candidates, and the plan says so before anything runs. A
 control stage that leaves no room for one condition is refused, naming the smallest `runs` that
-fits: 100 cases at 5 repeats against 400 runs asks for 504.
+fits: 100 cases at 5 repeats against 400 runs asks for 504. Under `random` or a strategy of your
+own, the runs held back for shrinking, `candidates` × 2 × `cases_per_condition`, must fit too: 67
+cases at the defaults ask for 403. `hunt` refuses such a plan before any run and `doctor` says
+`not ready` for it. A hunt already made still opens; when its search ran nothing for want of
+runs it ends `stopped`, for `runs`, and never `nothing found`.
 
 ## A hunt's runs, stored on Prove
 
@@ -621,16 +627,33 @@ hunt share a seed, and the same settings give the same seeds under any hunt name
 
 **The three caps.** `[search] runs` counts the control, search and shrink rows, runs not counted
 among them. It holds the hunt only: a confirm stage and a recheck may take more runs than it, are
-stopped by `dollars` and `hours`, and name those two on their plan's `cap` row. With prices in `[limits]`, the next run is priced at the dearest run the hunt has
-stored, and a stage stops before a run that could pass `dollars`; the first run of a hunt always
-runs. `hours` is the stored runs' seconds, summed, so opening a hunt again does not start the
+stopped by `dollars` and `hours`, and name those two on their plan's `cap` row. With prices in `[limits]`, the next run is priced
+at the dearest run the hunt has stored, and a stage stops before a run that could pass `dollars`;
+the first run of a hunt always runs. `hours` is the stored runs' seconds, summed, so opening a hunt again does not start the
 clock again. A stage that stops short raises `HuntStopped`, which says why (`runs`, `dollars`,
-`hours`, `not counted`, `refused` or `tools`), in which arm, and how many rows the arm keeps.
+`no token count`, `hours`, `not counted`, `refused` or `tools`), in which arm, and how many rows
+the arm keeps.
 It also stops when more than a tenth of an arm's runs could not be counted, judged after every
 run once ten are stored, and when the agent calls a tool `[tools]` does not class: that run is
 not stored, so that it is made once the tool has a line. The tenth is judged over the runs
 stored since the hunt was opened, so once the cause is mended, opening the hunt again goes on
 from where it stopped, with the runs not counted kept as they are.
+
+**A run with no token count.** A run that crashed, hung or was cut off gives no count, and some
+agents give none at all. A count is a number for both `tokens_in` and `tokens_out`, whatever
+library's number it is; one side alone, or text, is not one. The exception is a side priced at
+0, which needs no count: a run that gives the other side has given its count, and its cost is
+known. Break prices a run with no count at the dearest run of the hunt that gave one, and at
+least at the side it gave, so for these runs the cap is held on estimates: one that really cost more than every counted run can take the hunt
+past `dollars` by the difference. While no run of the hunt has given a count there is nothing to
+price by, and with a cap in dollars the hunt stops for `no token count`, before its next run:
+once one run came back without a count, or once ten runs have given none. A crash alone does not
+stop it sooner. Hand back both counts and start a new hunt, or take the prices and the cap out of
+`[limits]` and go on with the same one. `confirm` and `recheck` hold to the same, by every run
+the hunt has stored. A total with such runs in it is printed as `at least $0.16: 6 runs gave no
+token count`, with their number under `--json` as `no_token_count`, and one that nobody could
+price as `cost unknown`, with `dollars` null. The control's cost of a run is the mean of the runs
+that gave a count.
 
 **Stopping loses nothing, and the same calls go on.** A run is stored the moment it finishes, so
 Ctrl-C, a cap or a killed process loses nothing finished. Open the hunt again with
@@ -731,6 +754,8 @@ can hold.
   says every tool change can land, drawn with the stage's generator, fewer when fewer fit. What
   the runs left cannot pay for is logged `not run` and ends the stage. What no case can take is
   logged `not run`, spends nothing and does not end it. `reserve` holds runs back for shrinking.
+  `stage.out_of_runs` says whether the stage ended for want of runs, with none left to ask the
+  strategy with or too few for a condition it proposed.
 - A condition is known by its runs. A proposal in `seen.proposals` logged `run` with no run in
   `seen.runs` is not a repeat: proposed again, it runs.
 

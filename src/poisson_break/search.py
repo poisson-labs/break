@@ -994,11 +994,14 @@ class Stage:
     """How a search stage ended: ``seen``, the hunt as it now stands, its budget everything that
     is left, a reserve included; ``log``, the stage's own proposals in the order proposed; and
     ``stopped``, why the stage was stopped (a ``SearchError`` for a batch that was refused, an
-    ``InstrumentError`` for a strategy that raised) or ``None`` for one that ended of itself."""
+    ``InstrumentError`` for a strategy that raised) or ``None`` for one that ended of itself;
+    ``out_of_runs``, whether it ended for want of runs, with none left to ask the strategy with
+    or too few for a condition it proposed."""
 
     seen: Seen
     log: tuple[LogEntry, ...]
     stopped: Exception | None
+    out_of_runs: bool = False
 
 
 def _outside(condition: Condition, on: Allowed) -> tuple[str, str] | None:
@@ -1081,6 +1084,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     known = {""} | {_key(row.condition) for row in runs}
     spent = 0
     quiet = 0
+    out_of_runs = False
     stopped: Exception | None = None
 
     def view(budget: int) -> Seen:
@@ -1203,17 +1207,21 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
         # A batch proposed before the strategy was shown what the log held may repeat it all:
         # that does not end the stage, which asks again with the log among the proposals.
         if (not new and not departed) or cannot_pay or len(rows) < owed:
+            out_of_runs = cannot_pay
             break
         quiet = 0 if rows else quiet + 1
         if quiet >= _ASKS_WITH_NOTHING_RUN:
             stopped = SearchError(f"the strategy {_shown(name)} was asked {quiet} times in a row "
                                   "and proposed nothing that could run")
             break
+    else:
+        out_of_runs = True
 
     # A stage that ends before it has made all the log holds, because the strategy now proposes
     # less or the runs left are fewer, still has every proposal the log says was run.
     spent += take_the_rest()
-    return Stage(seen=view(max(0, seen.budget - spent)), log=tuple(entries), stopped=stopped)
+    return Stage(seen=view(max(0, seen.budget - spent)), log=tuple(entries), stopped=stopped,
+                 out_of_runs=out_of_runs)
 
 
 def _logged_before(path: Path) -> tuple[LogEntry, ...]:

@@ -34,6 +34,9 @@ agent that draws random numbers should draw them from it, so that a run can be r
 | `outcome` | your agent's own word for how the run ended. List the words that mean failure in `[fails] outcomes` |
 | `meta` | optional facts: `reply` (what the agent answered), `tokens_in` and `tokens_out` (for prices and caps), and `ended = "limit"` when the agent stopped at its own step limit |
 
+With prices in `[limits]`, hand back both token counts as numbers: a hunt whose agent gives none
+stops, since its cap in dollars could not be held. A side priced at 0 needs no count.
+
 `t` and `horizon` are Prove's own fields: the time at which the run ended, and the longest a
 run could go. Break's verdicts do not use them, and an agent with no such measure passes
 `t=1.0, horizon=1.0`.

@@ -39,7 +39,7 @@ DOCUMENTS: dict[str, set[str]] = {
     "poisson_break.confirm-plan/1": {"dollars", "hunt", "candidates", "stage", "repeats", "runs",
                                      "asked_again"},
     "poisson_break.recheck-plan/1": {"dollars", "hunt", "findings", "runs", "old", "recheck"},
-    "poisson_break.hunt-result/1": {"hunt", "runs", "dollars", "control", "search", "candidates",
+    "poisson_break.hunt-result/1": {"hunt", "runs", "dollars", "no_token_count", "control", "search", "candidates",
                                     "left_out", "not_looked_at", "wrote"} | STOP,
     "poisson_break.confirm-result/1": {"hunt", "stage", "candidates", "findings", "wrote",
                                        "reference_runs", "already_finished"} | STOP,

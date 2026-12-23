@@ -273,11 +273,14 @@ def test_the_dollar_cap_holds_across_a_hunt_opened_again(tmp_path: Path) -> None
     assert (stop.reason, stop.kept) == ("dollars", 2) and target.runs == 0
 
 
-def test_with_prices_and_no_tokens_seen_the_dollar_cap_never_stops_a_stage(tmp_path: Path) -> None:
-    """A run whose way in saw no tokens costs nothing, so the run cap and the time cap are what hold."""
-    h = priced_hunt(tmp_path, some_cases(2), 0.000001)
-    hunt().control(h)
-    assert len(hunt().run_search(h, pairs(3))) == 6 and h.budget().dollars_spent == 0
+def test_with_prices_and_no_tokens_seen_a_stage_stops_since_its_cap_cannot_be_held(tmp_path: Path) -> None:
+    """Nothing prices a run whose way in saw no tokens, so the hunt stops before its second and does not say the cap
+    was reached. The rest of the rule is in `tests/test_hunt_no_token_count.py`."""
+    target = desk()
+    h = priced_hunt(tmp_path, some_cases(2), 0.000001, target=target)
+    stop = stopped(lambda: hunt().control(h))
+    assert (stop.reason, stop.kept) == ("no token count", 1) and target.runs == 1
+    assert h.budget().dollars_spent is None
 
 
 # ---------------------------------------------------------------------------

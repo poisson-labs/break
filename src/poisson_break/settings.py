@@ -1722,13 +1722,42 @@ def _of(settings: object) -> Settings:
     return settings
 
 
+def _held_back(settings: Settings) -> int:
+    """How many runs a search leaves unspent so that shrinking has some: none under ``screen``,
+    and for any other strategy the candidates, times two, times the cases a condition runs
+    on."""
+    if settings.search.strategy == "screen":
+        return 0
+    return settings.confirm.candidates * 2 * settings.search.cases_per_condition
+
+
 def plan_hunt(settings: Settings, *, cases: int) -> HuntPlan:
     """The run counts of a hunt on ``cases`` cases: the control stage runs every case
     ``control_repeats`` times, and search and shrink may use the rest of ``runs``.
 
-    A control stage that leaves no room for one condition is refused with ``SettingsError`` on
-    ``search.runs``, naming the smallest ``runs`` that fits: the control's runs plus
-    ``cases_per_condition``."""
+    A plan that leaves no room for one condition is refused with ``SettingsError`` on
+    ``search.runs``, naming the smallest ``runs`` that fits: the control's runs, plus
+    ``cases_per_condition``, plus, for any strategy but ``screen``, the runs held back for
+    shrinking, which are ``candidates`` times two times ``cases_per_condition``."""
+    search, held_back = _of(settings).search, _held_back(settings)
+    control = _counted(cases, "the number of cases", 1) * search.control_repeats
+    smallest = control + held_back + search.cases_per_condition
+    if held_back and search.runs < smallest:
+        raise SettingsError(
+            f"search.runs is {search.runs}, which leaves the search no room for one condition: "
+            f"the control stage takes {control} ({cases} cases, "
+            f"{search.control_repeats} times each), and under the strategy {search.strategy} "
+            f"{held_back} more are held back for shrinking (confirm.candidates "
+            f"{settings.confirm.candidates} x 2 x search.cases_per_condition "
+            f"{search.cases_per_condition}): set runs to {smallest} or more, or lower candidates, "
+            "cases_per_condition or control_repeats", key="search.runs")
+    return _plan_made(settings, cases=cases)
+
+
+def _plan_made(settings: Settings, *, cases: int) -> HuntPlan:
+    """``plan_hunt`` for a hunt that is already made: it is refused only for a control stage
+    that does not fit, so that one made before the runs held back were looked at still
+    opens."""
     search = _of(settings).search
     cases = _counted(cases, "the number of cases", 1)
     control = cases * search.control_repeats

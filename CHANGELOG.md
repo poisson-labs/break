@@ -2,6 +2,34 @@
 
 ## 0.3.7
 
+- **The cap in dollars holds when a run gives no token count (#98).** A run with no count was
+  priced at nothing, so an agent that gave none, gave one side only or gave text was never
+  stopped by `dollars`, and one that crashes under a fault was stopped late or not at all, in
+  `hunt` and in `confirm`. Such a run is now priced at the dearest run that gave a count, and at
+  least at the side it gave, in `hunt`, `confirm` and `recheck`. When no run has given a count, a
+  hunt with a cap stops, exit 3, for the new reason `no token count`: after the first run that
+  came back without one, or once ten runs have given none. If your agent gives no token count, a
+  hunt with prices that ran to its end before now stops: hand back `tokens_in` and `tokens_out`,
+  or take the prices and the cap out. A side priced at 0 needs no count: a run that gives the
+  other side is priced at what it cost. Without prices nothing changes.
+- **No total reads `$0.00` for runs nobody could price (#98).** A total with estimated runs in it
+  says `at least` and how many runs gave no token count, and is `cost unknown` when nothing could
+  be priced; so are the control's cost of a run and the estimate of `confirm`, `recheck` and a
+  hunt taken up again. Under `--json`, `dollars` is then null, and `no_token_count` is there when
+  it is not 0. `Budget` gains `no_token_count`. The control's cost of a run is now the mean of the
+  runs that gave a count.
+- **A token count can be any library's number (#98).** A whole number of numpy's was not read as
+  a count, and one too large for a float ended the hunt with an `OverflowError`; it now reads as
+  no count.
+- **A hunt with no runs left to search with no longer says `nothing found` (#99).** Under
+  `random` or a strategy of your own, a hunt holds runs back for shrinking, and when the control
+  left no more than those it tried no fault, printed `nothing found` and exited 0: 67 cases at
+  the defaults did. Such a plan is now refused before any run, exit 1, in a line that names the
+  settings to change and the smallest `runs` that fits, and `doctor` says `not ready` for it, exit
+  4. `doctor` now says so too for a control that does not fit, which only `hunt` refused. A hunt
+  already made whose search ran nothing for want of runs ends `stopped`, exit 3, for `runs`:
+  raise `runs` as its line says and take it up again. `screen` holds nothing back, and works as
+  before. `Stage` in `poisson_break.search` gains `out_of_runs`.
 - **A hunt taken up again no longer says `nothing found` over what it found (#91).** In 0.3.6
   and before, `hunt --hunt NAME` printed `nothing found` and exited 0 on any hunt taken up
   again. A hunt stopped by a cap, by Ctrl-C or by a killed process, then taken up as the stop's

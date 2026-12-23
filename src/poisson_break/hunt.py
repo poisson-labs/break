@@ -25,12 +25,21 @@ cell is run once in an arm: asked for again, its stored row is handed back. That
 of resuming. Open the hunt again, make the same calls, and exactly what is missing runs.
 
 **How a stage stops short.** ``HuntStopped`` says why (``reason``), in which arm, and how many
-rows the arm keeps: the run cap (``runs``), the dollar cap (``dollars``), the time cap
+rows the arm keeps: the run cap (``runs``), the dollar cap (``dollars``), a dollar cap that
+cannot be held because no run gives a token count (``no token count``), the time cap
 (``hours``), more than a tenth of the arm's runs not counted (``not counted``), a tool nobody
 classed (``refused``), or a tool the control saw that the way in did not list (``tools``).
 The tenth is judged over the runs this opening of the hunt has stored in the arm, once it has
 stored ten, so a hunt opened again after the cause is mended goes on from where it stopped.
 Ctrl-C passes through as it is. ``HuntError`` is this module's own refusal, before any run.
+
+**What a run costs.** Its tokens in and out at the settings' two prices. A side priced at 0
+needs no count: a run that gave every side with a price above 0 gave its count, and its cost is
+known. Any other run is priced at the dearest run of the hunt that gave its count, and at least
+at the side it gave. While no run has given a count there is nothing to price by: with a
+cap in dollars the stage stops before its next run once a run came back without one, or once
+ten runs have given none. An agent that crashed or hung could not say, so that alone stops
+nothing before the tenth.
 
 **The commit a hunt ran on.** A new hunt's ``hunt.json`` holds ``commit``: the ``HEAD`` of the
 repository holding the folder the process runs in, whether any tracked file differs from it,
@@ -56,6 +65,7 @@ import importlib
 import inspect
 import json
 import math
+import numbers
 import os
 import platform
 import re
@@ -103,7 +113,15 @@ from poisson_break.changes import name as _name_of
 from poisson_break.checks import _check as _load_check
 from poisson_break.checks import judge, signals, watch
 from poisson_break.interfaces import TARGET_INTERFACE_VERSION, Capabilities, Target
-from poisson_break.settings import _LONGEST_RUN_SECONDS, HuntPlan, Settings, dump, plan_hunt
+from poisson_break.settings import (
+    _LONGEST_RUN_SECONDS,
+    HuntPlan,
+    Settings,
+    _held_back,
+    _plan_made,
+    dump,
+    plan_hunt,
+)
 
 __all__ = [
     "Hunt",
@@ -143,7 +161,8 @@ ARM_STAGES: Final = ("control", "confirm", "reference", "recheck")
 SEARCH_STAGES: Final = ("search", "shrink")
 """The two stages ``run_search`` stores, each one Prove run of its own."""
 
-REASONS: Final = ("runs", "dollars", "hours", "not counted", "refused", "tools")
+REASONS: Final = ("runs", "dollars", "no token count", "hours", "not counted", "refused",
+                  "tools")
 """Why a stage stopped short, as ``HuntStopped.reason`` says it."""
 
 COMMIT_WHY_NOT: Final = ("not a git repository", "no commit yet", "git not found", "git failed")
@@ -163,6 +182,13 @@ _HUNT_FILE = "hunt.json"
 _TIME_UNIT = "seconds"
 _BACKEND = "poisson-break"
 _NOT_COUNTED = "not counted"
+_NO_TOKENS = "no token count"
+# How many runs may give no token count, none having given one, before a hunt with a cap in
+# dollars stops: as many as it stores before it judges the runs it could not count.
+_RUNS_WITH_NO_TOKENS = 10
+# Beside the tokens of a stored run that did not give both counts: whether the agent came
+# back, and so could have given them, or crashed, hung or was stopped.
+_CAME_BACK = "came_back"
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _NAME_ROOM = 48
 _MILLION = 1_000_000
@@ -284,10 +310,15 @@ def _plural(count: int, one: str, many: str | None = None) -> str:
 
 
 def _number(value: object) -> float | None:
-    """A count of tokens as a number, or ``None`` for anything that is not one."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    """A count of tokens as a number, whatever library's number it is, or ``None`` for anything
+    that is not one: text, a count below nought, one too large to hold."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
         return None
-    return float(value) if math.isfinite(value) and value >= 0 else None
+    try:
+        count = float(value)
+    except (OverflowError, ValueError):
+        return None
+    return count if math.isfinite(count) and count >= 0 else None
 
 
 # ---------------------------------------------------------------------------
@@ -323,9 +354,12 @@ class Budget:
 
     ``runs`` is the cap, the settings' ``search.runs``; ``runs_spent`` counts the stored rows of
     the control, search and shrink stages, runs not counted among them, and ``runs_left`` is the
-    rest. ``dollars`` is the cap or ``None``; ``dollars_spent`` is every stored run's tokens at
-    the two prices, ``None`` when the settings give no prices. ``hours`` is the time cap, and
-    ``seconds_spent`` the stored runs' seconds, summed."""
+    rest. ``dollars`` is the cap or ``None``; ``dollars_spent`` is what every stored run cost at
+    the two prices, ``None`` when the settings give no prices and when no run gave a token count
+    to price by. ``hours`` is the time cap, and ``seconds_spent`` the stored runs' seconds,
+    summed. ``no_token_count`` is how many of the stored runs gave no token count for a side
+    with a price above 0: each is in ``dollars_spent`` at an estimate, the dearest run that gave
+    its count. It is 0 when the settings give no prices."""
 
     runs: int
     runs_spent: int
@@ -334,6 +368,7 @@ class Budget:
     dollars_spent: float | None
     hours: float
     seconds_spent: float
+    no_token_count: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -345,8 +380,9 @@ class ControlSummary:
     under it is ``None``. ``calls`` is the map of where a tool fault can land: for each case,
     each tool it called with the most calls of it in one run. ``set_aside`` names the cases that
     failed every run that counted, in the cases' own order. ``high_base_rate`` says whether more
-    than half the counted runs failed. ``dollars_per_run`` is the mean cost of a run, ``None``
-    without prices, and ``seconds_per_run`` its mean time. ``rows`` is every control run."""
+    than half the counted runs failed. ``dollars_per_run`` is the mean cost of the runs that
+    gave a token count, ``None`` without prices and when none gave one, and ``seconds_per_run``
+    the mean time of a run. ``rows`` is every control run."""
 
     runs: int
     failed: int
@@ -542,7 +578,6 @@ class Hunt:
     def __init__(self, *, name: str, folder: Path, settings: Settings,
                  cases: tuple[Mapping[str, Any], ...], target: Target, plan: HuntPlan,
                  listed: tuple[str, ...], capabilities: Capabilities) -> None:
-        search = settings.search
         held: dict[str, Any] = {
             "name": name,
             "folder": folder,
@@ -552,8 +587,7 @@ class Hunt:
             "cases": cases,
             "target": target,
             "plan": plan,
-            "reserve": (0 if search.strategy == "screen"
-                        else settings.confirm.candidates * 2 * search.cases_per_condition),
+            "reserve": _held_back(settings),
             "_listed": listed,
             "_capabilities": capabilities,
             "_lines": _tool_lines(settings.tools),
@@ -949,8 +983,9 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     one that is not, or is taken, is refused and never swapped for a number. With no name a new
     hunt is numbered from the target's name, one above the highest number there.
 
-    Before anything is made: ``plan_hunt`` refuses a control stage that does not fit
-    (``SettingsError``); a tool the way in lists with no line in ``[tools]``, and a check that
+    Before anything is made: ``plan_hunt`` refuses a plan with no room to search
+    (``SettingsError``), and for a hunt that is there only a control stage that does not fit; a
+    tool the way in lists with no line in ``[tools]``, and a check that
     cannot be loaded or called, are each a ``HuntError``; a ``[vary]`` entry the way in cannot
     make is ``NeedsAdapter``, naming the change; a stand-in a session refuses is
     ``ToolRefused``. A new hunt then has its folder and its ``hunt.json``, which holds the
@@ -966,7 +1001,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     run with stays readable in a condition's name after the settings drop it."""
     held = tuple(cases)
     ids = _case_ids(held)
-    plan = plan_hunt(settings, cases=len(held))
+    plan = (_plan_made if existing else plan_hunt)(settings, cases=len(held))
     root = _output_folder(settings)
 
     if existing:
@@ -1136,6 +1171,7 @@ class _Kept:
     kind: str | None
     seconds: float
     tokens: tuple[float | None, float | None]
+    came_back: bool
     calls: tuple[records.Call, ...]
 
     def row(self, condition: Condition) -> RunRow:
@@ -1166,23 +1202,43 @@ def _rows_of(hunt: Hunt, store: Store, run_id: str) -> list[_Kept]:
             spent = row["backend_meta"]
             spent = spent.get(records.META_KEY) if isinstance(spent, Mapping) else None
             spent = spent if isinstance(spent, dict) else {}
+            outcome = row["outcome"] if isinstance(row["outcome"], str) else None
+            kind = record.failure.kind
+            # A row an earlier version stored does not say whether the agent came back: one
+            # that counted, and neither crashed nor hung, did.
+            came_back = spent.get(_CAME_BACK, outcome is not None
+                                  and kind not in ("crashed", "hung"))
             kept.append(_Kept(
                 key=(str(row["config_hash"]), int(row["replicate_index"])),
                 case=record.case,
                 seed=int(row["seed"]),
-                outcome=row["outcome"] if isinstance(row["outcome"], str) else None,
-                kind=record.failure.kind,
+                outcome=outcome,
+                kind=kind,
                 seconds=float(row["wall_time"]),
                 tokens=(_number(spent.get("tokens_in")), _number(spent.get("tokens_out"))),
+                came_back=came_back is True,
                 calls=record.calls,
             ))
     hunt._read[run_id] = kept
     return kept
 
 
+def _gave_both(tokens: tuple[float | None, float | None]) -> bool:
+    """Whether a run gave both sides of its token count."""
+    return tokens[0] is not None and tokens[1] is not None
+
+
+def _gave_count(tokens: tuple[float | None, float | None], settings: Settings) -> bool:
+    """Whether a run gave the counts its cost needs: every side with a price above 0. A side
+    priced at 0 costs nothing however many tokens it had, so it needs no count."""
+    limits = settings.limits
+    return all(count is not None or price == 0 for count, price in
+               zip(tokens, (limits.input_per_million, limits.output_per_million), strict=True))
+
+
 def _cost(tokens: tuple[float | None, float | None], settings: Settings) -> float:
-    """One run's cost: its tokens in and out at the two prices. Tokens nobody saw cost
-    nothing."""
+    """What a run's known tokens cost at the two prices: the whole of a run that gave every
+    side with a price above 0, and the least that any other can have cost."""
     limits = settings.limits
     paid = 0.0
     for count, price in zip(tokens, (limits.input_per_million, limits.output_per_million),
@@ -1190,6 +1246,81 @@ def _cost(tokens: tuple[float | None, float | None], settings: Settings) -> floa
         if count is not None and price is not None:
             paid += count * price
     return paid / _MILLION
+
+
+def _cap_text(settings: Settings) -> str:
+    """The cap in dollars, in cents where it is a whole number of them: $0.10, and not $0.1."""
+    cap = settings.limits.dollars or 0.0
+    return f"${cap:.2f}" if round(cap, 2) == cap else f"${cap:g}"
+
+
+def _has_prices(settings: Settings) -> bool:
+    return settings.limits.input_per_million is not None
+
+
+def _exactly(costs: Sequence[float]) -> float:
+    """The sum of some costs, the same in whatever order the runs were read; one too large to
+    hold is infinite, which is past any cap."""
+    try:
+        return math.fsum(costs)
+    except OverflowError:
+        return math.inf
+
+
+class _Money:
+    """What stored runs cost, at the settings' two prices.
+
+    A run that gave its token count, every side with a price above 0, costs what its tokens
+    cost. Any other is priced at the dearest run that gave one, and at least at the side it gave.
+    It follows from which runs are there and not from their order, so a hunt taken up again
+    comes to the sums it had when it stopped."""
+
+    def __init__(self, settings: Settings, rows: Iterable[_Kept]) -> None:
+        self._settings = settings
+        self._costs: list[float] = []
+        self._least: list[float] = []
+        self._dearest = 0.0
+        self.came_back_without = False
+        for row in rows:
+            self.add(row)
+
+    def add(self, row: _Kept) -> None:
+        cost = _cost(row.tokens, self._settings)
+        if _gave_count(row.tokens, self._settings):
+            self._costs.append(cost)
+            self._dearest = max(self._dearest, cost)
+        else:
+            self._least.append(cost)
+            self.came_back_without = self.came_back_without or row.came_back
+
+    @property
+    def without_count(self) -> int:
+        """How many of the runs gave no token count."""
+        return len(self._least)
+
+    @property
+    def none_can_be_priced(self) -> bool:
+        """Whether there is no run to price the others by, and no reason to wait for one: none
+        gave a count, and one came back without it or there are ten of them."""
+        return not self._costs and (self.came_back_without
+                                    or len(self._least) >= _RUNS_WITH_NO_TOKENS)
+
+    def total(self) -> float:
+        return _exactly([*self._costs, *(max(self._dearest, one) for one in self._least)])
+
+    def dearest(self) -> float:
+        """The price of the dearest run, which is what the next one is priced at."""
+        return max([self._dearest, *self._least])
+
+    def known_total(self) -> float | None:
+        """The total to tell a reader: ``None`` when it would be nothing for runs that gave no
+        count, which nobody could price."""
+        total = self.total()
+        return None if self._least and not total else total
+
+    def mean(self) -> float | None:
+        """The mean cost of the runs that gave their count, or ``None`` when none did."""
+        return _exactly(self._costs) / len(self._costs) if self._costs else None
 
 
 @dataclass
@@ -1204,15 +1335,16 @@ class _Spent:
         every = [row for rows in self.arms.values() for row in rows]
         runs = sum(len(rows) for run_id, rows in self.arms.items()
                    if self.stages.get(run_id) in _BUDGETED)
-        priced = settings.limits.input_per_million is not None
+        money = _Money(settings, every) if _has_prices(settings) else None
         return Budget(
             runs=settings.search.runs,
             runs_spent=runs,
             runs_left=max(0, settings.search.runs - runs),
             dollars=settings.limits.dollars,
-            dollars_spent=sum(_cost(row.tokens, settings) for row in every) if priced else None,
+            dollars_spent=None if money is None else money.known_total(),
             hours=settings.limits.hours,
             seconds_spent=sum(row.seconds for row in every),
+            no_token_count=0 if money is None else money.without_count,
         )
 
 
@@ -1396,7 +1528,14 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
     )
     tokens = (_number(finished.tokens_in), _number(finished.tokens_out))
     meta = {records.META_KEY: record.to_dict(), "case_id": cell.case}
-    backend = {records.META_KEY: {"tokens_in": tokens[0], "tokens_out": tokens[1]}}
+    came_back = finished.stopped is None and finished.ended in ("returned", "limit")
+    facts: dict[str, Any] = {"tokens_in": tokens[0], "tokens_out": tokens[1]}
+    if not _gave_both(tokens):
+        # Kept because the failure kind does not say it: with the check for a crash turned off,
+        # a run that crashed is stored as another kind, or as ok. Kept whatever the prices are,
+        # since the hunt may be opened again at others.
+        facts[_CAME_BACK] = came_back
+    backend = {records.META_KEY: facts}
     if verdict.outcome is None:
         line = verdict.error or "Break could not count this run"
         if line == _PROVES_MARKS[0] or line.startswith(_PROVES_MARKS[1]):
@@ -1413,7 +1552,7 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
             wall_time=finished.seconds, backend_meta=backend)
     return _Ran(record=row, kept=_Kept(
         key=key, case=cell.case, seed=seed, outcome=verdict.outcome, kind=verdict.kind,
-        seconds=finished.seconds, tokens=tokens, calls=finished.calls),
+        seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls),
         why_not=None if verdict.outcome is not None else verdict.shown or row.error)
 
 
@@ -1477,6 +1616,14 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
     elif reason == "dollars":
         why = (f"the next run could pass the cap of ${settings.limits.dollars:g} "
                "(limits.dollars)")
+    elif reason == _NO_TOKENS:
+        silent = ("the agent gives no token count" if judged is None else
+                  f"none of the hunt's {judged} runs gave a token count")
+        return HuntStopped(
+            f"{silent}, so the cap of {_cap_text(settings)} cannot be held: hand back "
+            "tokens_in and tokens_out and start a new hunt, or take the prices and the cap out "
+            f"of [limits] and go on with this one ({held})", reason=reason, arm=run_id,
+            kept=kept)
     elif reason == "hours":
         why = (f"the hunt's runs have taken the {settings.limits.hours:g} hours it may "
                "(limits.hours)")
@@ -1523,7 +1670,6 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
     budget = spent.budget(settings)
     counts = stage in _BUDGETED
     runs_spent = budget.runs_spent
-    dollars_spent = budget.dollars_spent
     seconds_spent = budget.seconds_spent
     if only_stored:
         missing = next((cell for cell in cells
@@ -1532,7 +1678,8 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
             raise NotStored(hunt=hunt.name, stage=stage, condition=missing.text,
                             case=missing.case)
     every = [row for rows in spent.arms.values() for row in rows]
-    dearest = max((_cost(row.tokens, settings) for row in every), default=0.0)
+    cap = settings.limits.dollars
+    money = _Money(settings, every) if cap is not None and _has_prices(settings) else None
     anything = bool(every)
     stored = len(held)
     # The tenth not counted is judged over what this opening of the hunt has stored in the
@@ -1549,10 +1696,14 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
             out.append(held[key].row(cell.condition))
             continue
 
+        if money is not None and money.none_can_be_priced:
+            # Before the caps: no larger cap lets this hunt go on.
+            raise _stop(hunt, _NO_TOKENS, run_id, stored,
+                        judged=None if money.came_back_without else money.without_count)
         if counts and runs_spent + 1 > settings.search.runs:
             raise _stop(hunt, "runs", run_id, stored)
-        if (dollars_spent is not None and settings.limits.dollars is not None and anything
-                and dollars_spent + dearest > settings.limits.dollars):
+        if (money is not None and cap is not None and anything
+                and money.total() + money.dearest() > cap):
             raise _stop(hunt, "dollars", run_id, stored)
         if seconds_spent >= settings.limits.hours * _HOUR:
             raise _stop(hunt, "hours", run_id, stored)
@@ -1573,10 +1724,8 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
         anything = True
         runs_spent += 1 if counts else 0
         seconds_spent += ran.kept.seconds
-        cost = _cost(ran.kept.tokens, settings)
-        dearest = max(dearest, cost)
-        if dollars_spent is not None:
-            dollars_spent += cost
+        if money is not None:
+            money.add(ran.kept)
         since[0] += 1
         if ran.kept.outcome is None:
             since[1] += 1
@@ -1954,7 +2103,7 @@ def _summary(hunt: Hunt, ids: Sequence[str], kept: Sequence[_Kept]) -> ControlSu
     failed = sum(1 for row in kept if row.outcome == "failed")
     not_counted = sum(1 for row in kept if row.outcome is None)
     counted = len(kept) - not_counted
-    priced = hunt.settings.limits.input_per_million is not None
+    money = _Money(hunt.settings, kept) if _has_prices(hunt.settings) else None
     empty = Condition(changes=())
     ordered = [row for ident in ids for row in sorted(by_case[ident], key=lambda row: row.key[1])]
     return ControlSummary(
@@ -1966,8 +2115,7 @@ def _summary(hunt: Hunt, ids: Sequence[str], kept: Sequence[_Kept]) -> ControlSu
         calls=MappingProxyType(calls),
         set_aside=tuple(set_aside),
         high_base_rate=2 * failed > counted,
-        dollars_per_run=(sum(_cost(row.tokens, hunt.settings) for row in kept) / len(kept)
-                         if priced and kept else None),
+        dollars_per_run=None if money is None else money.mean(),
         seconds_per_run=sum(row.seconds for row in kept) / len(kept) if kept else None,
         rows=tuple(row.row(empty) for row in ordered),
     )
