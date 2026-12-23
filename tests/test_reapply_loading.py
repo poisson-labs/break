@@ -20,6 +20,8 @@ Invariants held here (each case in a fresh child, on the system under `src/`):
 Held here too, of an agent that the target imports inside itself: a fault of its own is refused at every call, in a line
 that says to import the module that registers it in `prepare`, and with that the same agent runs; and `reached` is right
 after the first call, however the target ended, with a tool that has an `at` line not asked for again.
+
+And of the folders of a call: it runs in a process whose own folder is gone.
 """
 
 from __future__ import annotations
@@ -381,3 +383,25 @@ print(json.dumps({{"first": first, "reached": reached, "landed": w.last.landed, 
     assert out["reached"] == [["check_stock", "wrap", None, False],
                               ["lookup_order", "at load", "my_app.tools:lookup_order", True]]
     assert out["second"]["reason"] == "tool refused"
+
+
+# ---------------------------------------------------------------------------
+# the folders of a call
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("on_the_path", [True, False], ids=["with the current folder on the path", "without it"])
+def test_a_call_runs_in_a_process_whose_folder_is_gone(tmp_path: Path, on_the_path: bool) -> None:
+    root = write_src(tmp_path / "app")
+    out = _run(root, LATE + f'''
+import tempfile
+if not {on_the_path!r}:
+    sys.path.remove("")
+gone = tempfile.mkdtemp()
+os.chdir(gone)
+w = conditioned(late, {ONE!r}, settings=ROOT + "/break.toml", prepare=ready)
+os.rmdir(gone)
+print(json.dumps({{"said": [called_with(w, 1), called_with(w, 2)], "here": "" in sys.path, "landed": w.last.landed,
+                   "path": sys.path.count(ROOT)}}))
+''')
+    assert out == {"said": ["ran", "ran"], "here": on_the_path, "landed": True, "path": 1}

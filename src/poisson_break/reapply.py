@@ -481,7 +481,11 @@ class Conditioned:
     def _reach(self, seed: int) -> tuple[_Run, tuple[Reached, ...]]:
         """Reach the tools as a hunt does once the agent is loaded, settle a fault word that
         waited, and make the call's run."""
-        here = "" in sys.path and self._folder == os.getcwd()
+        try:
+            here = "" in sys.path and self._folder == os.getcwd()
+        except OSError:
+            # The folder this process runs in is gone, so it is not the settings file's.
+            here = False
         if self._folder not in sys.path and not here:
             sys.path.insert(0, self._folder)
         try:

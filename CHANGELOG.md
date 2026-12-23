@@ -82,6 +82,9 @@
   first, named another change, with `error` in the fault's place. The cause and its `change` now
   hold the name as written. A name with a mistyped start, such as `tools:lookup_order#0=timeout`,
   is refused in a line that lists what a change starts with. The reasons are the same.
+- **A re-applied run no longer needs the folder the process started in.** Under `python -c` or an
+  interactive Python whose folder had been deleted, every call of a `Conditioned` raised a bare
+  `FileNotFoundError`. It now runs.
 
 ## 0.3.6 (2026-12-17)
 
