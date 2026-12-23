@@ -111,6 +111,10 @@
   condition is named too.
 - **`recheck` runs with `control_repeats` lowered.** It was refused, though it runs the finding's
   own cases and repeats and takes nothing but a price from the control.
+- **`replay` on a store it cannot read is one plain line, exit 1.** With a finding's stored runs
+  damaged, a file cut short by a full disk or one its owner cannot read, `replay` said "an
+  unexpected failure inside poisson-break", exit 3, with the reason in a log file. It now names
+  the run that could not be read, as `hunt`, `confirm` and `findings` did.
 
 ## 0.3.6 (2026-12-17)
 

@@ -95,6 +95,7 @@ from poisson_break.hunt import (
     HuntError,
     Target,
     _run_unstored,
+    _store,
     control,
     open_hunt,
     run_arm,
@@ -428,19 +429,27 @@ class _Row:
     record: records.RunRecord
 
 
+def _unread(run_id: str) -> str:
+    return f'the run "{run_id}" could not be read from the hunt\'s store'
+
+
 class _Stored:
     """A hunt's stored rows, read through Prove's own store, each run read once for as long as
-    it holds as many rows as when it was read."""
+    it holds as many rows as when it was read. A store that cannot be read is a ``HuntError`` of
+    one line naming what could not be."""
 
     def __init__(self, hunt: Hunt) -> None:
+        self._name = hunt.name
         self._store = Store(hunt.store)
         self._read: dict[str, tuple[int, list[_Row]]] = {}
 
     def runs(self) -> list[str]:
-        return list(self._store.runs())
+        with _store(f'the store of the hunt "{self._name}" could not be read'):
+            return list(self._store.runs())
 
     def count(self, run_id: str) -> int:
-        return self._store.count(run_id) if run_id in self._store.runs() else 0
+        with _store(_unread(run_id)):
+            return self._store.count(run_id) if run_id in self._store.runs() else 0
 
     def holds(self, run_id: str, cells: int) -> bool:
         """Whether the run holds every row it was made for."""
@@ -449,12 +458,12 @@ class _Stored:
     def made(self, run_id: str) -> datetime.datetime | None:
         """When the run was made, as Prove's store wrote it down; ``None`` for a run that is
         not there or whose time cannot be read."""
-        if run_id not in self._store.runs():
+        if run_id not in self.runs():
             return None
         try:
             when = datetime.datetime.fromisoformat(
                 self._store.manifest(run_id).created_at.replace("Z", "+00:00"))
-        except ValueError:
+        except (ValueError, OSError):
             return None
         return when if when.tzinfo is not None else when.replace(tzinfo=datetime.UTC)
 
@@ -466,7 +475,9 @@ class _Stored:
         if known is not None and known[0] == count:
             return known[1]
         rows: list[_Row] = []
-        for row in self._store.read(run_id).to_dict("records"):
+        with _store(_unread(run_id)):
+            held = self._store.read(run_id).to_dict("records")
+        for row in held:
             try:
                 record = records.RunRecord.from_dict(row["meta"][records.META_KEY])
             except (KeyError, TypeError, records.RecordError):
