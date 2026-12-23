@@ -318,7 +318,7 @@ def _shown(value: object) -> str:
         return f'"{value}"'
     if value is None or isinstance(value, bool | int | float):
         return str(value)
-    return type(value).__name__
+    return _kind_of(value)
 
 
 def _one_line(wrong: BaseException) -> str:

@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from poisson_break import look
-from poisson_break.apply import ToolRefused, wrapped_while
+from poisson_break.apply import ToolRefused, tool_lines, wrapped_while
 from poisson_break.changes import (
     CATALOG,
     ChangeError,
@@ -870,23 +870,6 @@ def _tools_text(settings: Settings) -> str:
     return ", ".join(said) or "none"
 
 
-def _tool_lines(settings: Settings) -> dict[str, Any]:
-    """Each tool's line as the settings file writes it, the shape the applier and the search
-    read."""
-    lines: dict[str, Any] = {}
-    for tool in settings.tools:
-        if tool.stand_in is None and not tool.repeatable:
-            lines[tool.name] = tool.tool_class
-            continue
-        line: dict[str, Any] = {"class": tool.tool_class}
-        if tool.repeatable:
-            line["repeatable"] = True
-        if tool.stand_in is not None:
-            line["stand_in"] = tool.stand_in
-        lines[tool.name] = line
-    return lines
-
-
 def _rate(value: float | None) -> str:
     return "no rate" if value is None else look.fmt_rate(value)
 
@@ -1114,7 +1097,7 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     vary = {"tools": settings.vary.tools, "inputs": settings.vary.inputs,
             "max_call": settings.vary.max_call,
             "env": {one.name: one.values for one in settings.vary.env}}
-    catalogue = allowed(vary=vary, tools=_tool_lines(settings),
+    catalogue = allowed(vary=vary, tools=tool_lines(settings.tools),
                         capabilities=hunt.target.capabilities())
     seen = Seen(control=summary.calls,
                 runs=tuple(SeenRun(condition=row.condition, case=row.case, seed=row.seed,
@@ -2002,6 +1985,7 @@ def _trace_note() -> tuple[str | None, str | None]:
 
 def _doctor(call: _Call) -> int:
     from poisson_break.apply import Session
+    from poisson_break.checks import _check
     from poisson_break.hunt import check_vary, run_once
     from poisson_break.search import load_strategy
 
@@ -2036,10 +2020,10 @@ def _doctor(call: _Call) -> int:
         check_registered(settings.vary.tools)
         capabilities = target.capabilities()
         check_vary(settings, capabilities, kind=getattr(target, "kind", None))
-        Session(Condition(changes=()), seed=0, tools=_tool_lines(settings),
+        Session(Condition(changes=()), seed=0, tools=tool_lines(settings.tools),
                 capabilities=capabilities)
         if settings.fails.own is not None:
-            _loads_check(settings.fails.own)
+            _check(settings.fails.own)
     except NeedsAdapter as wrong:
         return problem(_one_line(wrong), _cannot_nexts(call, settings, cases, wrong))
     except _refusals() as wrong:
@@ -2073,28 +2057,6 @@ def _doctor(call: _Call) -> int:
                           detail=tuple(detail), nexts=(_ours(call.prog, "hunt"),),
                           schema=_schema("doctor"), data=data))
     return EXIT_DONE
-
-
-def _loads_check(entry: str) -> None:
-    """Load the user's own check by its import path and run nothing: what a hunt does before
-    its first run, so ``doctor`` meets the same refusal first."""
-    import importlib
-
-    module_name, colon, attribute = entry.partition(":")
-    if not colon or not module_name or not attribute:
-        raise InstrumentError(f'your check is named "{entry}", which is not an import path '
-                              "written module:name")
-    try:
-        found: Any = importlib.import_module(module_name)
-        for part in attribute.split("."):
-            found = getattr(found, part)
-    except KeyboardInterrupt:
-        raise
-    except BaseException as wrong:
-        raise InstrumentError(f'your check, "{entry}", could not be loaded '
-                              f"({_one_line(wrong)})") from wrong
-    if not callable(found):
-        raise InstrumentError(f'your check, "{entry}", is not something that can be called')
 
 
 # ---------------------------------------------------------------------------

@@ -91,6 +91,10 @@
   checked, and a program that called `conditioned` was ended on the spot. `doctor` now says `not
   ready` (exit 4), `hunt` refuses (exit 1), and `conditioned` raises as it does for any stand-in
   that cannot be loaded.
+- **`doctor` and `hunt` word a check or a stand-in they cannot load in the same way.** `doctor`
+  said `could not be loaded (0)` where `hunt` said `could not be loaded (SystemExit: 0)`, and that
+  something "is not something that can be called" where `hunt` said what it is. Both now print the
+  line `hunt` printed.
 
 ## 0.3.6 (2026-12-17)
 
