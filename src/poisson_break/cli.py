@@ -66,6 +66,7 @@ from poisson_break.settings import (
     INIT_FLAGS,
     Settings,
     SettingsError,
+    _plan_made,
     dump,
     equivalent_init_command,
     install_command,
@@ -950,7 +951,7 @@ def _hunt(call: _Call) -> int:
     cases = _cases(call, settings)
     try:
         strategy = load_strategy(settings.search.strategy)
-        plan = plan_hunt(settings, cases=len(cases))
+        plan = (plan_hunt if args.hunt is None else _plan_made)(settings, cases=len(cases))
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "doctor"),)) from None
     target = _target(call, settings)
@@ -1155,7 +1156,25 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
                              log=None if only_stored else hunt.proposals, reserve=hunt.reserve)
     if stage.stopped is not None:
         raise stage.stopped
+    if stage.out_of_runs and not search_rows:
+        raise _searched_nothing(settings, hunt, len(summary.rows))
     return stage
+
+
+def _searched_nothing(settings: Settings, hunt: Any, control_runs: int) -> Exception:
+    """The stop of a hunt whose search ran nothing because no runs were left for it, which must
+    not read as a search that found nothing."""
+    from poisson_break.hunt import HuntStopped
+
+    size = settings.search.cases_per_condition
+    held = (f" and {look.fmt_count(hunt.reserve)} are held back for shrinking"
+            if hunt.reserve else "")
+    lower = "candidates or cases_per_condition" if hunt.reserve else "cases_per_condition"
+    return HuntStopped(
+        f"the search ran nothing: the control stage took {look.fmt_count(control_runs)} of the "
+        f"{_n(settings.search.runs, 'run')} it may (search.runs){held}, which leaves no room for "
+        f"one condition on {_n(size, 'case')}: set runs to {control_runs + hunt.reserve + size} "
+        f"or more, or lower {lower}", reason="runs", arm=f"{hunt.name}-search", kept=0)
 
 
 def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
@@ -2068,6 +2087,10 @@ def _doctor(call: _Call) -> int:
         return problem(_one_line(wrong), _cannot_nexts(call, settings, cases, wrong))
     except _refusals() as wrong:
         return problem(_one_line(wrong), again)
+    try:
+        plan_hunt(settings, cases=len(cases))
+    except SettingsError as wrong:
+        return problem(_one_line(wrong), again, key=wrong.key, line=wrong.line)
     tools = [tool.name for tool in target.tools()]
     reached = _reached_data(target)
     detail: list[look.Row | look.Line | look.Table] = [

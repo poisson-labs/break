@@ -111,7 +111,15 @@ from poisson_break.changes import name as _name_of
 from poisson_break.checks import _check as _load_check
 from poisson_break.checks import judge, signals, watch
 from poisson_break.interfaces import TARGET_INTERFACE_VERSION, Capabilities, Target
-from poisson_break.settings import _LONGEST_RUN_SECONDS, HuntPlan, Settings, dump, plan_hunt
+from poisson_break.settings import (
+    _LONGEST_RUN_SECONDS,
+    HuntPlan,
+    Settings,
+    _held_back,
+    _plan_made,
+    dump,
+    plan_hunt,
+)
 
 __all__ = [
     "Hunt",
@@ -556,7 +564,6 @@ class Hunt:
     def __init__(self, *, name: str, folder: Path, settings: Settings,
                  cases: tuple[Mapping[str, Any], ...], target: Target, plan: HuntPlan,
                  listed: tuple[str, ...], capabilities: Capabilities) -> None:
-        search = settings.search
         held: dict[str, Any] = {
             "name": name,
             "folder": folder,
@@ -566,8 +573,7 @@ class Hunt:
             "cases": cases,
             "target": target,
             "plan": plan,
-            "reserve": (0 if search.strategy == "screen"
-                        else settings.confirm.candidates * 2 * search.cases_per_condition),
+            "reserve": _held_back(settings),
             "_listed": listed,
             "_capabilities": capabilities,
             "_lines": _tool_lines(settings.tools),
@@ -952,8 +958,9 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     one that is not, or is taken, is refused and never swapped for a number. With no name a new
     hunt is numbered from the target's name, one above the highest number there.
 
-    Before anything is made: ``plan_hunt`` refuses a control stage that does not fit
-    (``SettingsError``); a tool the way in lists with no line in ``[tools]``, and a check that
+    Before anything is made: ``plan_hunt`` refuses a plan with no room to search
+    (``SettingsError``), and for a hunt that is there only a control stage that does not fit; a
+    tool the way in lists with no line in ``[tools]``, and a check that
     cannot be loaded or called, are each a ``HuntError``; a ``[vary]`` entry the way in cannot
     make is ``NeedsAdapter``, naming the change; a stand-in a session refuses is
     ``ToolRefused``. A new hunt then has its folder and its ``hunt.json``, which holds the
@@ -968,7 +975,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     run with stays readable in a condition's name after the settings drop it."""
     held = tuple(cases)
     ids = _case_ids(held)
-    plan = plan_hunt(settings, cases=len(held))
+    plan = (_plan_made if existing else plan_hunt)(settings, cases=len(held))
     root = _output_folder(settings)
 
     if existing:

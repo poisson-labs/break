@@ -479,7 +479,11 @@ The control stage runs every case `control_repeats` times, and search and shrink
 times in each, and then one more arm for each finding as its reference; on the defaults that is
 more than the hunt that found the candidates, and the plan says so before anything runs. A
 control stage that leaves no room for one condition is refused, naming the smallest `runs` that
-fits: 100 cases at 5 repeats against 400 runs asks for 504.
+fits: 100 cases at 5 repeats against 400 runs asks for 504. Under `random` or a strategy of your
+own, the runs held back for shrinking, `candidates` × 2 × `cases_per_condition`, must fit too: 67
+cases at the defaults ask for 403. `hunt` refuses such a plan before any run and `doctor` says
+`not ready` for it. A hunt already made still opens; when its search ran nothing for want of
+runs it ends `stopped`, for `runs`, and never `nothing found`.
 
 ## A hunt's runs, stored on Prove
 
@@ -724,6 +728,8 @@ can hold.
   says every tool change can land, drawn with the stage's generator, fewer when fewer fit. What
   the runs left cannot pay for is logged `not run` and ends the stage. What no case can take is
   logged `not run`, spends nothing and does not end it. `reserve` holds runs back for shrinking.
+  `stage.out_of_runs` says whether the stage ended for want of runs, with none left to ask the
+  strategy with or too few for a condition it proposed.
 - A condition is known by its runs. A proposal in `seen.proposals` logged `run` with no run in
   `seen.runs` is not a repeat: proposed again, it runs.
 

@@ -20,6 +20,15 @@
 - **A token count can be any library's number (#98).** A whole number of numpy's was not read as
   a count, and one too large for a float ended the hunt with an `OverflowError`; it now reads as
   no count.
+- **A hunt with no runs left to search with no longer says `nothing found` (#99).** Under
+  `random` or a strategy of your own, a hunt holds runs back for shrinking, and when the control
+  left no more than those it tried no fault, printed `nothing found` and exited 0: 67 cases at
+  the defaults did. Such a plan is now refused before any run, exit 1, in a line that names the
+  settings to change and the smallest `runs` that fits, and `doctor` says `not ready` for it, exit
+  4. `doctor` now says so too for a control that does not fit, which only `hunt` refused. A hunt
+  already made whose search ran nothing for want of runs ends `stopped`, exit 3, for `runs`:
+  raise `runs` as its line says and take it up again. `screen` holds nothing back, and works as
+  before. `Stage` in `poisson_break.search` gains `out_of_runs`.
 - **A hunt taken up again no longer says `nothing found` over what it found (#91).** In 0.3.6
   and before, `hunt --hunt NAME` printed `nothing found` and exited 0 on any hunt taken up
   again. A hunt stopped by a cap, by Ctrl-C or by a killed process, then taken up as the stop's
