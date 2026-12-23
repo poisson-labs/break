@@ -45,6 +45,9 @@ the run failed and writes its record. Break also holds a way in to these rules:
 - Every tool call goes through `session.call`.
 - The tools `tools()` lists are the tools the control stage sees. A tool listed with no line in
   `[tools]` is refused before any run.
+- A way in that goes wrong itself raises `InstrumentError` from `poisson_break.changes`, and the
+  run is not counted. Its message is stored with the run as written. Where the message holds
+  something the agent read or said, give `kept=` as well: the line to store in its place.
 - A way in says what it cannot do in `capabilities()`, and settings that ask for it are refused
   before any run, in one line.
 

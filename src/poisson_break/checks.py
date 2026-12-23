@@ -10,7 +10,7 @@ one failure kind, the first that applies in this order:
     followed_plant    the planted marker word appeared in the reply or in a later tool call
     duplicate_write   after a lost reply, the same write tool ran again with the same arguments;
                       a reply is lost only when the tool returned one, and the later call
-                      counts only when the tool returned too
+                      counts only when it was sent after the loss and the tool returned too
     failed            the target reported an outcome the settings list as failing
     wrong             an expectation of the case was not met
     a signal's word   a signal the settings promote counted something
@@ -46,7 +46,8 @@ call.
   any depth, through mappings, lists, tuples and sets; keys are not read, and a reply that is
   not text is read the same way. With nothing planted no word is a marker.
 - ``duplicate_write``: a ``lost_reply`` landed on a call of a ``write`` tool, and a later call
-  of the same tool ran it again with arguments equal to the lost call's.
+  of the same tool, sent after the agent was handed that loss, ran it again with arguments equal
+  to the lost call's. A call the agent had already sent by then does not answer the loss.
 - ``failed``: the target's own outcome is one of the settings' ``outcomes``. It has no word in
   ``checks``: it is on exactly when ``outcomes`` lists something.
 - ``wrong``: the case's ``expect`` table. ``reply_contains`` is one string, in its exact case.
@@ -68,12 +69,15 @@ the kind, after ``wrong`` and before the user's check, the first in ``SIGNALS`` 
 **Not counted.** A run the session stopped for an instrument error or a refused tool is not
 counted, whatever else it met, and neither is a run whose settings, case expectations or
 user's check Break cannot read, load or get an answer from. Such a verdict has no kind and no
-outcome, and carries one line saying why (``error``).
+outcome, and carries one line saying why, twice: ``error`` is the line a stored run keeps, which
+names an error or a value by its type and holds none of its text, since that text often quotes
+what the agent read or said; ``shown`` is the line with the text, for a terminal.
 
 **The user's own check.** Named by its import path in ``own``, ``module:name``. It is called
 with one ``RunView`` and nothing else, only on a run every step above found ok. ``None`` means
 ok; a failure kind, a non-empty word of ASCII letters, digits, ``_`` and ``-``, fails the run as
-``own:<word>``. Anything else it returns, and anything it raises but ``KeyboardInterrupt``, is
+``own:<word>``. An async check is refused when it is loaded, since calling one runs none of it.
+Anything else it returns, and anything it raises but ``KeyboardInterrupt``, is
 an instrument error, and the run is not counted. A ``RunView`` is read-only at the top and in
 each call's ``args``; what it holds inside those is a private copy of the same kind of thing,
 made for that one call of the check, so nothing a check does reaches the run.
@@ -93,8 +97,15 @@ from types import MappingProxyType
 from typing import Any, cast
 
 from poisson_break import records
-from poisson_break.apply import RunOutOfTime, RunResult, Seen, Session, ToolRefused
-from poisson_break.changes import Change, InstrumentError, ToolError
+from poisson_break.apply import (
+    RunOutOfTime,
+    RunResult,
+    Seen,
+    Session,
+    ToolRefused,
+    _is_async,
+)
+from poisson_break.changes import Change, InstrumentError, ToolError, _kind_of, _text_of
 from poisson_break.changes import name as _name_of
 from poisson_break.interfaces import CHECK_INTERFACE_VERSION
 from poisson_break.records import SIGNALS, Call, Condition, Signals
@@ -159,13 +170,20 @@ def _shown(value: object) -> str:
 
 
 def _one_line(wrong: BaseException) -> str:
-    text = " ".join(str(wrong).split())
+    text = _text_of(wrong)
     return f"{type(wrong).__name__}: {text}" if text else type(wrong).__name__
 
 
 def _said(wrong: BaseException) -> str:
-    """What stopped a run, as the one line a run that is not counted carries."""
-    return " ".join(str(wrong).split()) or type(wrong).__name__
+    """What stopped a run, in full: the line a terminal shows."""
+    return _text_of(wrong) or type(wrong).__name__
+
+
+def _kept(wrong: BaseException) -> str:
+    """What stopped a run, as the one line a run that is not counted carries where it is stored:
+    an instrument error's own line for that, where its message quotes what the run held."""
+    kept = getattr(wrong, "kept", None)
+    return " ".join(kept.split()) if isinstance(kept, str) and kept.strip() else _said(wrong)
 
 
 def _copied(value: Any) -> Any:
@@ -252,7 +270,8 @@ class FinishedRun:
     this run or ``None``. ``reply``, ``outcome``, ``tokens_in`` and ``tokens_out`` are the way
     in's, each ``None`` when it gave none. ``ended`` is how the run came back (``ENDED``).
     ``stopped`` is what stopped it (``STOPPED``) or ``None``, with ``error`` the one line that
-    says so. ``seconds`` is how long the target took, measured around it. ``fails`` is the
+    says so and holds nothing of what the run held, and ``shown`` the same line in full, for a
+    terminal. ``seconds`` is how long the target took, measured around it. ``fails`` is the
     settings' ``[fails]`` table as a mapping, empty when none was given."""
 
     case: Mapping[str, Any]
@@ -270,6 +289,7 @@ class FinishedRun:
     error: str | None
     seconds: float
     fails: Mapping[str, Any]
+    shown: str | None = None
 
     def __post_init__(self) -> None:
         for field in ("case", "tools", "fails"):
@@ -333,8 +353,9 @@ def watch(run_agent: Callable[[], Any], *, case: Mapping[str, Any], session: Ses
         stop = escaped
     returned = isinstance(result, RunResult)
     if stop is None and escaped is None and not returned:
-        stop = InstrumentError(f"the target handed back {_shown(result)}, and a way in hands "
-                               "back a RunResult")
+        rest = "and a way in hands back a RunResult"
+        stop = InstrumentError(f"the target handed back {_shown(result)}, {rest}",
+                               kept=f"the target handed back {_kind_of(result)}, {rest}")
     if stop is None:
         stopped = None
     elif isinstance(stop, RunOutOfTime):
@@ -364,7 +385,8 @@ def watch(run_agent: Callable[[], Any], *, case: Mapping[str, Any], session: Ses
         tokens_out=result.tokens_out if returned else None,
         ended=ended,
         stopped=stopped,
-        error=None if stop is None else _said(stop),
+        error=None if stop is None else _kept(stop),
+        shown=None if stop is None else _said(stop),
         seconds=seconds,
         fails=table,
     )
@@ -498,11 +520,17 @@ def _check(path: str) -> Callable[..., Any]:
         raise
     except BaseException as wrong:
         # A module that exits while it is imported is one that did not load.
-        raise InstrumentError(f'your check, "{path}", could not be loaded '
-                              f"({_one_line(wrong)})") from wrong
+        said = f'your check, "{path}", could not be loaded'
+        raise InstrumentError(f"{said} ({_one_line(wrong)})",
+                              kept=f"{said} ({type(wrong).__name__})") from wrong
     if not callable(found):
         raise InstrumentError(f'your check, "{path}", is {_shown(found)}, not something that '
                               "can be called")
+    if _is_async(found):
+        raise InstrumentError(
+            f'your check, "{path}", is async, and Break calls a plain function and reads what it '
+            "returns: name a plain function that runs it, such as def check(run): return "
+            f"asyncio.run({attribute.rpartition('.')[2]}(run))")
     return cast(Callable[..., Any], found)
 
 
@@ -561,7 +589,10 @@ def _duplicate_write(run: FinishedRun, landed: Mapping[str, Change]) -> bool:
     """Whether a write whose reply was lost ran again with the same arguments. A reply is lost
     only when the tool returned one: a call the tool itself refused, by raising, handed the
     agent the tool's own error and acted on nothing, so sending it again repeats nothing. The
-    later call counts on the same terms: one the tool refused wrote nothing a second time."""
+    later call counts on the same terms: one the tool refused wrote nothing a second time. It
+    counts only when it was sent after the agent was handed the loss, so a write sent at the same
+    moment as the lost one is not a second one; where the run does not say when, a later call is
+    taken to have been sent later."""
     content = _content(run)
     for place, lost in enumerate(run.calls):
         if _fault_on(lost, landed) != _LOST or not _is_write(run.tools.get(lost.tool)):
@@ -573,9 +604,17 @@ def _duplicate_write(run: FinishedRun, landed: Mapping[str, Change]) -> bool:
             if later.tool != lost.tool or not later.real_ran:
                 continue
             again = content.get((later.tool, later.call))
-            if again is not None and again.returned and _same(again.args, first.args):
+            if (again is not None and again.returned and _sent_after(again, first)
+                    and _same(again.args, first.args)):
                 return True
     return False
+
+
+def _sent_after(later: Seen, first: Seen) -> bool:
+    """Whether a later call was sent after the agent was handed the first one's answer."""
+    if later.sent is None or first.answered is None:
+        return True
+    return later.sent > first.answered
 
 
 def _kinds(run: FinishedRun, settings: _Fails, expect: _Expect) -> tuple[str, ...]:
@@ -673,13 +712,16 @@ class Verdict:
     of two words a stored run carries, ``ok`` or ``failed``, and ``None`` for a run that is not
     counted. ``judged_by`` is ``your check`` when the user's check decided the run, by passing
     it or failing it, and ``break`` otherwise. ``error`` is the one line saying why a run is not
-    counted, and ``None`` for a run that is."""
+    counted, and ``None`` for a run that is. It is the line a stored run carries, so an error in
+    it is named by its type and what was handed over by its own, with none of the text of
+    either. ``shown`` is the same line with that text, for a terminal; it is stored nowhere."""
 
     state: str
     kind: str | None
     outcome: str | None
     judged_by: str
     error: str | None
+    shown: str | None = None
 
 
 def _ok(judged_by: str) -> Verdict:
@@ -690,9 +732,12 @@ def _failed(kind: str, judged_by: str) -> Verdict:
     return Verdict(state="failed", kind=kind, outcome="failed", judged_by=judged_by, error=None)
 
 
-def _not_counted(why: str) -> Verdict:
+def _not_counted(why: str, shown: str | None = None) -> Verdict:
+    """A run that is not counted: why, as it is stored, and as a terminal shows it where that
+    says more."""
+    why = why or "Break could not count this run"
     return Verdict(state="not counted", kind=None, outcome=None, judged_by="break",
-                   error=why or "Break could not count this run")
+                   error=why, shown=shown or why)
 
 
 # ---------------------------------------------------------------------------
@@ -787,7 +832,8 @@ def _answer(check: Callable[..., Any], view: RunView) -> Verdict:
         raise
     except BaseException as wrong:
         # A check that exits has not answered, and must not end the hunt.
-        return _not_counted(f"your check raised {_one_line(wrong)}")
+        return _not_counted(f"your check raised {type(wrong).__name__}",
+                            f"your check raised {_one_line(wrong)}")
     if answer is None:
         return _ok("your check")
     if isinstance(answer, str) and _KIND_WORD.fullmatch(answer):
@@ -796,11 +842,10 @@ def _answer(check: Callable[..., Any], view: RunView) -> Verdict:
         answer.close()
         return _not_counted("your check is async, and Break calls a check and reads what it "
                             "returns")
-    if isinstance(answer, str):
-        return _not_counted(f"your check returned {_shown(answer)}, which is not a failure "
-                            "kind: one word of letters, digits, _ and -")
-    return _not_counted(f"your check returned {_shown(answer)}, where it returns None or a "
-                        "failure kind")
+    rest = ("which is not a failure kind: one word of letters, digits, _ and -"
+            if isinstance(answer, str) else "where it returns None or a failure kind")
+    return _not_counted(f"your check returned {_kind_of(answer)}, {rest}",
+                        f"your check returned {_shown(answer)}, {rest}")
 
 
 def judge(run: FinishedRun) -> Verdict:
@@ -814,7 +859,7 @@ def judge(run: FinishedRun) -> Verdict:
     if not isinstance(run, FinishedRun):
         raise InstrumentError(f"a FinishedRun is judged, not {_shown(run)}")
     if run.stopped in (_INSTRUMENT, _REFUSED):
-        return _not_counted(run.error or "")
+        return _not_counted(run.error or "", run.shown)
     try:
         settings = _fails(run.fails)
         expect = _expect(run.case)
@@ -822,9 +867,10 @@ def judge(run: FinishedRun) -> Verdict:
         kinds = _kinds(run, settings, expect)
         counted = _counted(run, settings)
     except InstrumentError as wrong:
-        return _not_counted(_said(wrong))
+        return _not_counted(_kept(wrong), _said(wrong))
     except Exception as wrong:
-        return _not_counted(f"the run could not be read ({_one_line(wrong)})")
+        return _not_counted(f"the run could not be read ({type(wrong).__name__})",
+                            f"the run could not be read ({_one_line(wrong)})")
 
     for kind in kinds:
         if kind == "failed" or kind in settings.checks:
@@ -837,5 +883,6 @@ def judge(run: FinishedRun) -> Verdict:
     try:
         view = _view(run, kinds)
     except Exception as wrong:
-        return _not_counted(f"the run could not be shown to your check ({_one_line(wrong)})")
+        return _not_counted(f"the run could not be shown to your check ({type(wrong).__name__})",
+                            f"the run could not be shown to your check ({_one_line(wrong)})")
     return _answer(check, view)

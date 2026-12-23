@@ -125,8 +125,10 @@ def test_a_check_named_by_anything_but_a_path_cannot_be_loaded() -> None:
     assert verdict(way_in(fails={"own": own_module().passes}).run) == NOT_COUNTED
 
 
-def test_a_verdict_holds_state_kind_outcome_judged_by_and_error() -> None:
-    assert {f.name for f in dataclasses.fields(checks().Verdict)} == {"state", "kind", "outcome", "judged_by", "error"}
+def test_a_verdict_holds_state_kind_outcome_judged_by_and_the_two_lines() -> None:
+    """`error` is the line a stored run keeps, and `shown` the same line in full, for a terminal."""
+    assert {f.name for f in dataclasses.fields(checks().Verdict)} == {"state", "kind", "outcome", "judged_by", "error",
+                                                                      "shown"}
 
 
 @pytest.mark.parametrize("make, state", [

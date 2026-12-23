@@ -73,7 +73,7 @@ from types import MappingProxyType
 from typing import Any
 
 from poisson_break import changes as _catalogue
-from poisson_break.apply import Session, ToolRefused
+from poisson_break.apply import Session, ToolRefused, _is_async
 from poisson_break.changes import Change, Condition, InstrumentError, NeedsAdapter
 from poisson_break.changes import name as _name_of
 from poisson_break.interfaces import STRATEGY_INTERFACE_VERSION, Capabilities, Strategy
@@ -823,7 +823,7 @@ def load_strategy(name_or_path: str) -> Strategy:
 
     Whatever goes wrong is one ``SearchError`` of one line: a word that is neither, a module or a
     name that is not there, an import or a making that raises, a class that needs arguments, a
-    thing with no ``propose``. Ctrl-C passes through."""
+    thing with no ``propose``, one whose ``propose`` is async. Ctrl-C passes through."""
     if not isinstance(name_or_path, str):
         raise SearchError(f"a strategy is named by a word or an import path, not "
                           f"{_shown(name_or_path)}")
@@ -851,6 +851,11 @@ def load_strategy(name_or_path: str) -> Strategy:
                               f"{module_name} has no {attribute}") from None
     if not callable(getattr(found, "propose", None)):
         raise SearchError(f"{_shown(name_or_path)} is not a strategy: it has no propose")
+    if _is_async(found.propose):
+        raise SearchError(f"the strategy {_shown(name_or_path)} has an async propose, and Break "
+                          "calls a plain one and reads the proposals it returns: run the async "
+                          "one inside it, such as def propose(self, seen, budget, *, rng): "
+                          "return asyncio.run(self.search(seen, budget, rng=rng))")
     if not isinstance(found, type):
         return found  # type: ignore[no-any-return]
     try:

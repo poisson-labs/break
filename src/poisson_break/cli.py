@@ -561,7 +561,8 @@ def _command(prog: str, words: Sequence[str]) -> int:
         return left.code
     except HuntError as wrong:
         # a hunt that could not be read where a verb did not expect it: still one plain line
-        raise look.Refused(_one_line(wrong), nexts=(_ours(prog, "doctor"),)) from None
+        raise look.Refused(_one_line(wrong),
+                           nexts=_or_new_hunt(prog, wrong, _ours(prog, "doctor"))) from None
 
 
 # ---------------------------------------------------------------------------
@@ -582,6 +583,14 @@ def _refusals() -> tuple[type[Exception], ...]:
 def _one_line(wrong: BaseException) -> str:
     text = " ".join(str(wrong).split())
     return text or type(wrong).__name__
+
+
+def _or_new_hunt(prog: str, wrong: BaseException, line: str) -> tuple[str, ...]:
+    """The step after a refusal: ``line``, or a new hunt where the hunt is not as it was made,
+    since ``doctor`` finds nothing wrong there and the same command is refused again."""
+    from poisson_break.hunt import NotAsMade
+
+    return (_ours(prog, "hunt") if isinstance(wrong, NotAsMade) else line,)
 
 
 def _after_refusal(wrong: BaseException, resume: str) -> tuple[str, ...]:
@@ -642,7 +651,8 @@ def _open(call: _Call, settings: Settings, *, name: str | None, existing: bool,
         return open_hunt(settings, target=made, cases=cases, name=name, existing=existing)
     except HuntError as wrong:
         verb = "hunt" if existing and "no hunt named" in str(wrong) else "doctor"
-        raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, verb),)) from None
+        raise look.Refused(_one_line(wrong), nexts=_or_new_hunt(
+            call.prog, wrong, _ours(call.prog, verb))) from None
     except NeedsAdapter as wrong:
         raise look.Refused(_one_line(wrong),
                            nexts=_cannot_nexts(call, settings, cases, wrong)) from None
@@ -888,23 +898,6 @@ def _tools_text(settings: Settings) -> str:
     return ", ".join(said) or "none"
 
 
-def _tool_lines(settings: Settings) -> dict[str, Any]:
-    """Each tool's line as the settings file writes it, the shape the applier and the search
-    read."""
-    lines: dict[str, Any] = {}
-    for tool in settings.tools:
-        if tool.stand_in is None and not tool.repeatable:
-            lines[tool.name] = tool.tool_class
-            continue
-        line: dict[str, Any] = {"class": tool.tool_class}
-        if tool.repeatable:
-            line["repeatable"] = True
-        if tool.stand_in is not None:
-            line["stand_in"] = tool.stand_in
-        lines[tool.name] = line
-    return lines
-
-
 def _rate(value: float | None) -> str:
     return "no rate" if value is None else look.fmt_rate(value)
 
@@ -919,6 +912,17 @@ def _control_complete(hunt: Any) -> bool:
     its store, so that asking it for the control runs nothing."""
     cells = int(len(hunt.cases)) * int(hunt.settings.search.control_repeats)
     return bool(hunt.stored().get("control", 0) >= cells)
+
+
+def _control_is_as_made(hunt: Any) -> bool:
+    """Whether the hunt's control is the one its settings ask for now."""
+    from poisson_break.hunt import NotAsMade, check_control
+
+    try:
+        check_control(hunt)
+    except NotAsMade:
+        return False
+    return True
 
 
 def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int], None]]:
@@ -939,7 +943,7 @@ def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int
 
 
 def _hunt(call: _Call) -> int:
-    from poisson_break.hunt import HuntStopped, NotStored, control
+    from poisson_break.hunt import HuntStopped, NotStored, check_control, control
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -992,6 +996,7 @@ def _hunt(call: _Call) -> int:
         hunt = _open(call, settings, name=args.name, existing=False, target=target)
     if resumed:
         try:
+            check_control(hunt)
             left = max(plan.runs - hunt.budget().runs_spent, 0)
             rows.append(look.Row("left", f"{_n(left, 'run')} of {look.fmt_count(plan.runs)}"))
             data["runs"] = left
@@ -1009,8 +1014,10 @@ def _hunt(call: _Call) -> int:
             else:
                 estimate, source = _hunt_estimate(settings, left)
         except _refusals() as wrong:
-            # what the hunt holds could not be read: nothing has run, so it is a refusal
-            raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "doctor"),)) from None
+            # what the hunt holds could not be read, or its control is not the one the settings
+            # ask for now: nothing has run, so it is a refusal
+            raise look.Refused(_one_line(wrong), nexts=_or_new_hunt(
+                call.prog, wrong, _ours(call.prog, "doctor"))) from None
     data = {"dollars": data.pop("dollars"), "hunt": hunt.name, **data}
     try:
         if not _start(call, look.Plan(sentence, estimate=estimate, source=source,
@@ -1137,7 +1144,7 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     vary = {"tools": settings.vary.tools, "inputs": settings.vary.inputs,
             "max_call": settings.vary.max_call,
             "env": {one.name: one.values for one in settings.vary.env}}
-    catalogue = allowed(vary=vary, tools=_tool_lines(settings),
+    catalogue = allowed(vary=vary, tools=hunt.tools,
                         capabilities=hunt.target.capabilities())
     seen = Seen(control=summary.calls,
                 runs=tuple(SeenRun(condition=row.condition, case=row.case, seed=row.seed,
@@ -1382,9 +1389,11 @@ def _stage_left(stage: Any) -> int:
 
 def _control_summary(call: _Call, settings: Settings, hunt: Any, verb: str) -> Any:
     """What the control measured, asked of the runs module on a control that is finished, so
-    nothing runs; a control with runs missing is a refusal naming the hunt to finish."""
-    from poisson_break.hunt import HuntStopped, control
+    nothing runs; a control with runs missing is a refusal naming the hunt to finish, and one
+    made with another number of repeats than the settings ask for now is one naming both."""
+    from poisson_break.hunt import HuntStopped, check_control, control
 
+    check_control(hunt)
     if not _control_complete(hunt):
         raise look.Refused(f'the hunt "{hunt.name}" has no finished control, and candidates are '
                            "confirmed against what the control measured",
@@ -1895,8 +1904,10 @@ def _recheck(call: _Call) -> int:
                                      "repeats of its reference run"
                                      + (", twice" if old is not None else "")))
     rows.append(look.Row("cap", _cap(settings, runs=False)))
-    summary = _control_summary(call, settings, hunt, "recheck") if _control_complete(hunt) \
-        else None
+    # a recheck runs the findings' own cases and repeats: the control only prices it, and one the
+    # settings no longer ask for prices nothing
+    summary = _control_summary(call, settings, hunt, "recheck") \
+        if _control_is_as_made(hunt) and _control_complete(hunt) else None
     estimate, source = (_spend_estimate(settings, summary, runs) if summary is not None
                         else (_n(runs, "run"), "the plan's counts"))
     data["dollars"] = _spend_dollars(settings, summary, runs)
@@ -2048,8 +2059,7 @@ def _trace_note() -> tuple[str | None, str | None]:
 
 
 def _doctor(call: _Call) -> int:
-    from poisson_break.apply import Session
-    from poisson_break.hunt import check_vary, run_once
+    from poisson_break.hunt import check_loads, check_vary, run_once
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -2083,10 +2093,7 @@ def _doctor(call: _Call) -> int:
         check_registered(settings.vary.tools)
         capabilities = target.capabilities()
         check_vary(settings, capabilities, kind=getattr(target, "kind", None))
-        Session(Condition(changes=()), seed=0, tools=_tool_lines(settings),
-                capabilities=capabilities)
-        if settings.fails.own is not None:
-            _loads_check(settings.fails.own)
+        check_loads(settings, capabilities)
     except NeedsAdapter as wrong:
         return problem(_one_line(wrong), _cannot_nexts(call, settings, cases, wrong))
     except _refusals() as wrong:
@@ -2124,28 +2131,6 @@ def _doctor(call: _Call) -> int:
                           detail=tuple(detail), nexts=(_ours(call.prog, "hunt"),),
                           schema=_schema("doctor"), data=data))
     return EXIT_DONE
-
-
-def _loads_check(entry: str) -> None:
-    """Load the user's own check by its import path and run nothing: what a hunt does before
-    its first run, so ``doctor`` meets the same refusal first."""
-    import importlib
-
-    module_name, colon, attribute = entry.partition(":")
-    if not colon or not module_name or not attribute:
-        raise InstrumentError(f'your check is named "{entry}", which is not an import path '
-                              "written module:name")
-    try:
-        found: Any = importlib.import_module(module_name)
-        for part in attribute.split("."):
-            found = getattr(found, part)
-    except KeyboardInterrupt:
-        raise
-    except BaseException as wrong:
-        raise InstrumentError(f'your check, "{entry}", could not be loaded '
-                              f"({_one_line(wrong)})") from wrong
-    if not callable(found):
-        raise InstrumentError(f'your check, "{entry}", is not something that can be called')
 
 
 # ---------------------------------------------------------------------------

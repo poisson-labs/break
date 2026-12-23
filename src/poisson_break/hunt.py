@@ -103,6 +103,7 @@ from poisson_break.changes import (
     Condition,
     InstrumentError,
     NeedsAdapter,
+    _kind_of,
     marker,
     parse,
 )
@@ -135,12 +136,15 @@ __all__ = [
     "run_once",
     "HuntStopped",
     "HuntError",
+    "NotAsMade",
     "NotStored",
     "Target",
     "RolloutTarget",
     "WAYS_IN",
     "way_in_can",
     "check_vary",
+    "check_loads",
+    "check_control",
     "load_target",
     "Limits",
     "ToolInfo",
@@ -206,6 +210,12 @@ class HuntError(ValueError):
 
     def __init__(self, message: str) -> None:
         super().__init__(" ".join(str(message).split()))
+
+
+class NotAsMade(HuntError):
+    """A hunt opened again with other cases than its own, or an arm asked for again as it was not
+    made: refused before any run, in a line that names what changed. What changed is put back, or
+    a new hunt is started; the same call is refused again."""
 
 
 class NotStored(HuntError):
@@ -449,8 +459,10 @@ class RolloutTarget:
                                   "Break calls a plain function and reads what it returns, so "
                                   "run the async agent inside it, as asyncio.run(...) does")
         if not isinstance(episode, Episode):
-            raise InstrumentError(f"the target handed back {_shown(episode)}, and a Prove "
-                                  "target hands back an Episode")
+            # A reply handed back as it is among them, so the stored line names its type only.
+            rest = "and a Prove target hands back an Episode"
+            raise InstrumentError(f"the target handed back {_shown(episode)}, {rest}",
+                                  kept=f"the target handed back {_kind_of(episode)}, {rest}")
         said = episode.meta
         return RunResult(
             reply=said.get("reply"),
@@ -542,7 +554,7 @@ class Hunt:
 
     __slots__ = ("name", "folder", "store", "proposals", "settings", "cases", "target", "plan",
                  "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
-                 "_since", "_commit")
+                 "_since", "_why_not", "_commit")
 
     name: str
     folder: Path
@@ -560,6 +572,7 @@ class Hunt:
     _env: Mapping[str, tuple[Any, ...]]
     _read: dict[str, list[_Kept]]
     _since: dict[str, list[int]]
+    _why_not: dict[str, str]
     _commit: list[dict[str, Any]]
 
     def __init__(self, *, name: str, folder: Path, settings: Settings,
@@ -586,6 +599,9 @@ class Hunt:
             # For each arm, how many runs this opening of the hunt has stored in it and how
             # many of those were not counted: what the tenth is judged over.
             "_since": {},
+            # For each arm, why the last of those was not counted, in full: what a stop says and
+            # the store does not keep.
+            "_why_not": {},
             # The commit this opening of the hunt runs on, read once: a new hunt holds the
             # reading it was made with; a hunt opened again reads it before its first run.
             "_commit": [],
@@ -601,6 +617,12 @@ class Hunt:
 
     def __repr__(self) -> str:
         return f'<Hunt "{self.name}" in {self.folder}>'
+
+    @property
+    def tools(self) -> Mapping[str, Any]:
+        """Each tool's line by the tool's name, in the shape a run takes: what the search's
+        ``allowed`` takes as ``tools``. Read-only."""
+        return self._lines
 
     def budget(self) -> Budget:
         """What the hunt may spend and what it has spent so far, read from its store. A store
@@ -935,8 +957,9 @@ def _varied(settings: Settings) -> Iterator[Change]:
         yield Change(surface="model", tool=None, fault=fault, call="#1")
 
 
-def _loads(settings: Settings, lines: Mapping[str, Any], capabilities: Capabilities) -> None:
-    """Load the user's own check and every stand-in, and run neither."""
+def check_loads(settings: Settings, capabilities: Capabilities) -> None:
+    """Refuse, before any run, a check of the user's own or a tool's line that a run could not
+    use: ``HuntError`` in one line. The check and every stand-in are loaded and neither is run."""
     own = settings.fails.own
     if own is not None:
         try:
@@ -944,7 +967,8 @@ def _loads(settings: Settings, lines: Mapping[str, Any], capabilities: Capabilit
         except InstrumentError as wrong:
             raise HuntError(str(wrong)) from wrong
     try:
-        Session(Condition(changes=()), seed=0, tools=lines, capabilities=capabilities)
+        Session(Condition(changes=()), seed=0, tools=_tool_lines(settings.tools),
+                capabilities=capabilities)
     except InstrumentError as wrong:
         raise HuntError(str(wrong)) from wrong
 
@@ -970,7 +994,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     making was interrupted, leaves no folder: its name and its number are free.
 
     A hunt that is there is opened under the settings handed in, which apply from then on, so a
-    raised cap lets a stopped hunt go on. Its seed and its case ids must be the hunt's own. The
+    raised cap lets a stopped hunt go on. Its seed and its case ids must be the hunt's own; other
+    cases are ``NotAsMade``, a ``HuntError`` that names the ones that are missing or new. The
     cases may come in another order: the hunt goes on in the order it was made with, which is
     the order of ``cases`` on the hunt handed back. A ``[vary.env]`` value the hunt was made or
     run with stays readable in a condition's name after the settings drop it."""
@@ -999,7 +1024,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
                             "or none for a numbered one")
 
     listed, capabilities = _asked_of(target, settings)
-    _loads(settings, _tool_lines(settings.tools), capabilities)
+    check_loads(settings, capabilities)
 
     commit: dict[str, Any] | None = None
     if not existing:
@@ -1083,9 +1108,32 @@ def _same_hunt(data: Mapping[str, Any], settings: Settings, ids: tuple[str, ...]
                         "its own seed")
     kept = data.get("cases")
     if (not isinstance(kept, list) or not all(isinstance(ident, str) for ident in kept)
-            or len(set(kept)) != len(kept) or sorted(kept) != sorted(ids)):
-        raise HuntError(f'the hunt "{name}" was made with other cases than these: a hunt is '
-                        "opened again with its own cases")
+            or len(set(kept)) != len(kept)):
+        raise HuntError(f'the hunt "{name}" has no list of the cases it was made with in its '
+                        f"{_HUNT_FILE}")
+    changed = _cases_changed(kept, ids)
+    if changed:
+        raise NotAsMade(f'the hunt "{name}" was made with other cases than these: {changed}. Put '
+                        "them back, or start a new hunt")
+
+
+#: How many case ids a line names on each side before it counts the rest.
+_NAMED = 3
+
+
+def _cases_changed(made: Sequence[str], now: Sequence[str]) -> str:
+    """What differs between the cases a hunt or an arm was made with and those it is given now,
+    in any order: the ids missing, then the new ones. Empty when they are the same."""
+    said = []
+    for ids, word in (([one for one in made if one not in set(now)], "missing"),
+                      ([one for one in now if one not in set(made)], "new")):
+        if not ids:
+            continue
+        names = [_shown(ident) for ident in ids[:_NAMED]]
+        if len(ids) > _NAMED:
+            names.append(f"{len(ids) - _NAMED} more")
+        said.append(f"{_listed(names)} {'is' if len(ids) == 1 else 'are'} {word}")
+    return ", and ".join(said)
 
 
 def _make_folder(root: Path, name: str | None, settings: Settings) -> tuple[Path, str]:
@@ -1406,10 +1454,12 @@ class _Cell:
 
 @dataclass(frozen=True)
 class _Ran:
-    """What one run came to: the row to store, and what a stage counts of it."""
+    """What one run came to: the row to store, what a stage counts of it, and, for a run that
+    was not counted, why in full: the row's line of error with the text the row leaves out."""
 
     record: EpisodeRecord
     kept: _Kept
+    why_not: str | None
 
 
 def _passed(change: Change, values: Mapping[str, tuple[Any, ...]]) -> Any:
@@ -1502,7 +1552,8 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
             wall_time=finished.seconds, backend_meta=backend)
     return _Ran(record=row, kept=_Kept(
         key=key, case=cell.case, seed=seed, outcome=verdict.outcome, kind=verdict.kind,
-        seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls))
+        seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls),
+        why_not=None if verdict.outcome is not None else verdict.shown or row.error)
 
 
 # ---------------------------------------------------------------------------
@@ -1557,6 +1608,7 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
           judged: int | None = None, cause: BaseException | None = None,
           tools: Sequence[str] = ()) -> HuntStopped:
     settings = hunt.settings
+    last = f" (the last: {hunt._why_not[run_id]})" if run_id in hunt._why_not else ""
     held = f"{_plural(kept, 'run')} of {run_id} {'is' if kept == 1 else 'are'} kept"
     if reason == "runs":
         why = (f"the hunt has used its {_plural(settings.search.runs, 'run')} "
@@ -1576,11 +1628,11 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
         why = (f"the hunt's runs have taken the {settings.limits.hours:g} hours it may "
                "(limits.hours)")
     elif reason == _NOT_COUNTED and judged == kept:
-        why = f"{count} of the {_plural(kept, 'run')} of {run_id} could not be counted"
+        why = f"{count} of the {_plural(kept, 'run')} of {run_id} could not be counted{last}"
         held = "they are kept"
     elif reason == _NOT_COUNTED:
         why = (f"{count} of the {judged} runs stored in {run_id} since the hunt was opened "
-               "could not be counted")
+               f"could not be counted{last}")
         held = f"all {kept} of its runs are kept"
     elif reason == "refused":
         why = str(cause)
@@ -1677,6 +1729,7 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
         since[0] += 1
         if ran.kept.outcome is None:
             since[1] += 1
+            hunt._why_not[run_id] = ran.why_not or ""
         if on_progress is not None:
             on_progress(done, total)
         if since[0] >= 10 and since[1] * 10 > since[0]:
@@ -1777,6 +1830,50 @@ def _of(hunt: object) -> Hunt:
     return hunt
 
 
+def _hold_as_made(hunt: Hunt, arm: str, about: Mapping[str, Any]) -> None:
+    """Refuse an arm that is there and was made otherwise than it is asked for now, naming the
+    first thing that changed: its condition, its cases or its repeats. An arm that is not there
+    yet, and one asked for as it was made, pass."""
+    made = _read_file(hunt.folder)["arms"].get(f"{hunt.name}-{arm}")
+    if made is None or all(made.get(key) == value for key, value in about.items()):
+        return
+    was = f'the arm "{arm}" was made'
+    before, now = made.get("condition"), about["condition"]
+    if isinstance(before, str) and before != now:
+        words = [f'under "{text}"' if text else "with no change" for text in (before, now)]
+        raise NotAsMade(f"{was} {words[0]} and is asked for {words[1]}: an arm is one condition "
+                        "on its cases")
+    held = made.get("cases")
+    if isinstance(held, list) and held != about["cases"]:
+        changed = _cases_changed(held, about["cases"]) or "they are in another order"
+        raise NotAsMade(f"{was} on other cases than these: {changed}. An arm is one condition on "
+                        "its cases")
+    count, asked = made.get("repeats"), about["repeats"]
+    if isinstance(count, int) and count != asked:
+        if arm == "control" and asked == hunt.settings.search.control_repeats:
+            raise NotAsMade(f"the control was made with {_plural(count, 'repeat')} of each case, "
+                            f"and search.control_repeats is now {asked}: put it back to {count}, "
+                            "or start a new hunt")
+        raise NotAsMade(f"{was} with {_plural(count, 'repeat')} of each case and is asked for "
+                        f"with {asked}: an arm keeps the repeats it was made with")
+    raise HuntError(f'what the arm "{arm}" was made with could not be read from the hunt\'s '
+                    f"{_HUNT_FILE}")
+
+
+def check_control(hunt: Hunt) -> None:
+    """Refuse a hunt whose control was made otherwise than its settings ask for now, before
+    anything is planned on it: ``NotAsMade``, the line ``control`` refuses it with. Nothing is
+    run, and a hunt with no control yet passes."""
+    hunt = _of(hunt)
+    _hold_as_made(hunt, "control", _control_about(hunt))
+
+
+def _control_about(hunt: Hunt) -> dict[str, Any]:
+    return {"stage": "control", "condition": "",
+            "cases": [str(case.get("id")) for case in hunt.cases],
+            "repeats": hunt.settings.search.control_repeats}
+
+
 def run_arm(hunt: Hunt, arm: str, cases: Sequence[str], condition: Condition | str, *,
             repeats: int, on_progress: Callable[[int, int], None] | None = None
             ) -> list[RunRow]:
@@ -1788,7 +1885,8 @@ def run_arm(hunt: Hunt, arm: str, cases: Sequence[str], condition: Condition | s
     Every row carries the settings' strategy at probability 1. A run the arm already holds is
     not made again, so the same call on a stopped arm runs what is missing, and on a finished
     arm runs nothing. An arm asked for again under another condition, other cases or another
-    number of repeats is refused, and so is an arm of no cases or of a case named twice."""
+    number of repeats is ``NotAsMade``, a ``HuntError`` naming what changed. An arm of no cases
+    or of a case named twice is refused too."""
     hunt = _of(hunt)
     _check_progress(on_progress)
     if not isinstance(arm, str) or _SAFE_NAME.fullmatch(arm) is None:
@@ -1816,10 +1914,7 @@ def run_arm(hunt: Hunt, arm: str, cases: Sequence[str], condition: Condition | s
     _asked(hunt, [resolved])
 
     about = {"stage": stage, "condition": text, "cases": ids, "repeats": repeats}
-    made = _read_file(hunt.folder)["arms"].get(f"{hunt.name}-{arm}")
-    if made is not None and any(made.get(key) != value for key, value in about.items()):
-        raise HuntError(f'the arm "{arm}" was made under another condition, other cases or '
-                        "another number of repeats, and an arm is one condition on its cases")
+    _hold_as_made(hunt, arm, about)
 
     selection = records.Selection(strategy=hunt.settings.search.strategy, probability=1)
     cells = [_Cell(case=ident, condition=resolved, text=text, config={"case": ident},
@@ -1921,11 +2016,12 @@ def _run_unstored(hunt: Hunt, arm: str, case: str, condition: Condition | str, *
     ``condition`` on the case ``case``, on ``seed`` as given and not one a planner drew, through
     the same applier and failure check as a stored run. ``arm`` is the Prove run the replayed
     row was read from, and ``stage`` the stage its record names. Hands back the run as a row,
-    its calls in order, and, for a run that was not counted, the one line of error a stored row
-    of it would carry, else ``None``. A condition the way in or a session does not take is
-    refused as a stage refuses it, before the run, and a tool nobody classed raises its
-    ``ToolRefused``. This is the confirm module's door and ``run_once``'s, and no one else's:
-    nothing here is written to the hunt's file or its store."""
+    its calls in order, and, for a run that was not counted, why in full: the one line of error a
+    stored row of it would carry, with the text such a row leaves out, else ``None``. A
+    condition the way in or a session does not take is refused as a stage refuses it, before the
+    run, and a tool nobody classed raises its ``ToolRefused``. This is the confirm module's door
+    and ``run_once``'s, and no one else's: nothing here is written to the hunt's file or its
+    store."""
     hunt = _of(hunt)
     (ident,) = _known(hunt, [case])
     resolved = _resolved(hunt, condition)
@@ -1938,8 +2034,7 @@ def _run_unstored(hunt: Hunt, arm: str, case: str, condition: Condition | str, *
                     key=(config_hash(config), 0))
     if isinstance(ran, ToolRefused):
         raise ran
-    error = ran.record.error if ran.kept.outcome is None else None
-    return ran.kept.row(resolved), ran.kept.calls, error
+    return ran.kept.row(resolved), ran.kept.calls, ran.why_not
 
 
 _ONCE = "run-once"
@@ -1962,7 +2057,7 @@ def run_once(settings: Settings, *, target: Target, case: Mapping[str, Any]) -> 
     held = (case,)
     (ident,) = _case_ids(held)
     listed, capabilities = _asked_of(target, settings)
-    _loads(settings, _tool_lines(settings.tools), capabilities)
+    check_loads(settings, capabilities)
     control_runs = settings.search.control_repeats
     plan = HuntPlan(control_runs=control_runs,
                     search_runs=max(0, settings.search.runs - control_runs),

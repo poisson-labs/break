@@ -95,6 +95,54 @@
   never awaited" warning. `doctor` now says `not ready` and `hunt`, `confirm`, `replay` and
   `recheck` refuse before any run, in one line that says Break calls a plain function and how
   to wrap an async one. `load_target` and `RolloutTarget` raise `HuntError` for it.
+- **Two writes sent at once are no longer a duplicate write (#100).** When an agent sent the same
+  write twice at the same moment, from two threads say, and the first one's reply was then lost,
+  Break called the run `duplicate_write`, though the second was sent before anything was lost. A
+  later write now counts only when it was sent after the agent was handed the loss; one sent again
+  after it still counts. `Seen` in `poisson_break.apply` gains `sent` and `answered`, which say
+  when. Nothing new is stored, and a stored run keeps the kind it was given.
+- **The store keeps no text from a check's error (#101).** The one line on a stored run that was
+  not counted held the text of the error your own check raised, or the text it returned, and that
+  often quotes the agent's reply. The same line held the reply itself when a target handed back
+  text and not an `Episode`, and the text of an error from a stand-in or a fault of your own. It
+  stayed on your own disk, in the hunt's `store/`, and the reference said it was not there. The
+  store now keeps the type and none of the text: `your check raised ValueError`. The text shows on
+  the terminal instead: a hunt that stops because its runs could not be counted now says why the
+  last one was not, and `replay` prints the line in full. A hunt made before this keeps the lines it
+  has; delete its folder to drop them. `Verdict` and `FinishedRun` in `poisson_break.checks` gain
+  `shown`, and `InstrumentError` gains `kept`, for a way in of your own.
+- **An error that cannot give its own text no longer ends the hunt.** A check that raised one was
+  an unexpected failure inside Break (exit 3); its run is now one that was not counted.
+- **A stand-in's module that exits is refused (#102).** When the module a `stand_in` names called
+  `sys.exit()` as it was imported, `doctor` and `hunt` printed nothing and ended with that
+  module's exit code, so with `sys.exit(0)` a CI step on `doctor` passed though nothing was
+  checked, and a program that called `conditioned` was ended on the spot. `doctor` now says `not
+  ready` (exit 4), `hunt` refuses (exit 1), and `conditioned` raises as it does for any stand-in
+  that cannot be loaded.
+- **`doctor` and `hunt` word a check or a stand-in they cannot load in the same way.** `doctor`
+  said `could not be loaded (0)` where `hunt` said `could not be loaded (SystemExit: 0)`, and that
+  something "is not something that can be called" where `hunt` said what it is. Both now print the
+  line `hunt` printed, from one function, `check_loads` in `poisson_break.hunt`.
+- **An async check of your own is refused before any run (#103).** With `[fails] own` naming an
+  `async def`, `doctor` said `ready`, and `hunt` made ten runs, counted none of them and did not
+  say why. `doctor` now says `not ready` (exit 4) and `hunt` refuses (exit 1), in one line that
+  says how to wrap it. A strategy whose `propose` is async, which was refused only after the
+  control had run, is refused in the same place.
+- **A hunt taken up after a setting or the cases changed says what changed (#104).** With `[search]
+  control_repeats` edited, `hunt --hunt NAME` said the control "was made under another condition,
+  other cases or another number of repeats", after printing its plan, and its `next:` line was the
+  same command; `confirm` said there was no finished control. Both now name the
+  setting with both numbers, before the plan and under `--dry-run` too. With the case file
+  changed, `hunt --hunt`, `confirm`, `replay` and `recheck` name the cases that are missing and new,
+  three at most of each. The `next:` line of both refusals is a new hunt. From Python they are
+  `NotAsMade`, a `HuntError`, from `poisson_break.hunt`, and an arm asked for again under another
+  condition is named too.
+- **`recheck` runs with `control_repeats` lowered.** It was refused, though it runs the finding's
+  own cases and repeats and takes nothing but a price from the control.
+- **`replay` on a store it cannot read is one plain line, exit 1.** With a finding's stored runs
+  damaged, a file cut short by a full disk or one its owner cannot read, `replay` said "an
+  unexpected failure inside poisson-break", exit 3, with the reason in a log file. It now names
+  the run that could not be read, as `hunt`, `confirm` and `findings` did.
 
 ## 0.3.6 (2026-12-17)
 
