@@ -61,6 +61,19 @@ Both come from a hash of the seed, the rate's number and the draw's own number, 
 same on every machine and does not move with any other draw, with how many are planned, or with
 what a run came to. ``plan`` lists the draws a rate makes. A pair that is drawn again is run again
 and counted again: leaving it out would bias the rate.
+
+**What a rate says.** ``statement`` gives the numbers of a rate that has ended and ``sentence`` the
+one line it prints, which names the mix, the first 12 characters of its id and the count of cases,
+so it stands alone when it is copied. The rate is failed runs over counted runs, with no weights,
+since the draws came from the mix itself. The range is Prove's Wilson interval, at the level Prove
+gives; nothing here works one out.
+
+- With fewer than five failures there is no low end and no percentage, and with fewer than five
+  passes no high end and no percentage: the line gives the one end it can.
+- A run that was not counted is read both ways: as a pass for the low end, and as a failure for the
+  high one. With more than a tenth of the planned draws not counted there is no rate.
+- An end is printed to a tenth of a percent, the low one rounded down and the high one up, so the
+  printed range is never narrower than Prove's.
 """
 
 from __future__ import annotations
@@ -74,10 +87,12 @@ import tomllib
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from itertools import accumulate
 from pathlib import PurePath
 from typing import Any
+
+from poisson_prove.stats import wilson
 
 from poisson_break.changes import Change, ChangeError, Condition, _parse_one, parse
 from poisson_break.changes import name as _name_of
@@ -103,6 +118,8 @@ __all__ = [
     "changes_digest",
     "draw",
     "plan",
+    "statement",
+    "sentence",
 ]
 
 SCHEMA = "poisson_break.distribution/1"
@@ -129,6 +146,9 @@ _MOST = 10**15
 """The largest weight, and the most requests a source may say it counted."""
 _PLACES = 12
 """The most decimal places a weight may have."""
+
+_FEWEST = 5
+"""The fewest failures a low end is given on, and the fewest passes a high end is."""
 
 _LONG = 300
 """The longest condition a refusal shows whole. A longer one is shown cut, and no nearest name is
@@ -503,3 +523,102 @@ def _drawn(names: Sequence[str], upto: Sequence[int], *, seed: int, number: int,
 def _hashed(text: str) -> int:
     """A text's SHA-256 as one whole number, its most significant byte first."""
     return int.from_bytes(hashlib.sha256(text.encode("ascii")).digest(), "big")
+
+
+# ---------------------------------------------------------------------------
+# what a rate says
+# ---------------------------------------------------------------------------
+
+
+def statement(failed: int, counted: int, not_counted: int, draws: int) -> dict[str, Any]:
+    """The numbers of a rate that has ended, from its counts: runs that failed, runs counted, runs
+    not counted, and the draws planned.
+
+    ``shown`` is which line they make: ``between`` with both ends, ``at_most`` with the high end
+    alone, ``at_least`` with the low end alone, or ``no_rate`` where more than a tenth of the
+    planned draws were not counted. ``low`` and ``high`` are Prove's ends as Prove gives them, and
+    ``level`` and ``method`` are Prove's too. ``rate`` is failed over counted, given only with both
+    ends and every run counted. What is not given is ``None``.
+
+    Counts no rate can have are a ``ValueError``, and so are those of a rate that is not finished:
+    only one that ends with no rate may have made fewer runs than it planned."""
+    made = counted + not_counted
+    if not 0 <= failed <= counted or not 0 <= not_counted or made > draws:
+        raise ValueError(f"no rate of {draws} draws has {failed} failed of {counted} counted runs "
+                         f"and {not_counted} not counted")
+    low = high = None
+    shown = "no_rate"
+    if 10 * not_counted <= draws:
+        if made < draws:
+            raise ValueError(f"the rate is not finished: it has made {made} of {draws} draws")
+        low = wilson(failed, draws) if failed >= _FEWEST else None
+        high = wilson(failed + not_counted, draws) if counted - failed >= _FEWEST else None
+        if low is None and high is None:
+            raise ValueError(f"a rate of {draws} draws is too small to state either end: it needs "
+                             f"{_FEWEST} failures or {_FEWEST} passes")
+        shown = "at_most" if low is None else "at_least" if high is None else "between"
+    given = high if low is None else low
+    return {
+        "failed": failed,
+        "counted": counted,
+        "not_counted": not_counted,
+        "draws": draws,
+        "shown": shown,
+        "rate": failed / counted if shown == "between" and not_counted == 0 else None,
+        "low": None if low is None else low.lo,
+        "high": None if high is None else high.hi,
+        "level": None if given is None else given.level,
+        "method": None if given is None else given.method,
+    }
+
+
+def sentence(result: Mapping[str, Any], document: Mapping[str, Any], *, cases: int) -> str:
+    """The one line a rate that has ended prints, after its verdict word. ``result`` is what
+    ``statement`` gives, ``document`` the mix the draws came from, and ``cases`` how many cases
+    they were drawn over."""
+    failed, counted, lost, draws = (result[key] for key in ("failed", "counted", "not_counted",
+                                                            "draws"))
+    under = f"Under {_mix(document)}, on {_count(cases, 'case')},"
+    if result["shown"] == "no_rate":
+        return (f"{under} {lost} of the {counted + lost} runs made were not counted, more than a "
+                f"tenth of the {draws} planned, so there is no rate. Break, a stand-in or your "
+                "check failed in them.")
+    of = f"{counted} counted runs, with {lost} of {draws} not counted" if lost else f"{draws} runs"
+    head = f"{under} the agent failed in {failed} of {of}:"
+    level = f"{100 * result['level']:g}%"
+    if result["shown"] == "at_most":
+        read = ", reading every run not counted as a failure" if lost else ""
+        return (f"{head} at most {_percent(_tenths(result['high'], ROUND_CEILING))}, the top of "
+                f"the {level} range{read}. Too few failures to give a rate.")
+    if result["shown"] == "at_least":
+        read = ", reading every run not counted as a pass" if lost else ""
+        return (f"{head} at least {_percent(_tenths(result['low'], ROUND_FLOOR))}, the bottom of "
+                f"the {level} range{read}. Too few passes to give a rate.")
+    ends = (f"a {level} range of {_percent(_tenths(result['low'], ROUND_FLOOR))} to "
+            f"{_percent(_tenths(result['high'], ROUND_CEILING))}")
+    if lost:
+        return f"{head} {ends}, reading every run not counted as a pass, then as a failure."
+    # to the nearest tenth, a half rounded up, on the counts themselves
+    return f"{head} {_percent((2000 * failed + counted) // (2 * counted))}, with {ends}."
+
+
+def _mix(document: Mapping[str, Any]) -> str:
+    """A mix as a sentence names it: a declared one by its label, and Break's own as the stress
+    mix it is, each with the start of its id."""
+    short = document["id"][:12]
+    if document["kind"] == "default":
+        return f"Break's stress mix of {_count(len(document['entries']), 'change')} ({short})"
+    return f'the mix "{document["name"]}" ({short})'
+
+
+def _count(number: int, what: str) -> str:
+    return f"{number} {what}{'' if number == 1 else 's'}"
+
+
+def _tenths(share: float, rounding: str) -> int:
+    """A share as tenths of a percent, rounded one way from the number's own decimal text."""
+    return int(Decimal(repr(float(share))).quantize(Decimal("0.001"), rounding=rounding) * 1000)
+
+
+def _percent(tenths: int) -> str:
+    return f"{tenths // 10}.{tenths % 10}%"
