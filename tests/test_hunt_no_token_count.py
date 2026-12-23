@@ -21,6 +21,7 @@ from typing import Any
 import numpy
 import pytest
 
+from tests.checks_support import own, own_module
 from tests.hunt_support import case, condition, desk, hunt, open_new, rows, settings_for, some_cases, stopped
 from tests.test_hunt_stops import PRICED, TOKENS, interrupting_on, pairs, reopened, root
 
@@ -269,6 +270,25 @@ def test_a_hunt_taken_up_at_other_prices_counts_its_stored_runs_by_those(tmp_pat
     stop = stopped(lambda: hunt().control(h))
     assert (stop.reason, stop.kept, third.runs) == (NO_COUNT, 2, 0)
     assert "the agent gives no token count" in str(stop), "both runs came back, and their rows say so"
+
+
+def test_a_run_that_was_not_counted_says_it_came_back_whatever_the_prices_then(tmp_path: Path,
+                                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    """The user's own check broke on a run that gave the one side with a price. Nothing else in its row says that the
+    agent came back, and with a price on both sides later that is what stops the hunt."""
+    monkeypatch.setattr(own_module(), "RAISES", RuntimeError("the check broke"))
+    cases, over = some_cases(1, tokens=[None, 500]), {"fails": {"own": own("configured")}}
+    h = open_new(root(tmp_path), cases=cases, name="free", search={"control_repeats": 2},
+                 limits={**IN_FREE, "dollars": 9.0}, target=desk(before=interrupting_on(2)), **over)
+    with pytest.raises(KeyboardInterrupt):
+        hunt().control(h)
+    assert [row["outcome"] for row in rows(h, "control")] == [None]
+
+    target = desk()
+    h = reopened(tmp_path, "free", target=target, cases=cases, search={"control_repeats": 2},
+                 limits={**PRICED, "dollars": 9.0}, **over)
+    stop = stopped(lambda: hunt().control(h))
+    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, 1, 0)
 
 
 # ---------------------------------------------------------------------------
