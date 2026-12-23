@@ -10,7 +10,8 @@
   hunt with a cap stops, exit 3, for the new reason `no token count`: after the first run that
   came back without one, or once ten runs have given none. If your agent gives no token count, a
   hunt with prices that ran to its end before now stops: hand back `tokens_in` and `tokens_out`,
-  or take the prices and the cap out. Without prices nothing changes.
+  or take the prices and the cap out. A side priced at 0 needs no count: a run that gives the
+  other side is priced at what it cost. Without prices nothing changes.
 - **No total reads `$0.00` for runs nobody could price (#98).** A total with estimated runs in it
   says `at least` and how many runs gave no token count, and is `cost unknown` when nothing could
   be priced; so are the control's cost of a run and the estimate of `confirm`, `recheck` and a

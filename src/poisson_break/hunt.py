@@ -33,9 +33,10 @@ The tenth is judged over the runs this opening of the hunt has stored in the arm
 stored ten, so a hunt opened again after the cause is mended goes on from where it stopped.
 Ctrl-C passes through as it is. ``HuntError`` is this module's own refusal, before any run.
 
-**What a run costs.** Its tokens in and out at the settings' two prices. A run that gave no
-count, or one side of it only, is priced at the dearest run of the hunt that gave both, and at
-least at the side it gave. While no run has given a count there is nothing to price by: with a
+**What a run costs.** Its tokens in and out at the settings' two prices. A side priced at 0
+needs no count: a run that gave every side with a price above 0 gave its count, and its cost is
+known. Any other run is priced at the dearest run of the hunt that gave its count, and at least
+at the side it gave. While no run has given a count there is nothing to price by: with a
 cap in dollars the stage stops before its next run once a run came back without one, or once
 ten runs have given none. An agent that crashed or hung could not say, so that alone stops
 nothing before the tenth.
@@ -181,8 +182,8 @@ _NO_TOKENS = "no token count"
 # How many runs may give no token count, none having given one, before a hunt with a cap in
 # dollars stops: as many as it stores before it judges the runs it could not count.
 _RUNS_WITH_NO_TOKENS = 10
-# Beside the tokens of a stored run that gave no count: whether the agent came back, and so
-# could have given one, or crashed, hung or was stopped.
+# Beside the tokens of a stored run that did not give both counts: whether the agent came
+# back, and so could have given them, or crashed, hung or was stopped.
 _CAME_BACK = "came_back"
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _NAME_ROOM = 48
@@ -346,9 +347,9 @@ class Budget:
     rest. ``dollars`` is the cap or ``None``; ``dollars_spent`` is what every stored run cost at
     the two prices, ``None`` when the settings give no prices and when no run gave a token count
     to price by. ``hours`` is the time cap, and ``seconds_spent`` the stored runs' seconds,
-    summed. ``no_token_count`` is how many of the stored runs gave no token count, or one side
-    of it only: each is in ``dollars_spent`` at an estimate, the dearest run that gave both.
-    It is 0 when the settings give no prices."""
+    summed. ``no_token_count`` is how many of the stored runs gave no token count for a side
+    with a price above 0: each is in ``dollars_spent`` at an estimate, the dearest run that gave
+    its count. It is 0 when the settings give no prices."""
 
     runs: int
     runs_spent: int
@@ -1174,14 +1175,22 @@ def _rows_of(hunt: Hunt, store: Store, run_id: str) -> list[_Kept]:
     return kept
 
 
-def _gave_count(tokens: tuple[float | None, float | None]) -> bool:
-    """Whether a run gave its token count: both sides of it."""
+def _gave_both(tokens: tuple[float | None, float | None]) -> bool:
+    """Whether a run gave both sides of its token count."""
     return tokens[0] is not None and tokens[1] is not None
 
 
+def _gave_count(tokens: tuple[float | None, float | None], settings: Settings) -> bool:
+    """Whether a run gave the counts its cost needs: every side with a price above 0. A side
+    priced at 0 costs nothing however many tokens it had, so it needs no count."""
+    limits = settings.limits
+    return all(count is not None or price == 0 for count, price in
+               zip(tokens, (limits.input_per_million, limits.output_per_million), strict=True))
+
+
 def _cost(tokens: tuple[float | None, float | None], settings: Settings) -> float:
-    """What a run's known tokens cost at the two prices: the whole of a run that gave both
-    counts, and the least a run that gave one can have cost."""
+    """What a run's known tokens cost at the two prices: the whole of a run that gave every
+    side with a price above 0, and the least that any other can have cost."""
     limits = settings.limits
     paid = 0.0
     for count, price in zip(tokens, (limits.input_per_million, limits.output_per_million),
@@ -1213,8 +1222,8 @@ def _exactly(costs: Sequence[float]) -> float:
 class _Money:
     """What stored runs cost, at the settings' two prices.
 
-    A run that gave its token count costs what its tokens cost. One that gave none, or one side
-    of it only, is priced at the dearest run that gave both, and at least at the side it gave.
+    A run that gave its token count, every side with a price above 0, costs what its tokens
+    cost. Any other is priced at the dearest run that gave one, and at least at the side it gave.
     It follows from which runs are there and not from their order, so a hunt taken up again
     comes to the sums it had when it stopped."""
 
@@ -1229,7 +1238,7 @@ class _Money:
 
     def add(self, row: _Kept) -> None:
         cost = _cost(row.tokens, self._settings)
-        if _gave_count(row.tokens):
+        if _gave_count(row.tokens, self._settings):
             self._costs.append(cost)
             self._dearest = max(self._dearest, cost)
         else:
@@ -1471,9 +1480,10 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
     meta = {records.META_KEY: record.to_dict(), "case_id": cell.case}
     came_back = finished.stopped is None and finished.ended in ("returned", "limit")
     facts: dict[str, Any] = {"tokens_in": tokens[0], "tokens_out": tokens[1]}
-    if not _gave_count(tokens):
+    if not _gave_both(tokens):
         # Kept because the failure kind does not say it: with the check for a crash turned off,
-        # a run that crashed is stored as another kind, or as ok.
+        # a run that crashed is stored as another kind, or as ok. Kept whatever the prices are,
+        # since the hunt may be opened again at others.
         facts[_CAME_BACK] = came_back
     backend = {records.META_KEY: facts}
     if verdict.outcome is None:

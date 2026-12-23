@@ -8,6 +8,7 @@ run that gives a count priced at $0.001. Held here:
 - `confirm` and `recheck` stay under the cap by what the agent really made, though most of their runs give no count;
 - no total reads `$0.00` for runs nobody could price, one with estimates in it says so, and a plan whose control gave no
   count says the cost is unknown;
+- a side priced at 0 needs no count: the three commands run to their end, and their totals are no estimate;
 - a stop for no token count says so in its sentence and under `--json`, exits 3, and names a new hunt and this one next.
 """
 
@@ -57,7 +58,7 @@ class Desk(Folder):
         self.price(dollars)
 
     def price(self, dollars: float | None) -> None:
-        limits = {"hours": 2} if dollars is None else {**LIMITS, "dollars": dollars}
+        limits = {"hours": 2} if dollars is None else {**LIMITS, **self.over.get("limits", {}), "dollars": dollars}
         search = {"strategy": self.strategy, "runs": 60, "cases_per_condition": 2, **self.over.get("search", {})}
         (self.root / "break.toml").write_text(
             settings_text(search=search, confirm={"candidates": 2, "repeats": 3}, limits=limits,
@@ -174,6 +175,22 @@ def test_a_total_with_no_estimate_in_it_is_as_it_was(tmp_path: Path, monkeypatch
     made = desk.made()
     assert code == 0 and f"in {made} runs (${made * PRICE:.3f})\n" in out, out
     assert "no_token_count" not in json.loads(desk.again()[1])
+
+
+@pytest.mark.parametrize(("free", "tokens"), [("input_per_million", [None, 100]), ("output_per_million", [100, None])])
+def test_with_one_side_priced_at_0_the_other_side_is_a_count(free: str, tokens: Any, tmp_path: Path,
+                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = Desk(tmp_path / "project", monkeypatch, cases(3, weak_to=["error"], tokens=tokens), 100.0, limits={free: 0})
+    code, out = desk.run("hunt", "--yes", "--name", NAME)
+    made = desk.made()
+    assert code == 0 and f"in {made} runs (${made * PRICE:.3f})\n" in out, out
+    document = json.loads(desk.again()[1])
+    assert document["dollars"] == pytest.approx(made * PRICE) and "no_token_count" not in document
+    for verb in ("confirm", "recheck"):
+        code, out = desk.run(verb, "--yes", "--json")
+        assert json.loads(out)["schema"].startswith("poisson_break") and "reason" not in json.loads(out), out
+        assert desk.made() > made, verb
+        made = desk.made()
 
 
 def test_a_hunt_nobody_could_price_says_its_cost_is_unknown_and_never_nothing(tmp_path: Path,

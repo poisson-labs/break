@@ -4,6 +4,7 @@ Held here, on the runs module (#98):
 
 - a run with no count, one side of it only, or something that is not a count, is priced at the dearest run of the hunt
   that gave both, and at least at the side it gave, in the total and in the price of the next run;
+- a side priced at 0 needs no count: a run that gave every side with a price above 0 is a counted run, at its known cost;
 - while no run has given a count the hunt stops for `no token count` and not for `dollars`: before the run after the
   first that came back without one, or once ten runs have given none;
 - a run that crashed or hung is never by itself what stops it, whatever checks the settings leave on;
@@ -190,6 +191,84 @@ def test_every_arm_after_the_hunt_holds_the_cap_by_the_runs_the_hunt_stored(tmp_
     hunt().run_arm(h, "control", ["r1", "r2"], condition(""), repeats=1)
     stop = stopped(lambda: hunt().run_arm(h, arm, ["x1", "x2", "x3", "x4"], condition("input:typos"), repeats=1))
     assert (stop.reason, stop.arm, stop.kept) == ("dollars", f"priced-{arm}", 2)
+
+
+# ---------------------------------------------------------------------------
+# a side priced at 0
+# ---------------------------------------------------------------------------
+
+IN_FREE = {"input_per_million": 0.0, "output_per_million": 2.0}
+OUT_FREE = {"input_per_million": 1.0, "output_per_million": 0.0}
+# Five hundred out at $2.00 a million, or a thousand in at $1.00: $0.001 a run either way.
+KNOWN = 0.001
+ENOUGH = {"in free, none given": (IN_FREE, [None, 500]), "in free, text given": (IN_FREE, ["1000", 500]),
+          "out free, none given": (OUT_FREE, [1000, None]), "out free, text given": (OUT_FREE, [1000, "500"])}
+
+
+def at_prices(tmp_path: Path, prices: dict[str, float], cases: Any, dollars: float = 9.0, *, target: Any = None,
+              opening: Any = open_new) -> Any:
+    named = {"target": target, "cases": cases, "search": {"control_repeats": 1},
+             "limits": {**prices, "dollars": dollars}}
+    if opening is reopened:
+        return reopened(tmp_path, "free", **named)
+    return open_new(root(tmp_path), name="free", **named)
+
+
+@pytest.mark.parametrize(("prices", "tokens"), ENOUGH.values(), ids=ENOUGH)
+def test_a_run_that_gave_every_side_with_a_price_is_counted_at_its_known_cost(tmp_path: Path, prices: Any,
+                                                                             tokens: Any) -> None:
+    target = desk()
+    h = at_prices(tmp_path, prices, some_cases(12, tokens=tokens), target=target)
+    summary = hunt().control(h)
+    assert target.runs == 12
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (pytest.approx(12 * KNOWN), 0)
+    assert summary.dollars_per_run == pytest.approx(KNOWN)
+
+
+@pytest.mark.parametrize(("prices", "tokens"), ENOUGH.values(), ids=ENOUGH)
+def test_such_a_run_stops_at_the_cap_and_for_the_cap(tmp_path: Path, prices: Any, tokens: Any) -> None:
+    target = desk()
+    stop = stopped(lambda: hunt().control(at_prices(tmp_path, prices, some_cases(6, tokens=tokens), 0.0035,
+                                                    target=target)))
+    assert (stop.reason, stop.kept, target.runs) == ("dollars", 3, 3)
+
+
+def test_such_a_run_prices_the_runs_that_gave_no_count(tmp_path: Path) -> None:
+    h = at_prices(tmp_path, IN_FREE, [case("a", tokens=[None, 500]), *crashing(2)])
+    hunt().control(h)
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (pytest.approx(3 * KNOWN), 2)
+
+
+@pytest.mark.parametrize(("prices", "tokens"), [(IN_FREE, [1000, None]), (OUT_FREE, [None, 500]), (IN_FREE, None),
+                                                (OUT_FREE, None)],
+                         ids=["in free, only in given", "out free, only out given", "in free, none", "out free, none"])
+def test_a_run_that_did_not_give_the_side_with_a_price_gave_no_count(tmp_path: Path, prices: Any, tokens: Any) -> None:
+    target = desk()
+    h = at_prices(tmp_path, prices, some_cases(3, tokens=tokens), target=target)
+    stop = stopped(lambda: hunt().control(h))
+    assert (stop.reason, target.runs) == (NO_COUNT, 1)
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (None, 1), "its cost is not known to be nothing"
+
+
+def test_a_hunt_taken_up_at_other_prices_counts_its_stored_runs_by_those(tmp_path: Path) -> None:
+    """Stopped with a price on both sides, on with the missing side at 0, and stopped again with its price back: the
+    stored rows say what each run gave, and the prices of this opening say whether that is enough."""
+    cases = some_cases(3, tokens=[None, 500])
+    first = desk()
+    h = at_prices(tmp_path, PRICED, cases, target=first)
+    assert stopped(lambda: hunt().control(h)).reason == NO_COUNT and first.runs == 1
+
+    second = desk(before=interrupting_on(2))
+    h = at_prices(tmp_path, IN_FREE, cases, target=second, opening=reopened)
+    with pytest.raises(KeyboardInterrupt):
+        hunt().control(h)
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (pytest.approx(2 * KNOWN), 0)
+
+    third = desk()
+    h = at_prices(tmp_path, PRICED, cases, target=third, opening=reopened)
+    stop = stopped(lambda: hunt().control(h))
+    assert (stop.reason, stop.kept, third.runs) == (NO_COUNT, 2, 0)
+    assert "the agent gives no token count" in str(stop), "both runs came back, and their rows say so"
 
 
 # ---------------------------------------------------------------------------

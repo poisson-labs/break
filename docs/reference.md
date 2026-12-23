@@ -378,7 +378,8 @@ every kind in this release, and a later version that ships an extra hands back i
 **Prices and the cap.** Without prices Break caps runs and time and shows no dollars. With both
 prices and no `dollars`, the cap is $5.00. A cap needs both prices, since it is counted from
 them, and an agent that hands back `tokens_in` and `tokens_out` for its runs: one that gives no
-token count is stopped, since its cap could not be held (The three caps).
+token count is stopped, since its cap could not be held (The three caps). A side priced at 0
+needs no count.
 
 ### Cases
 
@@ -616,9 +617,10 @@ from where it stopped, with the runs not counted kept as they are.
 
 **A run with no token count.** A run that crashed, hung or was cut off gives no count, and some
 agents give none at all. A count is a number for both `tokens_in` and `tokens_out`, whatever
-library's number it is; one side alone, or text, is not one. Break prices such a run at the
-dearest run of the hunt that gave a count, and at least at the side it gave, so for these runs
-the cap is held on estimates: one that really cost more than every counted run can take the hunt
+library's number it is; one side alone, or text, is not one. The exception is a side priced at
+0, which needs no count: a run that gives the other side has given its count, and its cost is
+known. Break prices a run with no count at the dearest run of the hunt that gave one, and at
+least at the side it gave, so for these runs the cap is held on estimates: one that really cost more than every counted run can take the hunt
 past `dollars` by the difference. While no run of the hunt has given a count there is nothing to
 price by, and with a cap in dollars the hunt stops for `no token count`, before its next run:
 once one run came back without a count, or once ten runs have given none. A crash alone does not
