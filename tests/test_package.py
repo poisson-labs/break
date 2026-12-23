@@ -133,6 +133,17 @@ def _imports_and_names(path: Path) -> tuple[set[str], set[str]]:
     return imports, names
 
 
+def _taken_from_prove(path: Path) -> set[str]:
+    """`wilson`, in a module that takes it from Prove by name and gives nothing of its own that name."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    taken = any(isinstance(node, ast.ImportFrom) and node.module == "poisson_prove.stats"
+                and any((alias.name, alias.asname) == ("wilson", None) for alias in node.names) for node in ast.walk(tree))
+    own = any(isinstance(node, ast.FunctionDef | ast.ClassDef) and node.name == "wilson"
+              or isinstance(node, ast.Name) and node.id == "wilson" and isinstance(node.ctx, ast.Store)
+              or isinstance(node, ast.Attribute) and node.attr == "wilson" for node in ast.walk(tree))
+    return {"wilson"} if taken and not own else set()
+
+
 def test_no_module_imports_a_statistics_library() -> None:
     hits = []
     for path in _source_files():
@@ -147,7 +158,7 @@ def test_no_module_names_a_test_or_interval_computed_locally() -> None:
     hits = []
     for path in _source_files():
         _, names = _imports_and_names(path)
-        bad = sorted(names & STATISTICS_NAMES)
+        bad = sorted((names & STATISTICS_NAMES) - _taken_from_prove(path))
         if bad:
             hits.append(f"{path.relative_to(REPO)}: {', '.join(bad)}")
     assert hits == []
