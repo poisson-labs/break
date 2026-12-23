@@ -21,7 +21,8 @@ Held here too, of an agent that the target imports inside itself: a fault of its
 that says to import the module that registers it in `prepare`, and with that the same agent runs; and `reached` is right
 after the first call, however the target ended, with a tool that has an `at` line not asked for again.
 
-And of the folders of a call: it runs in a process whose own folder is gone.
+And of the folders of a call: it runs in a process whose own folder is gone, and the settings file's folder stays on the
+import path after it.
 """
 
 from __future__ import annotations
@@ -405,3 +406,17 @@ print(json.dumps({{"said": [called_with(w, 1), called_with(w, 2)], "here": "" in
                    "path": sys.path.count(ROOT)}}))
 ''')
     assert out == {"said": ["ran", "ran"], "here": on_the_path, "landed": True, "path": 1}
+
+
+def test_the_settings_folder_stays_on_the_import_path_after_a_call(tmp_path: Path) -> None:
+    root = write_src(tmp_path / "app")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    out = _run(root, LATE + f'''
+os.chdir({str(elsewhere)!r})
+w = conditioned(late, {ONE!r}, settings=ROOT + "/break.toml", prepare=ready)
+before = sys.path.count(ROOT)
+said = [called_with(w, 1), called_with(w, 2)]
+print(json.dumps({{"said": said, "before": before, "after": sys.path.count(ROOT), "first": sys.path[0] == ROOT}}))
+''')
+    assert out == {"said": ["ran", "ran"], "before": 0, "after": 1, "first": True}

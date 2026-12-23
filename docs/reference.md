@@ -952,7 +952,9 @@ only makes a wrapper can be imported anywhere.
 Each call of the wrapper takes a seed, a whole number with no default, and does this in order.
 It calls `prepare()`. It reaches the tools as a hunt does once the agent is loaded: the
 settings file's folder goes first on the import path when it is not on it, each stand-in is
-loaded, and each tool whose line has an `at` is wrapped there. It opens the run with the
+loaded, and each tool whose line has an `at` is wrapped there. The folder stays on the path, and
+the tools stay wrapped, for the life of the process, so a later `import helpers` in your tests can
+take a `helpers.py` that sits beside the settings file. It opens the run with the
 condition, the seed and the settings' tool lines, calls the target once with the same `cfg`
 and the same seed, and closes the run. What the target raises passes as it is. What it returns
 is returned: a Prove `Episode` comes back as a copy, equal in every field but `meta`, whose

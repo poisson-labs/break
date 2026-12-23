@@ -133,6 +133,10 @@ def test_the_page_says_prepare_registers_a_fault_of_your_own_and_when_reached_is
     assert "so a `wrap` line that ran inside the target counts" in _sentence("as the latest call found them")
 
 
+def test_the_page_says_the_settings_folder_stays_on_the_import_path() -> None:
+    assert "The folder stays on the path, and the tools stay wrapped, for the life of the process" in _section()
+
+
 # ---------------------------------------------------------------------------
 # the record
 # ---------------------------------------------------------------------------
