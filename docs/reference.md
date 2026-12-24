@@ -1125,6 +1125,13 @@ go on once `[search] seed`, the cases or the target are not the ones it was made
 holds a condition the settings no longer allow: it is refused, naming which, and stays on disk as it
 is.
 
+**A rate that has ended is shown from its own files.** `rate`, or `rate --hunt NAME`, prints what it
+came to with the same exit code, runs nothing, and needs neither your agent's code nor `[vary]` to
+be as they were. A note says where `break.toml` now gives another mix or another number of draws,
+and names `rate --again` only where that would make a rate. Where the agent does not load, Break
+cannot tell whether the mix moved and says nothing of it. A `rate.json` whose `result` is not whole
+is refused in one line, and `--again` leaves it as it is.
+
 **`--again` makes a new rate** under the settings as they are now, on draws of its own. It is refused
 while the rate made last can still be finished. Two rates are never added together, and each result
 names the earlier rates of the same target and how each ended.

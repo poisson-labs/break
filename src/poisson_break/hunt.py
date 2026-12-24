@@ -2430,7 +2430,7 @@ def _rate_file(folder: Path, name: str, data: Mapping[str, Any]) -> dict[str, An
                     (("number", 1), ("draws", 1), ("cases", 1), ("seed", 0)))
         ended = about["state"] != "unfinished"
         if not (about["schema"] == RATE_SCHEMA and whole and about["state"] in RATE_STATES
-                and isinstance(about["result"], dict) == ended
+                and (_result_whole(about["result"]) if ended else about["result"] is None)
                 and about["cases"] == len(data["cases"])
                 and about["distribution"] == data["distribution"]["id"]):
             raise ValueError("it is not as Break writes it")
@@ -2439,6 +2439,32 @@ def _rate_file(folder: Path, name: str, data: Mapping[str, Any]) -> dict[str, An
                         f"({_one_line(wrong)})") from None
     held: dict[str, Any] = about
     return held
+
+
+def _result_whole(result: Any) -> bool:
+    """Whether what an ended rate came to holds everything a reader of it reads, each as Break
+    writes it: its sentence, its run counts, and for each condition of several changes a count
+    for each of them."""
+    def count(value: object) -> bool:
+        return type(value) is int and value >= 0
+
+    try:
+        counts = result["counts"]
+        clean, changed, several, kinds = (counts[key] for key in ("no_change", "changed",
+                                                                  "several", "kinds"))
+        return (isinstance(result["sentence"], str) and count(result["not_counted"])
+                and (clean is None or (count(clean["runs"]) and count(clean["failed"])))
+                and all(count(changed[key])
+                        for key in ("runs", "failed", "landed", "landed_failed"))
+                and (changed["given"] is None or count(changed["given"]))
+                and isinstance(several, list) and isinstance(kinds, dict)
+                and all(isinstance(one["condition"], str) and count(one["runs"])
+                        and isinstance(one["landed"], list)
+                        and len(one["landed"]) == len(pieces(one["condition"]))
+                        and all(count(landed) for landed in one["landed"]) for one in several)
+                and all(isinstance(kind, str) and count(runs) for kind, runs in kinds.items()))
+    except (KeyError, TypeError):
+        return False
 
 
 def earlier_rates(settings: Settings, rate: Rate) -> tuple[tuple[str, str], ...]:
