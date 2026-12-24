@@ -1001,7 +1001,8 @@ part has the rules.
 
 ### The mix file
 
-`[rate] mix` names a TOML file, by its path from the folder that holds `break.toml`:
+`[rate] mix` names a TOML file, by its path from the folder that holds `break.toml`, for a command
+and for settings read with `load` in Python alike:
 
 ```toml
 schema = "poisson_break.distribution/1"

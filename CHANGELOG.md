@@ -9,9 +9,9 @@
   share with a 95% range. With no mix it runs on Break's own stress mix, every change the settings
   allow equally likely, and says that this is not your traffic. It shows a plan and asks first, as
   `hunt` does; a stopped rate gives no number until it is finished, and `--again` makes a new one.
-  `init` takes `--mix` and `--draws`, and `doctor` shows the mix where `[rate]` is set. [Measuring
-  how often your agent fails](https://github.com/poisson-labs/break/blob/main/docs/rate.md) goes
-  through it.
+  `init` takes `--mix` and `--draws`, and `doctor` shows the mix where `[rate]` sets a mix or a
+  number of draws. [Measuring how often your agent
+  fails](https://github.com/poisson-labs/break/blob/main/docs/rate.md) goes through it.
 - **Every new hunt keeps the mix it was made under.** `hunt.json` gains `kind`, `hunt` or `rate`,
   and `distribution`, the whole mix, and each arm's line gains `probability_kind`. A stored run's
   record gains no key; its `stage` can now be `rate`. `poisson_break.distribution` is new:

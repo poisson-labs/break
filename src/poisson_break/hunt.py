@@ -1052,8 +1052,9 @@ def _on(settings: Settings, capabilities: Capabilities) -> Allowed:
 
 def mix_in_force(settings: Settings, target: Target) -> dict[str, Any] | None:
     """The mix these settings give, as the document ``poisson_break.distribution`` makes: the one
-    in the file ``[rate] mix`` names, taken from the folder this process runs in as the case file
-    is, or Break's own where none is named. ``None`` where none is named and the settings let
+    in the file ``[rate] mix`` names, or Break's own where none is named. Settings loaded from a
+    file hold that path from the file's own folder; in settings made any other way it is taken
+    from the folder this process runs in. ``None`` where none is named and the settings let
     Break change nothing, so that there is none to make. A file that is not there or is not a mix
     these settings allow is a ``MixError``, whose line names it."""
     return _mix_given(settings, target.capabilities())

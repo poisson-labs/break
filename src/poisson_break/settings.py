@@ -64,7 +64,7 @@ import re
 import shlex
 import tomllib
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, time
 from pathlib import Path
 from types import MappingProxyType
@@ -1480,7 +1480,8 @@ def load(path: str | os.PathLike[str]) -> Settings:
     """The settings in a file, checked as ``loads`` checks them, and then for what is not
     installed: a ``kind`` whose way in's module is not there is refused in one line saying this
     version has only the rollout way in, and so is a strategy that is not built yet. Looking for
-    a way in imports nothing."""
+    a way in imports nothing. ``[rate] mix`` is a path from the file's own folder, and is handed
+    back as this process reaches it."""
     text, _ = _file_text(path, "settings file")
     settings, source = _read(text)
     kind = settings.target.kind
@@ -1495,7 +1496,26 @@ def load(path: str | os.PathLike[str]) -> Settings:
         raise SettingsError(
             f'{source.named(at)} is "{settings.search.strategy}", which is not in this version '
             f"of Break: use screen or random", key=_dotted(at), line=source.line(at))
-    return settings
+    return _mix_from(settings, os.path.dirname(os.fspath(path)))
+
+
+def _mix_from(settings: Settings, folder: str) -> Settings:
+    """The settings with ``[rate] mix`` as this process reaches it: a path that is not whole is
+    one from the settings file's folder, wherever the process runs. Read in its own folder,
+    however the settings file was named, it is left as written, so that a hunt made there keeps
+    the mix file's name as the settings write it."""
+    mix = settings.rate.mix
+    if mix is None or not folder or os.path.isabs(mix) or _is_here(folder):
+        return settings
+    found = os.path.normpath(os.path.join(folder, mix))
+    return replace(settings, rate=replace(settings.rate, mix=found))
+
+
+def _is_here(folder: str) -> bool:
+    try:
+        return os.path.samefile(folder, os.curdir)
+    except OSError:
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -1603,7 +1623,7 @@ def read_cases(path: str | os.PathLike[str]) -> tuple[dict[str, Any], ...]:
 
 #: The word that, given to one of these flags, sets nothing: no outcomes, no check of your own.
 _NONE = "none"
-_NONE_FLAGS = ("--outcomes", "--own-check")
+_NONE_FLAGS = ("--outcomes", "--own-check", "--mix")
 
 
 def _is_bare(text: str) -> bool:

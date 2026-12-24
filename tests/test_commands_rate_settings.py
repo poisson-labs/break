@@ -136,3 +136,82 @@ def test_bd31_a_mix_is_found_beside_the_settings_file(tmp_path: Path) -> None:
     held = json_document(measured(p, "--yes", "--json"))
     assert held["distribution"]["no_change"] == "1/1" and held["distribution"]["file"] == "mixes/quiet.toml"
     assert {one["condition"] for one in rows(p)} == {""} and nexts(rate(p)) == []
+
+
+# ---------------------------------------------------------------------------
+# `--mix none`, and where a mix is looked for
+# ---------------------------------------------------------------------------
+
+
+INIT_FLAGS = ["--kind", "rollout", "--entry", MODULE_NAME, "--cases", "cases.jsonl", "--tool", 'lookup_order = "read"']
+
+
+@pytest.mark.parametrize("word", ["none", "NONE", " none "])
+def test_init_takes_mix_none_as_breaks_own_mix(word: str) -> None:
+    """As its help says: `none` is no file, the same as leaving the flag out."""
+    s = module()
+    assert s.settings_from_init_args([*INIT_FLAGS, "--mix", word]) == s.settings_from_init_args(INIT_FLAGS)
+    asked = s.settings_from_init_args([*INIT_FLAGS, "--mix", word, "--draws", "500"])
+    assert (asked.rate.mix, asked.rate.draws) == (None, 500)
+    with pytest.raises(s.SettingsError, match="--mix is given twice"):
+        s.settings_from_init_args([*INIT_FLAGS, "--mix", word, "--mix", "mix.toml"])
+
+
+def test_a_mix_file_named_none_is_carried_by_the_flags_as_a_file() -> None:
+    """A file may be called `none`. The command that writes these settings back says so in a way that reads as the
+    file, not as no mix."""
+    import shlex
+
+    s = module()
+    read = s.loads(doc(rate='mix = "none"'))
+    assert read.rate.mix == "none"
+    words = shlex.split(s.equivalent_init_command(read, prog="poisson-break"))
+    assert s.settings_from_init_args(words[2:]) == read
+
+
+def test_init_with_mix_none_writes_no_mix_and_doctor_looks_for_no_file(tmp_path: Path) -> None:
+    p = project(tmp_path)
+    p.settings.unlink()
+    assert cli(p, "init", "--yes", "--force", "--entry", "tests.rate_targets:desk", "--cases", "cases.jsonl",
+               "--mix", "none").exit == 0
+    assert "rate" not in tomllib.loads(p.settings.read_text(encoding="utf-8"))
+    ran = cli(p, "doctor")
+    assert "no mix file" not in ran.out + ran.err and '"none"' not in ran.out + ran.err
+
+
+def test_a_mix_is_found_from_the_settings_files_folder_from_python_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+                                                                       ) -> None:
+    """Break called from Python in another folder than the settings file's: the mix is the one beside the settings
+    file, not one of the same name where the process runs."""
+    from poisson_break.hunt import load_target, mix_in_force
+    from tests.distribution_support import mix_text
+    from tests.rate_support import WEIGHTS, document_of
+
+    p = project(tmp_path)
+    (tmp_path / "mix.toml").write_text(mix_text({"no change": "1"}), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    s = module()
+    for path in ("project/break.toml", Path("project") / "break.toml", "./project/../project/break.toml"):
+        read = s.load(path)
+        assert Path(read.rate.mix) == Path("project") / "mix.toml"
+        assert mix_in_force(read, load_target(read))["id"] == document_of(WEIGHTS)["id"]
+    whole = s.load(p.settings)
+    assert Path(whole.rate.mix) == p.folder / "mix.toml"
+    assert mix_in_force(whole, load_target(whole))["id"] == document_of(WEIGHTS)["id"]
+
+
+def test_a_mix_path_that_needs_no_folder_is_left_as_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """From the settings file's own folder, as the command runs, and for a path given whole."""
+    p = project(tmp_path)
+    monkeypatch.chdir(p.folder)
+    s = module()
+    assert s.load("break.toml").rate.mix == "mix.toml" == s.load(Path("break.toml")).rate.mix
+    # however the settings file in this folder is named, so a hunt made here keeps the mix file's name as written
+    assert s.load(p.settings).rate.mix == "mix.toml" == s.load(f"../{p.folder.name}/break.toml").rate.mix
+    assert s.loads(p.settings.read_text(encoding="utf-8")).rate.mix == "mix.toml"
+    whole = str(tmp_path / "elsewhere" / "mix.toml")
+    p.write(settings(mix=whole))
+    monkeypatch.chdir(tmp_path)
+    assert s.load("project/break.toml").rate.mix == whole
+    p.write(settings(mix=None))
+    assert s.load("project/break.toml").rate.mix is None
