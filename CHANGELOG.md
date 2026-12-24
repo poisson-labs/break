@@ -69,6 +69,12 @@
   taken up under settings that would make a run it does not hold, is refused before that run
   (exit 1). `search_stage` takes up a stage from its log in the same way, and a proposal logged
   `run` with no stored run behind it is no longer a repeat. `run_search` gains `only_stored`.
+- **A hunt killed as a run was being made in its store can be taken up (#112).** Break makes a
+  Prove run before the first run of the control, the search, the shrink and each arm of `confirm`
+  and `recheck`. A process killed at that moment left the run's folder with no manifest, and
+  every later `hunt --hunt NAME`, `confirm` or `recheck` was refused, exit 1, naming itself as
+  the command to run next. A folder left that way holds no row: it is now cleared and the run is
+  made, and the command ends as the same command left to run ends. `rate` does the same.
 - **A write with `true` is no longer the same as one with `1` (#92).** `duplicate_write` compared
   the arguments of the two calls with Python's `==`, where `True == 1`, so a second call that
   asked for something else, `{"urgent": 1}` after `{"urgent": true}` or `0` after `false`, was

@@ -1931,6 +1931,24 @@ def _probability_kind(stage: str, strategy: str) -> str:
             "adaptive": "adaptive_step"}.get(strategy, "strategy_own")
 
 
+#: What a run's folder holds between being made in the store and its manifest being written.
+_EPISODES = "episodes"
+_MANIFEST_BEING_WRITTEN = "manifest.json.tmp"
+
+
+def _half_made(folder: Path) -> bool:
+    """Whether a run's folder in the store is what a kill leaves of a run that was being made: no
+    manifest and no row. The store makes the folder with an empty ``episodes`` in it, then writes
+    the manifest to a temporary file and renames it. A folder that holds anything else is not
+    one."""
+    try:
+        held = {path.name for path in folder.iterdir()}
+        return (not folder.is_symlink() and held <= {_EPISODES, _MANIFEST_BEING_WRITTEN}
+                and not (_EPISODES in held and any((folder / _EPISODES).iterdir())))
+    except OSError:
+        return False
+
+
 def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: str,
            spec: SweepSpec, stage: str, about: Mapping[str, Any]) -> None:
     """Before the first run of a call that runs anything: say in the hunt's file which run is
@@ -1988,6 +2006,16 @@ def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: st
     with _store(f'the store of the hunt "{hunt.name}" could not be read'):
         if run_id in store.runs():
             return
+    left = Path(hunt.store) / run_id
+    if _half_made(left):
+        # A process was killed as it made this run. Nothing was stored under it, so what is
+        # left of it is cleared and the run is made again.
+        with _store(f'the run "{run_id}" was left half made in the hunt\'s store, and what is '
+                    "left of it could not be cleared"):
+            (left / _MANIFEST_BEING_WRITTEN).unlink(missing_ok=True)
+            if (left / _EPISODES).exists():
+                (left / _EPISODES).rmdir()
+            left.rmdir()
     environment: dict[str, Any] = {
         "python": sys.version,
         "platform": platform.platform(),
@@ -2362,7 +2390,8 @@ def latest_rate(settings: Settings) -> str | None:
 
 def read_rate(settings: Settings, name: str) -> Rate:
     """The rate kept under ``name``, read from its files. A name that is not there, a hunt that is
-    not a rate, and one whose files cannot be read are each a ``HuntError``."""
+    not a rate, one whose files cannot be read, and one not finished whose stored rows cannot be
+    read are each a ``HuntError``."""
     root = _output_folder(settings)
     folder = root / _safe(name, "the rate's name")
     if not folder.is_dir():
@@ -2375,7 +2404,17 @@ def read_rate(settings: Settings, name: str) -> Rate:
     with _store(f'the store of the rate "{name}" could not be read'):
         store = Store(folder / "store")
         run_id = f"{name}-{_RATE}"
-        made = int(store.count(run_id)) if run_id in store.runs() else 0
+        listed = run_id in store.runs()
+        made = int(store.count(run_id)) if listed else 0
+    if about["state"] == "unfinished":
+        # It is finished from its stored rows, and a row that cannot be read is a draw nobody can
+        # tell from one not made: said here, where a new rate is still allowed beside it.
+        left = folder / "store" / run_id
+        if listed:
+            _kept_rows(store, run_id)
+        elif left.exists() and not _half_made(left):
+            raise HuntError(f'the run "{run_id}" in the rate\'s store has no manifest, so what '
+                            "it holds cannot be read")
     return Rate(name=name, folder=folder, number=about["number"], state=about["state"],
                 mix=data["distribution"], draws=about["draws"], cases=about["cases"],
                 seed=about["seed"], made=made, kind=target["kind"], entry=target["entry"],

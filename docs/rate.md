@@ -138,7 +138,8 @@ measured  Under the mix "a week in November" (de5074816c54), on 6 cases, the age
 The new rate draws its own runs, so its number differs a little even though nothing changed. The
 two are never added together. The note names every earlier rate of the same agent, so that several
 tries for one good number show beside the number. `--again` is refused while the last rate can
-still be finished.
+still be finished. One whose stored runs cannot be read cannot be: `rate` says so in one line, and
+`--again` makes a new rate and leaves that one as it is.
 
 ## Where the weights come from
 
