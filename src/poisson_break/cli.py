@@ -573,11 +573,11 @@ def _command(prog: str, words: Sequence[str]) -> int:
 def _refusals() -> tuple[type[Exception], ...]:
     """What the library refuses with, before any run or after: each is one plain line."""
     from poisson_break.confirm import ConfirmError
-    from poisson_break.hunt import HuntError
+    from poisson_break.hunt import HuntError, MixError
     from poisson_break.search import SearchError
 
-    return (SettingsError, HuntError, ChangeError, ToolRefused, SearchError, ConfirmError,
-            InstrumentError)
+    return (SettingsError, HuntError, MixError, ChangeError, ToolRefused, SearchError,
+            ConfirmError, InstrumentError)
 
 
 def _one_line(wrong: BaseException) -> str:
@@ -943,7 +943,13 @@ def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int
 
 
 def _hunt(call: _Call) -> int:
-    from poisson_break.hunt import HuntStopped, NotStored, check_control, control
+    from poisson_break.hunt import (
+        HuntStopped,
+        NotStored,
+        check_control,
+        control,
+        mix_in_force,
+    )
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -963,7 +969,10 @@ def _hunt(call: _Call) -> int:
     try:
         # the target's module is imported now, and with it any fault of the user's own
         check_registered(settings.vary.tools)
-    except ChangeError as wrong:
+        if not resumed and settings.rate.mix is not None:
+            # a new hunt keeps the mix the settings name, so a dry run says it cannot be read too
+            mix_in_force(settings, target)
+    except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "doctor"),)) from None
     hunt: Any = None
     if resumed:

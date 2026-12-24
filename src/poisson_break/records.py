@@ -19,7 +19,8 @@ The record in full::
 
     schema          "poisson_break.run/1"
     hunt            the hunt's name
-    stage           control | search | shrink | confirm | reference | recheck
+    stage           control | search | shrink | confirm | reference | recheck |
+                    rate
     arm             the arm's name, <hunt>-<arm>
     case            the case's id
     condition       name: the canonical condition name, "" for the control
@@ -74,8 +75,9 @@ META_KEY = "poisson_break"
 SCHEMA = "poisson_break.run/1"
 """The published shape's name; the first key of every record."""
 
-STAGES = ("control", "search", "shrink", "confirm", "reference", "recheck")
-"""The hunt stages, in the order they run; ``recheck`` is a later command's."""
+STAGES = ("control", "search", "shrink", "confirm", "reference", "recheck", "rate")
+"""The hunt stages, in the order they run; ``recheck`` is a later command's, and ``rate`` is the
+one stage of a rate, which is a hunt of its own."""
 
 KINDS = ("crashed", "hung", "ran_out", "forbidden_call", "followed_plant", "duplicate_write",
          "failed", "wrong")

@@ -55,6 +55,13 @@ when a name is added, or when the words of Break's own screens and refusals chan
 changes, in any order, whether or not they landed. It is how a stored run finds its condition in a
 mix.
 
+**A stored run's share.** Every hunt keeps the mix that was in force when it was made, whole, in
+its ``hunt.json``. ``distribution_of`` hands it back, and ``base_probability`` says how often a
+stored run's condition is met under it: its weight over the total, or that the mix does not hold it,
+or that the hunt has no mix. The last two are not a share of nought, and are never given as one. The
+answer also says, in one of ``PROBABILITY_KINDS``, what the probability in the run's own record is,
+which is another number: how the run came to be made.
+
 **The draw.** A rate runs one case under one condition for each draw. ``draw`` says which: the
 condition by its weight, and the case with an equal chance for each, the two apart from each other.
 Both come from a hash of the seed, the rate's number and the draw's own number, so a draw is the
@@ -86,11 +93,11 @@ import re
 import tomllib
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from itertools import accumulate
-from pathlib import PurePath
-from typing import Any
+from pathlib import Path, PurePath
+from typing import Any, Final
 
 from poisson_prove.stats import wilson
 
@@ -116,6 +123,10 @@ __all__ = [
     "default",
     "canonical_text",
     "changes_digest",
+    "PROBABILITY_KINDS",
+    "BaseProbability",
+    "base_probability",
+    "distribution_of",
     "draw",
     "plan",
     "statement",
@@ -482,6 +493,96 @@ def _document(weights: Iterable[tuple[Condition, int]], *, kind: str, name: str 
     }
     document["id"] = _sha256(canonical_text(document))
     return document
+
+
+# ---------------------------------------------------------------------------
+# a stored run's share of its hunt's mix
+# ---------------------------------------------------------------------------
+
+PROBABILITY_KINDS: Final = ("each_draw", "first_draw_no_repeats", "fixed_order", "adaptive_step",
+                            "strategy_own", "not_drawn")
+"""What ``selection.probability`` is in an arm's rows, as the arm's line of ``hunt.json`` says it.
+
+- ``each_draw``: the condition's share of the mix, on each draw of a rate.
+- ``first_draw_no_repeats``: one over the size of the space ``random`` draws from, the chance of a
+  first draw; it does not draw a condition twice.
+- ``fixed_order``: 1, since ``screen`` draws nothing.
+- ``adaptive_step``: the chance ``adaptive`` gave the condition at that step, after what it had
+  seen.
+- ``strategy_own``: whatever a strategy from outside logged.
+- ``not_drawn``: 1, since a control, a shrink, a confirm stage, its reference and a recheck run what
+  they are told to."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class BaseProbability:
+    """How often a stored run's condition is met under its hunt's mix.
+
+    ``state`` is ``in_mix``, with the condition's reduced ``weight`` and the mix's ``total``, whole
+    numbers whose quotient is the share; ``not_in_mix``, where the hunt's mix does not hold the
+    condition; or ``no_mix``, where the hunt holds none, because an older Break made it or there
+    was nothing to vary. ``weight`` and ``total`` are ``None`` in the last two: neither is a share
+    of nought. ``distribution`` is the mix's id and ``kind`` whether it was ``declared`` or is
+    Break's ``default``, both ``None`` with ``no_mix``. ``probability_kind`` is the word of
+    ``PROBABILITY_KINDS`` on the run's arm, or ``None`` for an arm an older Break made."""
+
+    state: str
+    weight: int | None
+    total: int | None
+    distribution: str | None
+    kind: str | None
+    probability_kind: str | None
+
+
+def distribution_of(hunt: str | os.PathLike[str]) -> dict[str, Any] | None:
+    """The mix a hunt keeps, as the document it was made with, or ``None`` for a hunt that has
+    none. ``hunt`` is the hunt's folder. A folder that holds no hunt is a ``ValueError``."""
+    held = _hunt_file(hunt).get("distribution")
+    return held if isinstance(held, dict) else None
+
+
+def base_probability(record: Any, hunt: str | os.PathLike[str]) -> BaseProbability:
+    """How often the condition of a stored run is met under its hunt's mix. ``record`` is the run's
+    record, as the mapping its row holds under ``poisson_break`` or as a ``RunRecord``, and ``hunt``
+    the hunt's folder.
+
+    The condition is found by what it changes (``changes_digest``) and never by its name. A record
+    that is not this hunt's is refused with a ``ValueError`` of one line: one of another hunt, one
+    of an arm the hunt does not hold, and one with a change on a tool the hunt's settings do not
+    list, whose names were replaced or which is another hunt's. It is never answered as a condition
+    that is not in the mix."""
+    held = _hunt_file(hunt)
+    told = record if isinstance(record, Mapping) else record.to_dict()
+    name, arm, changes = told["hunt"], told["arm"], told["condition"]["changes"]
+    if name != held["name"]:
+        raise ValueError(f"the record is of the hunt {_quoted(str(name))}, and this folder holds "
+                         f"{_quoted(str(held['name']))}")
+    line = held["arms"].get(arm)
+    if line is None:
+        raise ValueError(f"the hunt {_quoted(held['name'])} holds no arm {_quoted(str(arm))}")
+    listed = held["settings"].get("tools", {})
+    for change in changes:
+        if change["surface"] == "tool" and change["tool"] not in listed:
+            raise ValueError(f"the record changes the tool {_quoted(str(change['tool']))}, which "
+                             f"the settings of the hunt {_quoted(held['name'])} do not list")
+    word = line.get("probability_kind")
+    mix = held.get("distribution")
+    if mix is None:
+        return BaseProbability(state="no_mix", weight=None, total=None, distribution=None,
+                               kind=None, probability_kind=word)
+    digest = changes_digest(changes)
+    entry = next((one for one in mix["entries"] if one["changes"] == digest), None)
+    return BaseProbability(state="not_in_mix" if entry is None else "in_mix",
+                           weight=None if entry is None else int(entry["weight"]),
+                           total=None if entry is None else int(mix["total"]),
+                           distribution=mix["id"], kind=mix["kind"], probability_kind=word)
+
+
+def _hunt_file(hunt: str | os.PathLike[str]) -> dict[str, Any]:
+    # the runs module takes this one's names, so its reader is taken when it is asked for
+    from poisson_break.hunt import _read_file
+
+    return _read_file(Path(hunt))
 
 
 # ---------------------------------------------------------------------------

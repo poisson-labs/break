@@ -3,7 +3,9 @@
 A **hunt** is a folder, ``<output folder>/<name>``, holding ``hunt.json``, the proposals file a
 search writes, and a Prove store. ``open_hunt`` makes one, or opens one that is there, and runs
 nothing: every refusal a hunt can meet before its first run is met here. ``latest_hunt`` names
-the hunt made last.
+the hunt made last. ``hunt.json`` also keeps, whole, the mix the settings gave when the hunt was
+made: how often each condition is met, as ``poisson_break.distribution`` writes it
+(``mix_in_force``). So the condition of a stored run can be looked up in it later.
 
 **Every run is a row in a Prove run, and Break decides its outcome.** An arm is one Prove run
 in the hunt's store, named ``<hunt>-<arm>``, which Prove's own ``Store`` reads. ``run_arm``
@@ -86,6 +88,7 @@ from poisson_prove.sampler import SweepSpec
 from poisson_prove.store import EpisodeRecord, RunManifest, Store, StoreError, config_hash
 
 from poisson_break import __version__, records
+from poisson_break import distribution as _distribution
 from poisson_break.apply import (
     Reached,
     RunOutOfTime,
@@ -112,7 +115,10 @@ from poisson_break.changes import check_registered as _check_registered
 from poisson_break.changes import name as _name_of
 from poisson_break.checks import _check as _load_check
 from poisson_break.checks import judge, signals, watch
+from poisson_break.distribution import MixError
 from poisson_break.interfaces import TARGET_INTERFACE_VERSION, Capabilities, Target
+from poisson_break.search import Allowed
+from poisson_break.search import allowed as _allowed
 from poisson_break.settings import (
     _LONGEST_RUN_SECONDS,
     HuntPlan,
@@ -138,6 +144,9 @@ __all__ = [
     "HuntError",
     "NotAsMade",
     "NotStored",
+    "HoldsARate",
+    "MixError",
+    "mix_in_force",
     "Target",
     "RolloutTarget",
     "WAYS_IN",
@@ -160,6 +169,10 @@ ARM_STAGES: Final = ("control", "confirm", "reference", "recheck")
 
 SEARCH_STAGES: Final = ("search", "shrink")
 """The two stages ``run_search`` stores, each one Prove run of its own."""
+
+KINDS: Final = ("hunt", "rate")
+"""What a hunt's folder holds, as its ``hunt.json`` says under ``kind``: a hunt that searches, or
+one rate. A file with no ``kind`` is an older Break's, and is a hunt."""
 
 REASONS: Final = ("runs", "dollars", "no token count", "hours", "not counted", "refused",
                   "tools")
@@ -251,6 +264,15 @@ class HuntStopped(Exception):
         self.count = count
         self.cause = cause
         self.tools = tuple(tools)
+
+
+class HoldsARate(HuntError):
+    """A rate, asked for where a hunt that searches is wanted: it holds no candidate and no
+    finding. ``name`` is the rate's name."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f'"{name}" holds a rate only: it has no candidates or findings')
+        self.name = name
 
 
 # ---------------------------------------------------------------------------
@@ -549,14 +571,15 @@ class Hunt:
     counts ``plan_hunt`` gives for these cases. ``reserve`` is how many runs a search leaves
     unspent so that shrinking has some: none under ``screen``, and for any other strategy the
     settings' candidates, times two, times the cases a condition runs on. ``budget()`` reads
-    what the hunt has spent, and ``stored()`` the rows its store holds of each arm. Nothing
-    here can be assigned."""
+    what the hunt has spent, and ``stored()`` the rows its store holds of each arm. ``kind`` is
+    ``hunt``, or ``rate`` for one that holds a rate. Nothing here can be assigned."""
 
-    __slots__ = ("name", "folder", "store", "proposals", "settings", "cases", "target", "plan",
-                 "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
+    __slots__ = ("name", "kind", "folder", "store", "proposals", "settings", "cases", "target",
+                 "plan", "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
                  "_since", "_why_not", "_commit")
 
     name: str
+    kind: str
     folder: Path
     store: Path
     proposals: Path
@@ -577,9 +600,11 @@ class Hunt:
 
     def __init__(self, *, name: str, folder: Path, settings: Settings,
                  cases: tuple[Mapping[str, Any], ...], target: Target, plan: HuntPlan,
-                 listed: tuple[str, ...], capabilities: Capabilities) -> None:
+                 listed: tuple[str, ...], capabilities: Capabilities,
+                 kind: str = "hunt") -> None:
         held: dict[str, Any] = {
             "name": name,
+            "kind": kind,
             "folder": folder,
             "store": folder / "store",
             "proposals": folder / "proposals.jsonl",
@@ -765,8 +790,15 @@ def _read_file(folder: Path) -> dict[str, Any]:
     return data
 
 
-def _made(folder: Path) -> datetime.datetime | None:
-    """When the hunt in ``folder`` was made, or ``None`` for a folder that is no hunt."""
+def _kind_held(data: Mapping[str, Any]) -> object:
+    """What a hunt's file says its folder holds; a file an older Break wrote says nothing, and is
+    of a hunt."""
+    return data.get("kind", "hunt")
+
+
+def _made(folder: Path) -> tuple[datetime.datetime, dict[str, Any]] | None:
+    """When the hunt in ``folder`` was made and what its file holds, or ``None`` for a folder that
+    is no hunt."""
     try:
         data = json.loads((folder / _HUNT_FILE).read_text(encoding="utf-8"))
         made = datetime.datetime.fromisoformat(data["created"])
@@ -774,28 +806,31 @@ def _made(folder: Path) -> datetime.datetime | None:
         return None
     if not isinstance(data, dict) or data.get("schema") != HUNT_SCHEMA:
         return None
-    return made if made.tzinfo is not None else made.replace(tzinfo=datetime.UTC)
+    return made if made.tzinfo is not None else made.replace(tzinfo=datetime.UTC), data
 
 
-def _hunts(root: Path) -> list[tuple[datetime.datetime, str]]:
-    """Every hunt kept in ``root``, as when it was made and its name."""
+def _hunts(root: Path, kind: str | None = None
+           ) -> list[tuple[datetime.datetime, str, dict[str, Any]]]:
+    """Every hunt kept in ``root``, or every one of one kind, oldest first: when it was made, its
+    name, and what its file holds."""
     if not root.is_dir():
         return []
     found = []
     for path in root.iterdir():
-        made = _made(path) if path.is_dir() else None
-        if made is not None:
-            found.append((made, path.name))
-    return found
+        held = _made(path) if path.is_dir() else None
+        if held is not None and (kind is None or _kind_held(held[1]) == kind):
+            found.append((held[0], path.name, held[1]))
+    return sorted(found, key=lambda one: one[:2])
 
 
 def latest_hunt(settings: Settings) -> str | None:
     """The name of the hunt made last in the settings' output folder, or ``None`` when it holds
-    none. Made last, not touched last: working on an older hunt does not make it the latest."""
+    none. Made last, not touched last: working on an older hunt does not make it the latest. A
+    folder that holds a rate is passed over."""
     if not isinstance(settings, Settings):
         raise TypeError(f"hunts are looked for by settings, not {type(settings).__name__}")
-    found = _hunts(_output_folder(settings))
-    return max(found)[1] if found else None
+    found = _hunts(_output_folder(settings), "hunt")
+    return found[-1][1] if found else None
 
 
 # --- the commit a hunt ran on --------------------------------------------------------------
@@ -973,6 +1008,36 @@ def check_loads(settings: Settings, capabilities: Capabilities) -> None:
         raise HuntError(str(wrong)) from wrong
 
 
+def _on(settings: Settings, capabilities: Capabilities) -> Allowed:
+    """What the settings let a run change, as a search is held to it."""
+    vary = settings.vary
+    return _allowed(vary={"tools": vary.tools, "inputs": vary.inputs, "max_call": vary.max_call,
+                          "env": {one.name: one.values for one in vary.env}},
+                    tools=_tool_lines(settings.tools), capabilities=capabilities)
+
+
+def mix_in_force(settings: Settings, target: Target) -> dict[str, Any] | None:
+    """The mix these settings give, as the document ``poisson_break.distribution`` makes: the one
+    in the file ``[rate] mix`` names, taken from the folder this process runs in as the case file
+    is, or Break's own where none is named. ``None`` where none is named and the settings let
+    Break change nothing, so that there is none to make. A file that is not there or is not a mix
+    these settings allow is a ``MixError``, whose line names it."""
+    return _mix_given(settings, target.capabilities())
+
+
+def _mix_given(settings: Settings, capabilities: Capabilities) -> dict[str, Any] | None:
+    on = _on(settings, capabilities)
+    file = settings.rate.mix
+    if file is None:
+        anything = any(on.tools.values()) or any(on.env.values()) or bool(on.inputs)
+        return _distribution.default(on) if anything else None
+    try:
+        return _distribution.load(file, allowed=on)
+    except MixError as wrong:
+        said = str(wrong)
+        raise MixError(said if file in said else f"{file}: {said}") from None
+
+
 def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]],
               name: str | None = None, existing: bool = False) -> Hunt:
     """Make a new hunt, or with ``existing=True`` open one that is there. Nothing is run.
@@ -988,9 +1053,12 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     tool the way in lists with no line in ``[tools]``, and a check that
     cannot be loaded or called, are each a ``HuntError``; a ``[vary]`` entry the way in cannot
     make is ``NeedsAdapter``, naming the change; a stand-in a session refuses is
-    ``ToolRefused``. A new hunt then has its folder and its ``hunt.json``, which holds the
-    commit of the folder this process runs in; a hunt opened again runs no git here. The commit
-    is read before the folder is made, and a hunt whose file could not be written, or whose
+    ``ToolRefused``; and for a new hunt, a file ``[rate] mix`` names that is missing or bad is a
+    ``MixError``. A new hunt then has its folder and its ``hunt.json``, which holds the
+    commit of the folder this process runs in and, whole, the mix the settings give
+    (``mix_in_force``), so that each run's condition can be looked up in it later; a hunt opened
+    again runs no git here, keeps the mix it was made with and does not read the mix file. The
+    commit is read before the folder is made, and a hunt whose file could not be written, or whose
     making was interrupted, leaves no folder: its name and its number are free.
 
     A hunt that is there is opened under the settings handed in, which apply from then on, so a
@@ -998,7 +1066,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     cases are ``NotAsMade``, a ``HuntError`` that names the ones that are missing or new. The
     cases may come in another order: the hunt goes on in the order it was made with, which is
     the order of ``cases`` on the hunt handed back. A ``[vary.env]`` value the hunt was made or
-    run with stays readable in a condition's name after the settings drop it."""
+    run with stays readable in a condition's name after the settings drop it. A folder that holds
+    a rate is not opened here: ``HoldsARate``."""
     held = tuple(cases)
     ids = _case_ids(held)
     plan = (_plan_made if existing else plan_hunt)(settings, cases=len(held))
@@ -1011,6 +1080,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
         if not folder.is_dir():
             raise HuntError(f'there is no hunt named "{name}" in "{root}"')
         data = _read_file(folder)
+        if _kind_held(data) == "rate":
+            raise HoldsARate(name)
         _same_hunt(data, settings, ids, name)
         # The hunt's own order, whatever order the cases came in: an arm is made on its cases
         # in order, and a search draws from them in order.
@@ -1028,36 +1099,9 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
 
     commit: dict[str, Any] | None = None
     if not existing:
-        # Read before the folder is made: git can take seconds, and an interrupt there must
-        # leave nothing behind.
-        commit = _commit_reading()
-        folder, name = _make_folder(root, name, settings)
-        try:
-            made = datetime.datetime.now(datetime.UTC)
-            others = [when for when, other in _hunts(root) if other != name]
-            if others and made <= max(others):
-                made = max(others) + datetime.timedelta(microseconds=1)
-            about: dict[str, Any] = {
-                "schema": HUNT_SCHEMA,
-                "name": name,
-                "created": made.isoformat(),
-                "settings": _settings_data(settings),
-                "commit": dict(commit),
-                "cases": list(ids),
-                "stages": [],
-                "arms": {},
-            }
-            reached = _reached_data(target)
-            if reached is not None:
-                about["reached"] = reached
-            _write_file(folder, about)
-        except BaseException:
-            # A folder with no hunt.json is no hunt, and would hold its name and its number.
-            # It was made here and holds nothing, so it is taken away; one that holds
-            # anything is left.
-            with contextlib.suppress(OSError):
-                folder.rmdir()
-            raise
+        folder, name, commit = _make_hunt(
+            root, name, _target_name(settings.target.entry), settings=settings, target=target,
+            ids=ids, kind="hunt", mix=_mix_given(settings, capabilities))
     assert name is not None
     opened = Hunt(name=name, folder=folder, settings=settings, cases=held, target=target,
                   plan=plan, listed=listed, capabilities=capabilities)
@@ -1067,6 +1111,45 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     if existing:
         object.__setattr__(opened, "_env", _env_known(settings, data))
     return opened
+
+
+def _make_hunt(root: Path, name: str | None, word: str, *, settings: Settings, target: Target,
+               ids: Sequence[str], kind: str, mix: Mapping[str, Any] | None
+               ) -> tuple[Path, str, dict[str, Any]]:
+    """Make a new hunt's folder and write its ``hunt.json``: the folder, the hunt's name, and the
+    commit it was made on. With no name it is numbered from ``word``."""
+    # Read before the folder is made: git can take seconds, and an interrupt there must leave
+    # nothing behind.
+    commit = _commit_reading()
+    folder, name = _make_folder(root, name, word)
+    try:
+        made = datetime.datetime.now(datetime.UTC)
+        others = [when for when, other, _ in _hunts(root) if other != name]
+        if others and made <= others[-1]:
+            made = others[-1] + datetime.timedelta(microseconds=1)
+        about: dict[str, Any] = {
+            "schema": HUNT_SCHEMA,
+            "name": name,
+            "kind": kind,
+            "created": made.isoformat(),
+            "settings": _settings_data(settings),
+            "commit": dict(commit),
+            "cases": list(ids),
+            "distribution": mix,
+            "stages": [],
+            "arms": {},
+        }
+        reached = _reached_data(target)
+        if reached is not None:
+            about["reached"] = reached
+        _write_file(folder, about)
+    except BaseException:
+        # A folder with no hunt.json is no hunt, and would hold its name and its number. It was
+        # made here and holds nothing, so it is taken away; one that holds anything is left.
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+        raise
+    return folder, name, commit
 
 
 def _env_known(settings: Settings, data: Mapping[str, Any]) -> Mapping[str, tuple[Any, ...]]:
@@ -1136,8 +1219,8 @@ def _cases_changed(made: Sequence[str], now: Sequence[str]) -> str:
     return ", and ".join(said)
 
 
-def _make_folder(root: Path, name: str | None, settings: Settings) -> tuple[Path, str]:
-    """Make the hunt's folder, numbering it when no name was given."""
+def _make_folder(root: Path, name: str | None, word: str) -> tuple[Path, str]:
+    """Make the hunt's folder, numbered from ``word`` when no name was given."""
     if name is not None:
         folder = root / name
         try:
@@ -1145,7 +1228,6 @@ def _make_folder(root: Path, name: str | None, settings: Settings) -> tuple[Path
         except FileExistsError:
             raise HuntError(f'a hunt named "{name}" is already in "{root}"') from None
         return folder, name
-    word = _target_name(settings.target.entry)
     while True:
         numbered = f"{word}-{_next_number(root, word)}"
         try:
@@ -1737,6 +1819,17 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
     return out
 
 
+def _probability_kind(stage: str, strategy: str) -> str:
+    """What ``selection.probability`` is in the rows of an arm of ``stage``, in one of
+    ``poisson_break.distribution.PROBABILITY_KINDS``."""
+    if stage == "rate":
+        return "each_draw"
+    if stage != "search":
+        return "not_drawn"
+    return {"screen": "fixed_order", "random": "first_draw_no_repeats",
+            "adaptive": "adaptive_step"}.get(strategy, "strategy_own")
+
+
 def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: str,
            spec: SweepSpec, stage: str, about: Mapping[str, Any]) -> None:
     """Before the first run of a call that runs anything: say in the hunt's file which run is
@@ -1744,7 +1837,8 @@ def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: st
     whose arm the file does not name."""
     changed = False
     if run_id not in data["arms"]:
-        data["arms"][run_id] = dict(about)
+        data["arms"][run_id] = {**about, "probability_kind": _probability_kind(
+            stage, hunt.settings.search.strategy)}
         changed = True
     if stage not in data["stages"]:
         data["stages"].append(stage)
