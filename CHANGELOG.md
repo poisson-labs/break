@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.7
+## 0.3.7 (2026-12-24)
 
 One new command, `rate`, says how often an agent fails under a mix of conditions. The rest puts
 faults right, most of them in hunts taken up again, in the cap in dollars and in what counts as
