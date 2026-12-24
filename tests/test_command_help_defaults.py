@@ -47,7 +47,7 @@ def _helps() -> list[tuple[str, str, str]]:
 def test_there_are_arguments_to_read() -> None:
     verbs = {verb for verb, _, _ in _helps()}
     assert verbs == {"poisson-break", "init", "doctor", "catalog", "hunt", "confirm", "findings", "replay",
-                     "recheck"}
+                     "recheck", "rate"}
     assert len(_helps()) > 60
 
 

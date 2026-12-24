@@ -42,6 +42,7 @@ import pytest
 from tests.commands_support import Project
 from tests.hunt_commit_support import (
     KEYS_0_3_3,
+    KEYS_SINCE,
     LOUD,
     SLEEP_SECONDS,
     Repo,
@@ -91,7 +92,7 @@ def test_bk19_1_a_hunt_made_in_a_clean_repository_holds_its_head_and_clean(tmp_p
     assert data["commit"] == _committed(repo), data["commit"]
     assert set(data["commit"]) == {"sha", "clean", "why_not"}
     assert SHA_1.fullmatch(data["commit"]["sha"]), data["commit"]
-    assert set(data) == KEYS_0_3_3 | {"commit"}, sorted(data)
+    assert set(data) == KEYS_0_3_3 | {"commit"} | KEYS_SINCE, sorted(data)
     assert "later_commits" not in data
     assert "commit" not in data["settings"]
     assert all(not isinstance(table, dict) or "commit" not in table for table in data["settings"].values())

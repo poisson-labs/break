@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 import importlib
+import json
 import shutil
 import tomllib
 from pathlib import Path
@@ -280,6 +281,19 @@ def test_the_latest_hunt_is_the_one_made_last_whatever_its_name(tmp_path: Path) 
     assert hunt().latest_hunt(settings) == numbered.name == "refund-agent-1"
     open_new(root(tmp_path), name="a-last-one")
     assert hunt().latest_hunt(settings) == "a-last-one"
+
+
+def test_a_rate_made_after_a_hunt_is_not_the_latest_hunt(tmp_path: Path) -> None:
+    """A folder that holds a rate is not a hunt to take up, however late it was made; a file that names its kind as a
+    hunt, or names none, is one."""
+    settings = settings_for(root(tmp_path))
+    open_new(root(tmp_path), name="searched")
+    for name, kind in (("a-rate", "rate"), ("named", "hunt"), ("older", None), ("another-rate", "rate")):
+        path = open_new(root(tmp_path), name=name).folder / "hunt.json"
+        held = json.loads(path.read_text(encoding="utf-8"))
+        held.pop("kind", None)
+        path.write_text(json.dumps(held if kind is None else {**held, "kind": kind}), encoding="utf-8")
+        assert hunt().latest_hunt(settings) == {"a-rate": "searched", "another-rate": "older"}.get(name, name)
 
 
 def test_working_on_an_older_hunt_does_not_make_it_the_latest(tmp_path: Path) -> None:

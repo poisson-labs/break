@@ -100,9 +100,10 @@ EXIT: Final[Mapping[str, int]] = MappingProxyType({
 # The colour of a verdict word, by its meaning. A word on no list is bold with no colour, as
 # `plan` and `different` are: a result that is neither good nor bad.
 _GREEN: Final = ("ok", "done", "passed", "wrote", "ready", "found", "confirmed", "rechecked",
-                 "fails less")
+                 "fails less", "measured")
 _YELLOW: Final = ("stopped", "refused", "too small to tell", "nothing found", "nothing confirmed",
-                  "not confirmed", "no significant difference", "did not fail")
+                  "not confirmed", "no significant difference", "did not fail",
+                  "no rate")
 _RED: Final = ("not ready", "fail", "failed", "fails more")
 _MEANING: Final[Mapping[str, str]] = MappingProxyType({
     **dict.fromkeys(_GREEN, "green"),

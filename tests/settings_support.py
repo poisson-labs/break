@@ -86,6 +86,10 @@ hours = 2
 
 [output]
 folder = "break-runs"
+
+# [rate]
+# mix = "mix.toml"                  # the mix a rate is drawn from; with none, Break's own stress mix
+# draws = 200                       # how many runs a rate makes, from 50 to 1000000
 '''
 
 # The kinds, and which the core ships.
@@ -133,6 +137,8 @@ OPTIONAL = (
      ["repeats", "interrupts", "goes_quiet", "presses"]),
     ("vary", "model", '["error", "timeout", "rate_limited", "empty", "cut_off"]',
      ["error", "timeout", "rate_limited", "empty", "cut_off"]),
+    ("rate", "mix", '"mix.toml"', "mix.toml"),
+    ("rate", "draws", "50", 50),
 )
 PRICES = 'dollars = 7.5\ninput_per_million = 0.125\noutput_per_million = 0.5'
 

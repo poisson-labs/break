@@ -3,7 +3,9 @@
 A **hunt** is a folder, ``<output folder>/<name>``, holding ``hunt.json``, the proposals file a
 search writes, and a Prove store. ``open_hunt`` makes one, or opens one that is there, and runs
 nothing: every refusal a hunt can meet before its first run is met here. ``latest_hunt`` names
-the hunt made last.
+the hunt made last. ``hunt.json`` also keeps, whole, the mix the settings gave when the hunt was
+made: how often each condition is met, as ``poisson_break.distribution`` writes it
+(``mix_in_force``). So the condition of a stored run can be looked up in it later.
 
 **Every run is a row in a Prove run, and Break decides its outcome.** An arm is one Prove run
 in the hunt's store, named ``<hunt>-<arm>``, which Prove's own ``Store`` reads. ``run_arm``
@@ -62,6 +64,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import importlib
+import importlib.metadata
 import inspect
 import json
 import math
@@ -86,6 +89,7 @@ from poisson_prove.sampler import SweepSpec
 from poisson_prove.store import EpisodeRecord, RunManifest, Store, StoreError, config_hash
 
 from poisson_break import __version__, records
+from poisson_break import distribution as _distribution
 from poisson_break.apply import (
     Reached,
     RunOutOfTime,
@@ -98,6 +102,7 @@ from poisson_break.apply import (
 from poisson_break.apply import how_reached as _how_reached
 from poisson_break.apply import tool_lines as _tool_lines
 from poisson_break.changes import (
+    CATALOG,
     Change,
     ChangeError,
     Condition,
@@ -112,9 +117,13 @@ from poisson_break.changes import check_registered as _check_registered
 from poisson_break.changes import name as _name_of
 from poisson_break.checks import _check as _load_check
 from poisson_break.checks import judge, signals, watch
+from poisson_break.distribution import MixError
 from poisson_break.interfaces import TARGET_INTERFACE_VERSION, Capabilities, Target
+from poisson_break.search import Allowed, _outside
+from poisson_break.search import allowed as _allowed
 from poisson_break.settings import (
     _LONGEST_RUN_SECONDS,
+    DEFAULT_DRAWS,
     HuntPlan,
     Settings,
     _held_back,
@@ -138,6 +147,20 @@ __all__ = [
     "HuntError",
     "NotAsMade",
     "NotStored",
+    "HoldsARate",
+    "MixError",
+    "mix_in_force",
+    "Rate",
+    "new_rate",
+    "read_rate",
+    "latest_rate",
+    "earlier_rates",
+    "cannot_go_on",
+    "open_rate",
+    "run_rate",
+    "rate_stopped",
+    "control_cost",
+    "faults_from_outside",
     "Target",
     "RolloutTarget",
     "WAYS_IN",
@@ -155,11 +178,24 @@ __all__ = [
 HUNT_SCHEMA: Final = "poisson_break.hunt/1"
 """The name of the shape of ``hunt.json``; its first key."""
 
+RATE_SCHEMA: Final = "poisson_break.rate/1"
+"""The name of the shape of ``rate.json``, which a rate's folder holds beside ``hunt.json``; its
+first key."""
+
+RATE_STATES: Final = ("unfinished", "finished", "no_rate")
+"""Where a rate stands, as its ``rate.json`` says under ``state``: runs are left to make; it ended
+and gives a rate, or the one end of one; or it ended with more than a tenth of its planned runs not
+counted, and gives none."""
+
 ARM_STAGES: Final = ("control", "confirm", "reference", "recheck")
 """The stages an arm can belong to: the first word of the arm's own name."""
 
 SEARCH_STAGES: Final = ("search", "shrink")
 """The two stages ``run_search`` stores, each one Prove run of its own."""
+
+KINDS: Final = ("hunt", "rate")
+"""What a hunt's folder holds, as its ``hunt.json`` says under ``kind``: a hunt that searches, or
+one rate. A file with no ``kind`` is an older Break's, and is a hunt."""
 
 REASONS: Final = ("runs", "dollars", "no token count", "hours", "not counted", "refused",
                   "tools")
@@ -179,6 +215,11 @@ _COMMIT_ID = re.compile(rb"([0-9a-f]{40}|[0-9a-f]{64})\n?")
 
 _BUDGETED = ("control", "search", "shrink")
 _HUNT_FILE = "hunt.json"
+_RATE_FILE = "rate.json"
+# The one stage of a rate, which is also its one arm's word and the word its numbers follow.
+_RATE = "rate"
+# What a way in that answers requests writes of each one, in its hunt's folder.
+_WIRE_FILE = "wire.jsonl"
 _TIME_UNIT = "seconds"
 _BACKEND = "poisson-break"
 _NOT_COUNTED = "not counted"
@@ -239,7 +280,8 @@ class HuntStopped(Exception):
     ``not counted``, how many of the rows this opening of the hunt stored in that run were not
     counted: all of the run's, in a hunt opened once. ``cause`` is the refusal itself, for the
     reason ``refused``. ``tools`` names the tools the control saw called that the way in did
-    not list, for the reason ``tools``."""
+    not list, for the reason ``tools``. A rate stops for the reasons ``dollars``, ``no token
+    count``, ``hours`` and ``refused``."""
 
     def __init__(self, message: str, *, reason: str, arm: str, kept: int,
                  count: int | None = None, cause: BaseException | None = None,
@@ -251,6 +293,15 @@ class HuntStopped(Exception):
         self.count = count
         self.cause = cause
         self.tools = tuple(tools)
+
+
+class HoldsARate(HuntError):
+    """A rate, asked for where a hunt that searches is wanted: it holds no candidate and no
+    finding. ``name`` is the rate's name."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f'"{name}" holds a rate only: it has no candidates or findings')
+        self.name = name
 
 
 # ---------------------------------------------------------------------------
@@ -549,14 +600,15 @@ class Hunt:
     counts ``plan_hunt`` gives for these cases. ``reserve`` is how many runs a search leaves
     unspent so that shrinking has some: none under ``screen``, and for any other strategy the
     settings' candidates, times two, times the cases a condition runs on. ``budget()`` reads
-    what the hunt has spent, and ``stored()`` the rows its store holds of each arm. Nothing
-    here can be assigned."""
+    what the hunt has spent, and ``stored()`` the rows its store holds of each arm. ``kind`` is
+    ``hunt``, or ``rate`` for one that holds a rate. Nothing here can be assigned."""
 
-    __slots__ = ("name", "folder", "store", "proposals", "settings", "cases", "target", "plan",
-                 "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
+    __slots__ = ("name", "kind", "folder", "store", "proposals", "settings", "cases", "target",
+                 "plan", "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
                  "_since", "_why_not", "_commit")
 
     name: str
+    kind: str
     folder: Path
     store: Path
     proposals: Path
@@ -577,9 +629,11 @@ class Hunt:
 
     def __init__(self, *, name: str, folder: Path, settings: Settings,
                  cases: tuple[Mapping[str, Any], ...], target: Target, plan: HuntPlan,
-                 listed: tuple[str, ...], capabilities: Capabilities) -> None:
+                 listed: tuple[str, ...], capabilities: Capabilities,
+                 kind: str = "hunt") -> None:
         held: dict[str, Any] = {
             "name": name,
+            "kind": kind,
             "folder": folder,
             "store": folder / "store",
             "proposals": folder / "proposals.jsonl",
@@ -731,11 +785,11 @@ def _reached_data(target: object) -> list[dict[str, Any]] | None:
             for one in target.reached]
 
 
-def _write_file(folder: Path, data: Mapping[str, Any]) -> None:
-    """Write ``hunt.json`` whole, through a temporary file, so a reader never finds half. The
-    temporary file is this writer's own, named by its process and thread, and is taken away
-    when the write does not finish, so the file is then as it was."""
-    path = folder / _HUNT_FILE
+def _write_file(folder: Path, data: Mapping[str, Any], file: str = _HUNT_FILE) -> None:
+    """Write ``hunt.json``, or a rate's ``rate.json``, whole, through a temporary file, so a reader
+    never finds half. The temporary file is this writer's own, named by its process and thread, and
+    is taken away when the write does not finish, so the file is then as it was."""
+    path = folder / file
     text = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
@@ -765,8 +819,15 @@ def _read_file(folder: Path) -> dict[str, Any]:
     return data
 
 
-def _made(folder: Path) -> datetime.datetime | None:
-    """When the hunt in ``folder`` was made, or ``None`` for a folder that is no hunt."""
+def _kind_held(data: Mapping[str, Any]) -> object:
+    """What a hunt's file says its folder holds; a file an older Break wrote says nothing, and is
+    of a hunt."""
+    return data.get("kind", "hunt")
+
+
+def _made(folder: Path) -> tuple[datetime.datetime, dict[str, Any]] | None:
+    """When the hunt in ``folder`` was made and what its file holds, or ``None`` for a folder that
+    is no hunt."""
     try:
         data = json.loads((folder / _HUNT_FILE).read_text(encoding="utf-8"))
         made = datetime.datetime.fromisoformat(data["created"])
@@ -774,28 +835,31 @@ def _made(folder: Path) -> datetime.datetime | None:
         return None
     if not isinstance(data, dict) or data.get("schema") != HUNT_SCHEMA:
         return None
-    return made if made.tzinfo is not None else made.replace(tzinfo=datetime.UTC)
+    return made if made.tzinfo is not None else made.replace(tzinfo=datetime.UTC), data
 
 
-def _hunts(root: Path) -> list[tuple[datetime.datetime, str]]:
-    """Every hunt kept in ``root``, as when it was made and its name."""
+def _hunts(root: Path, kind: str | None = None
+           ) -> list[tuple[datetime.datetime, str, dict[str, Any]]]:
+    """Every hunt kept in ``root``, or every one of one kind, oldest first: when it was made, its
+    name, and what its file holds."""
     if not root.is_dir():
         return []
     found = []
     for path in root.iterdir():
-        made = _made(path) if path.is_dir() else None
-        if made is not None:
-            found.append((made, path.name))
-    return found
+        held = _made(path) if path.is_dir() else None
+        if held is not None and (kind is None or _kind_held(held[1]) == kind):
+            found.append((held[0], path.name, held[1]))
+    return sorted(found, key=lambda one: one[:2])
 
 
 def latest_hunt(settings: Settings) -> str | None:
     """The name of the hunt made last in the settings' output folder, or ``None`` when it holds
-    none. Made last, not touched last: working on an older hunt does not make it the latest."""
+    none. Made last, not touched last: working on an older hunt does not make it the latest. A
+    folder that holds a rate is passed over."""
     if not isinstance(settings, Settings):
         raise TypeError(f"hunts are looked for by settings, not {type(settings).__name__}")
-    found = _hunts(_output_folder(settings))
-    return max(found)[1] if found else None
+    found = _hunts(_output_folder(settings), "hunt")
+    return found[-1][1] if found else None
 
 
 # --- the commit a hunt ran on --------------------------------------------------------------
@@ -973,6 +1037,36 @@ def check_loads(settings: Settings, capabilities: Capabilities) -> None:
         raise HuntError(str(wrong)) from wrong
 
 
+def _on(settings: Settings, capabilities: Capabilities) -> Allowed:
+    """What the settings let a run change, as a search is held to it."""
+    vary = settings.vary
+    return _allowed(vary={"tools": vary.tools, "inputs": vary.inputs, "max_call": vary.max_call,
+                          "env": {one.name: one.values for one in vary.env}},
+                    tools=_tool_lines(settings.tools), capabilities=capabilities)
+
+
+def mix_in_force(settings: Settings, target: Target) -> dict[str, Any] | None:
+    """The mix these settings give, as the document ``poisson_break.distribution`` makes: the one
+    in the file ``[rate] mix`` names, taken from the folder this process runs in as the case file
+    is, or Break's own where none is named. ``None`` where none is named and the settings let
+    Break change nothing, so that there is none to make. A file that is not there or is not a mix
+    these settings allow is a ``MixError``, whose line names it."""
+    return _mix_given(settings, target.capabilities())
+
+
+def _mix_given(settings: Settings, capabilities: Capabilities) -> dict[str, Any] | None:
+    on = _on(settings, capabilities)
+    file = settings.rate.mix
+    if file is None:
+        anything = any(on.tools.values()) or any(on.env.values()) or bool(on.inputs)
+        return _distribution.default(on) if anything else None
+    try:
+        return _distribution.load(file, allowed=on)
+    except MixError as wrong:
+        said = str(wrong)
+        raise MixError(said if file in said else f"{file}: {said}") from None
+
+
 def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]],
               name: str | None = None, existing: bool = False) -> Hunt:
     """Make a new hunt, or with ``existing=True`` open one that is there. Nothing is run.
@@ -988,9 +1082,12 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     tool the way in lists with no line in ``[tools]``, and a check that
     cannot be loaded or called, are each a ``HuntError``; a ``[vary]`` entry the way in cannot
     make is ``NeedsAdapter``, naming the change; a stand-in a session refuses is
-    ``ToolRefused``. A new hunt then has its folder and its ``hunt.json``, which holds the
-    commit of the folder this process runs in; a hunt opened again runs no git here. The commit
-    is read before the folder is made, and a hunt whose file could not be written, or whose
+    ``ToolRefused``; and for a new hunt, a file ``[rate] mix`` names that is missing or bad is a
+    ``MixError``. A new hunt then has its folder and its ``hunt.json``, which holds the
+    commit of the folder this process runs in and, whole, the mix the settings give
+    (``mix_in_force``), so that each run's condition can be looked up in it later; a hunt opened
+    again runs no git here, keeps the mix it was made with and does not read the mix file. The
+    commit is read before the folder is made, and a hunt whose file could not be written, or whose
     making was interrupted, leaves no folder: its name and its number are free.
 
     A hunt that is there is opened under the settings handed in, which apply from then on, so a
@@ -998,7 +1095,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     cases are ``NotAsMade``, a ``HuntError`` that names the ones that are missing or new. The
     cases may come in another order: the hunt goes on in the order it was made with, which is
     the order of ``cases`` on the hunt handed back. A ``[vary.env]`` value the hunt was made or
-    run with stays readable in a condition's name after the settings drop it."""
+    run with stays readable in a condition's name after the settings drop it. A folder that holds
+    a rate is not opened here: ``HoldsARate``."""
     held = tuple(cases)
     ids = _case_ids(held)
     plan = (_plan_made if existing else plan_hunt)(settings, cases=len(held))
@@ -1011,6 +1109,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
         if not folder.is_dir():
             raise HuntError(f'there is no hunt named "{name}" in "{root}"')
         data = _read_file(folder)
+        if _kind_held(data) == "rate":
+            raise HoldsARate(name)
         _same_hunt(data, settings, ids, name)
         # The hunt's own order, whatever order the cases came in: an arm is made on its cases
         # in order, and a search draws from them in order.
@@ -1028,36 +1128,9 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
 
     commit: dict[str, Any] | None = None
     if not existing:
-        # Read before the folder is made: git can take seconds, and an interrupt there must
-        # leave nothing behind.
-        commit = _commit_reading()
-        folder, name = _make_folder(root, name, settings)
-        try:
-            made = datetime.datetime.now(datetime.UTC)
-            others = [when for when, other in _hunts(root) if other != name]
-            if others and made <= max(others):
-                made = max(others) + datetime.timedelta(microseconds=1)
-            about: dict[str, Any] = {
-                "schema": HUNT_SCHEMA,
-                "name": name,
-                "created": made.isoformat(),
-                "settings": _settings_data(settings),
-                "commit": dict(commit),
-                "cases": list(ids),
-                "stages": [],
-                "arms": {},
-            }
-            reached = _reached_data(target)
-            if reached is not None:
-                about["reached"] = reached
-            _write_file(folder, about)
-        except BaseException:
-            # A folder with no hunt.json is no hunt, and would hold its name and its number.
-            # It was made here and holds nothing, so it is taken away; one that holds
-            # anything is left.
-            with contextlib.suppress(OSError):
-                folder.rmdir()
-            raise
+        folder, name, commit = _make_hunt(
+            root, name, _target_name(settings.target.entry), settings=settings, target=target,
+            ids=ids, kind="hunt", mix=_mix_given(settings, capabilities))
     assert name is not None
     opened = Hunt(name=name, folder=folder, settings=settings, cases=held, target=target,
                   plan=plan, listed=listed, capabilities=capabilities)
@@ -1067,6 +1140,51 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     if existing:
         object.__setattr__(opened, "_env", _env_known(settings, data))
     return opened
+
+
+def _make_hunt(root: Path, name: str | None, word: str, *, settings: Settings, target: Target,
+               ids: Sequence[str], kind: str, mix: Mapping[str, Any] | None,
+               beside: Callable[[Path, str], None] | None = None
+               ) -> tuple[Path, str, dict[str, Any]]:
+    """Make a new hunt's folder and write its ``hunt.json``: the folder, the hunt's name, and the
+    commit it was made on. With no name it is numbered from ``word``. ``beside`` writes what else
+    the folder must hold, and is called first, so that a folder with a ``hunt.json`` holds it."""
+    # Read before the folder is made: git can take seconds, and an interrupt there must leave
+    # nothing behind.
+    commit = _commit_reading()
+    folder, name = _make_folder(root, name, word)
+    try:
+        made = datetime.datetime.now(datetime.UTC)
+        others = [when for when, other, _ in _hunts(root) if other != name]
+        if others and made <= others[-1]:
+            made = others[-1] + datetime.timedelta(microseconds=1)
+        about: dict[str, Any] = {
+            "schema": HUNT_SCHEMA,
+            "name": name,
+            "kind": kind,
+            "created": made.isoformat(),
+            "settings": _settings_data(settings),
+            "commit": dict(commit),
+            "cases": list(ids),
+            "distribution": mix,
+            "stages": [],
+            "arms": {},
+        }
+        reached = _reached_data(target)
+        if reached is not None:
+            about["reached"] = reached
+        if beside is not None:
+            beside(folder, name)
+        _write_file(folder, about)
+    except BaseException:
+        # A folder with no hunt.json is no hunt, and would hold its name and its number. It was
+        # made here and holds nothing else, so it is taken away; one that holds anything is left.
+        with contextlib.suppress(OSError):
+            if not (folder / _HUNT_FILE).exists():
+                (folder / _RATE_FILE).unlink(missing_ok=True)
+            folder.rmdir()
+        raise
+    return folder, name, commit
 
 
 def _env_known(settings: Settings, data: Mapping[str, Any]) -> Mapping[str, tuple[Any, ...]]:
@@ -1136,8 +1254,8 @@ def _cases_changed(made: Sequence[str], now: Sequence[str]) -> str:
     return ", and ".join(said)
 
 
-def _make_folder(root: Path, name: str | None, settings: Settings) -> tuple[Path, str]:
-    """Make the hunt's folder, numbering it when no name was given."""
+def _make_folder(root: Path, name: str | None, word: str) -> tuple[Path, str]:
+    """Make the hunt's folder, numbered from ``word`` when no name was given."""
     if name is not None:
         folder = root / name
         try:
@@ -1145,7 +1263,6 @@ def _make_folder(root: Path, name: str | None, settings: Settings) -> tuple[Path
         except FileExistsError:
             raise HuntError(f'a hunt named "{name}" is already in "{root}"') from None
         return folder, name
-    word = _target_name(settings.target.entry)
     while True:
         numbered = f"{word}-{_next_number(root, word)}"
         try:
@@ -1190,6 +1307,14 @@ def _rows_of(hunt: Hunt, store: Store, run_id: str) -> list[_Kept]:
         known = hunt._read.get(run_id)
         if known is not None and len(known) == store.count(run_id):
             return known
+        kept = _kept_rows(store, run_id)
+    hunt._read[run_id] = kept
+    return kept
+
+
+def _kept_rows(store: Store, run_id: str) -> list[_Kept]:
+    """A Prove run's rows as this module reads them back."""
+    with _store(f'the run "{run_id}" could not be read from the hunt\'s store'):
         found = store.read(run_id).to_dict("records")
     kept: list[_Kept] = []
     for row in found:
@@ -1219,7 +1344,6 @@ def _rows_of(hunt: Hunt, store: Store, run_id: str) -> list[_Kept]:
                 came_back=came_back is True,
                 calls=record.calls,
             ))
-    hunt._read[run_id] = kept
     return kept
 
 
@@ -1447,7 +1571,7 @@ class _Cell:
     case: str
     condition: Condition
     text: str
-    config: Mapping[str, str]
+    config: Mapping[str, str | int]
     repeat: int
     selection: records.Selection
 
@@ -1573,13 +1697,14 @@ def _resolved(hunt: Hunt, condition: object) -> Condition:
 def _asked(hunt: Hunt, conditions: Iterable[Condition]) -> None:
     """Ask, before any run of a call, whether the way in and a session take each condition.
     ``NeedsAdapter`` and ``ToolRefused`` pass through with their facts."""
-    looked: list[Condition] = []
-    for condition in conditions:
-        if condition in looked:
-            continue
-        looked.append(condition)
+    _taken(conditions, hunt._lines, hunt._capabilities)
+
+
+def _taken(conditions: Iterable[Condition], lines: Mapping[str, Any],
+           capabilities: Capabilities) -> None:
+    for condition in dict.fromkeys(conditions):
         try:
-            Session(condition, seed=0, tools=hunt._lines, capabilities=hunt._capabilities)
+            Session(condition, seed=0, tools=lines, capabilities=capabilities)
         except ChangeError:
             raise
         except InstrumentError as wrong:
@@ -1608,6 +1733,8 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
           judged: int | None = None, cause: BaseException | None = None,
           tools: Sequence[str] = ()) -> HuntStopped:
     settings = hunt.settings
+    if hunt.kind == _RATE:
+        return _rate_stop(hunt, reason, run_id, kept, cause=cause)
     last = f" (the last: {hunt._why_not[run_id]})" if run_id in hunt._why_not else ""
     held = f"{_plural(kept, 'run')} of {run_id} {'is' if kept == 1 else 'are'} kept"
     if reason == "runs":
@@ -1643,12 +1770,46 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
                        cause=cause, tools=tools)
 
 
+def _rate_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *,
+               cause: BaseException | None) -> HuntStopped:
+    """A rate's stop, in the words its result is printed with: how far it came and why, and never
+    how many of its runs failed."""
+    limits = hunt.settings.limits
+    if reason == "dollars":
+        why = f"the next run could pass its cap of {_cap_text(hunt.settings)}, limits.dollars"
+    elif reason == "hours":
+        hours = f"{limits.hours:g} hour{'' if limits.hours == 1 else 's'}"
+        why = f"its runs have taken the {hours} they may, limits.hours"
+    elif reason == _NO_TOKENS:
+        why = (f"the agent gives no token count, so its cap of {_cap_text(hunt.settings)} cannot "
+               "be held: take the prices and the cap out of [limits] to finish it")
+    else:
+        why = str(cause)
+    return HuntStopped(rate_stopped(hunt.name, kept, hunt.plan.runs, why), reason=reason,
+                       arm=run_id, kept=kept, cause=cause)
+
+
+def rate_stopped(name: str, made: int, draws: int, why: str) -> str:
+    """The line of a rate that stopped before its last draw."""
+    return f"{name} stopped at {made} of {draws} draws ({why}). No rate until it is finished."
+
+
+def _past_a_tenth(lost: int, draws: int) -> bool:
+    """Whether so many of a rate's runs were not counted that it can give no rate, however the rest
+    of its planned draws come out."""
+    return 10 * lost > draws
+
+
 def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats: int,
            about: Mapping[str, Any], on_progress: Callable[[int, int], None] | None,
-           only_stored: bool = False) -> list[RunRow]:
+           only_stored: bool = False, draws: int | None = None) -> list[RunRow]:
     """Run what is missing of the cells asked for, in the order asked, storing each run as it
     finishes, and hand back one row for each cell: the stored row for a cell the run already
-    holds. With ``only_stored``, a cell it does not hold is ``NotStored`` before any run."""
+    holds. With ``only_stored``, a cell it does not hold is ``NotStored`` before any run.
+
+    ``draws`` is how many draws a rate plans, for a rate alone. Its runs not counted are judged
+    against that number, over every time it was opened, and it ends, with no stop, at the run that
+    takes them past a tenth."""
     run_id = f"{hunt.name}-{word}"
     if not cells:
         return []
@@ -1686,6 +1847,7 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
     # arm, over every call that added to it. A row an earlier opening stored is kept and is
     # not judged again, so a hunt opened again after the cause is mended goes on.
     since = hunt._since.setdefault(run_id, [0, 0])
+    lost = sum(row.outcome is None for row in held.values())
     started = False
 
     out: list[RunRow] = []
@@ -1695,6 +1857,8 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
         if key in held:
             out.append(held[key].row(cell.condition))
             continue
+        if draws is not None and _past_a_tenth(lost, draws):
+            return out
 
         if money is not None and money.none_can_be_priced:
             # Before the caps: no larger cap lets this hunt go on.
@@ -1729,12 +1893,24 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
         since[0] += 1
         if ran.kept.outcome is None:
             since[1] += 1
+            lost += 1
             hunt._why_not[run_id] = ran.why_not or ""
         if on_progress is not None:
             on_progress(done, total)
-        if since[0] >= 10 and since[1] * 10 > since[0]:
+        if draws is None and since[0] >= 10 and since[1] * 10 > since[0]:
             raise _stop(hunt, _NOT_COUNTED, run_id, stored, count=since[1], judged=since[0])
     return out
+
+
+def _probability_kind(stage: str, strategy: str) -> str:
+    """What ``selection.probability`` is in the rows of an arm of ``stage``, in one of
+    ``poisson_break.distribution.PROBABILITY_KINDS``."""
+    if stage == "rate":
+        return "each_draw"
+    if stage != "search":
+        return "not_drawn"
+    return {"screen": "fixed_order", "random": "first_draw_no_repeats",
+            "adaptive": "adaptive_step"}.get(strategy, "strategy_own")
 
 
 def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: str,
@@ -1744,7 +1920,8 @@ def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: st
     whose arm the file does not name."""
     changed = False
     if run_id not in data["arms"]:
-        data["arms"][run_id] = dict(about)
+        data["arms"][run_id] = {**about, "probability_kind": _probability_kind(
+            stage, hunt.settings.search.strategy)}
         changed = True
     if stage not in data["stages"]:
         data["stages"].append(stage)
@@ -1827,6 +2004,8 @@ def _check_progress(on_progress: object) -> None:
 def _of(hunt: object) -> Hunt:
     if not isinstance(hunt, Hunt):
         raise TypeError(f"a stage runs in a hunt that is open, not in {type(hunt).__name__}")
+    if hunt.kind == _RATE:
+        raise HoldsARate(hunt.name)
     return hunt
 
 
@@ -2119,3 +2298,383 @@ def _summary(hunt: Hunt, ids: Sequence[str], kept: Sequence[_Kept]) -> ControlSu
         seconds_per_run=sum(row.seconds for row in kept) / len(kept) if kept else None,
         rows=tuple(row.row(empty) for row in ordered),
     )
+
+
+# ---------------------------------------------------------------------------
+# a rate
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, kw_only=True)
+class Rate:
+    """One rate, as its folder holds it, or as ``new_rate`` would make it.
+
+    ``name`` and ``folder`` are the hunt's it lives in, ``number`` is its own, which is part of
+    every draw, and ``state`` is one of ``RATE_STATES``. ``mix`` is the document it draws from,
+    ``draws`` how many runs it plans, ``cases`` how many cases they are drawn over, ``seed`` the
+    seed, and ``made`` how many of its runs are stored. ``kind`` and ``entry`` are the target it
+    was made for. ``result`` is what it came to, as ``rate.json`` holds it, or ``None`` until it
+    ends."""
+
+    name: str
+    folder: Path
+    number: int
+    state: str
+    mix: Mapping[str, Any]
+    draws: int
+    cases: int
+    seed: int
+    made: int
+    kind: str
+    entry: str
+    result: Mapping[str, Any] | None
+
+    @property
+    def under(self) -> str:
+        """The mix as a sentence names it, with the start of its id."""
+        return _distribution._mix(self.mix)
+
+
+def latest_rate(settings: Settings) -> str | None:
+    """The name of the rate made last in the settings' output folder, of any target, or ``None``
+    when it holds none."""
+    found = _hunts(_output_folder(settings), _RATE)
+    return found[-1][1] if found else None
+
+
+def read_rate(settings: Settings, name: str) -> Rate:
+    """The rate kept under ``name``, read from its files. A name that is not there, a hunt that is
+    not a rate, and one whose files cannot be read are each a ``HuntError``."""
+    root = _output_folder(settings)
+    folder = root / _safe(name, "the rate's name")
+    if not folder.is_dir():
+        raise HuntError(f'there is no rate named "{name}" in "{root}"')
+    data = _read_file(folder)
+    if _kind_held(data) != _RATE:
+        raise HuntError(f'"{name}" is a hunt, not a rate')
+    about = _rate_file(folder, name, data)
+    target = data["settings"]["target"]
+    with _store(f'the store of the rate "{name}" could not be read'):
+        store = Store(folder / "store")
+        run_id = f"{name}-{_RATE}"
+        made = int(store.count(run_id)) if run_id in store.runs() else 0
+    return Rate(name=name, folder=folder, number=about["number"], state=about["state"],
+                mix=data["distribution"], draws=about["draws"], cases=about["cases"],
+                seed=about["seed"], made=made, kind=target["kind"], entry=target["entry"],
+                result=about["result"])
+
+
+def _rate_file(folder: Path, name: str, data: Mapping[str, Any]) -> dict[str, Any]:
+    """A rate's own file, held to its shape and to the ``hunt.json`` beside it."""
+    try:
+        about = json.loads((folder / _RATE_FILE).read_text(encoding="utf-8"))
+        whole = all(type(about[key]) is int and about[key] >= least for key, least in
+                    (("number", 1), ("draws", 1), ("cases", 1), ("seed", 0)))
+        ended = about["state"] != "unfinished"
+        if not (about["schema"] == RATE_SCHEMA and whole and about["state"] in RATE_STATES
+                and isinstance(about["result"], dict) == ended
+                and about["cases"] == len(data["cases"])
+                and about["distribution"] == data["distribution"]["id"]):
+            raise ValueError("it is not as Break writes it")
+    except (OSError, ValueError, KeyError, TypeError) as wrong:
+        raise HuntError(f'the rate "{name}" could not be read from its {_RATE_FILE} '
+                        f"({_one_line(wrong)})") from None
+    held: dict[str, Any] = about
+    return held
+
+
+def earlier_rates(settings: Settings, rate: Rate) -> tuple[tuple[str, str], ...]:
+    """Every other rate of the same target in the settings' output folder that was made before
+    ``rate``, oldest first, each as its name and its state. One whose ``rate.json`` cannot be read
+    gives no rate anybody can see, and is there as ``unfinished``."""
+    found = []
+    for _, name, data in _hunts(_output_folder(settings), _RATE):
+        if name == rate.name:
+            break
+        try:
+            target = data["settings"]["target"]
+            if (target["kind"], target["entry"]) != (rate.kind, rate.entry):
+                continue
+            state = str(_rate_file(_output_folder(settings) / name, name, data)["state"])
+        except (KeyError, TypeError):
+            continue
+        except HuntError:
+            state = "unfinished"
+        found.append((name, state))
+    return tuple(found)
+
+
+def new_rate(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]]) -> Rate:
+    """The rate ``open_rate`` would make under these settings, with nothing made: its name, its
+    number, its mix and its draws. Whatever refuses it before its first run refuses it here: what
+    refuses a hunt, less the search's own plan; a mix file that is missing or bad, and settings that
+    leave nothing to draw from, each a ``MixError``."""
+    return _planned_rate(settings, target=target, cases=tuple(cases))[0]
+
+
+def _planned_rate(settings: Settings, *, target: Target, cases: tuple[Mapping[str, Any], ...]
+                  ) -> tuple[Rate, tuple[str, ...], Capabilities]:
+    ids = _case_ids(cases)
+    if not ids:
+        raise HuntError("a rate is drawn over at least one case, and there is none")
+    listed, capabilities = _asked_of(target, settings)
+    check_loads(settings, capabilities)
+    mix = _mix_given(settings, capabilities)
+    if mix is None:
+        mix = _distribution.default(_on(settings, capabilities))  # which refuses it in its words
+    env = {one.name: one.values for one in settings.vary.env}
+    _taken((parse(entry["condition"], env=env) for entry in mix["entries"]),
+           _tool_lines(settings.tools), capabilities)
+    root = _output_folder(settings)
+    word = f"{_target_name(settings.target.entry)}-{_RATE}"
+    number = _next_number(root, word)
+    name = f"{word}-{number}"
+    return (Rate(name=name, folder=root / name, number=number, state="unfinished", mix=mix,
+                 draws=settings.rate.draws or DEFAULT_DRAWS, cases=len(ids),
+                 seed=settings.search.seed, made=0, kind=settings.target.kind,
+                 entry=settings.target.entry, result=None), listed, capabilities)
+
+
+def cannot_go_on(rate: Rate, settings: Settings, *, target: Target,
+                 cases: Sequence[Mapping[str, Any]]) -> str | None:
+    """Why a rate that is not finished cannot be finished under these settings, in one clause, or
+    ``None`` when it can. Its seed, its cases and its target must be the ones it was made with, and
+    every condition of the mix it keeps must still be one the settings allow. The mix the settings
+    give now, their draws and their caps are nothing to it."""
+    if settings.search.seed != rate.seed:
+        return f"search.seed is now {settings.search.seed}, and it was made with {rate.seed}"
+    data = _read_file(rate.folder)
+    changed = _cases_changed(data["cases"], _case_ids(tuple(cases)))
+    if changed:
+        return f"it was made with other cases than these: {changed}"
+    now = (settings.target.kind, settings.target.entry)
+    if now != (rate.kind, rate.entry):
+        words = [f"{entry} ({kind})" if now[1] == rate.entry else entry
+                 for kind, entry in (now, (rate.kind, rate.entry))]
+        return f"the target is now {words[0]}, and it was made for {words[1]}"
+    if rate.mix["catalogue"] != _distribution.CATALOGUE_VERSION:
+        return "the names in its mix do something else in this version of Break"
+    on = _on(settings, target.capabilities())
+    env = dict(_env_known(settings, data))
+    for entry in rate.mix["entries"]:
+        name = entry["condition"]
+        try:
+            outside = _outside(parse(name, env=env), on)
+        except ChangeError as wrong:
+            return f'its mix holds "{name}", which this Break cannot read: {_one_line(wrong)}'
+        if outside is not None:
+            return f'its mix holds "{outside[0]}", and {outside[1]}'
+    return None
+
+
+def open_rate(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]],
+              name: str | None = None) -> Hunt:
+    """Make the next rate, or open the one named ``name`` to finish it. Nothing is run.
+
+    A new one is refused as ``new_rate`` refuses it, and has its folder,
+    ``<target>-rate-<number>``, its whole design in ``rate.json`` and its ``hunt.json``, all before
+    its first run. One that is there is opened under the settings handed in, so a raised cap lets it
+    go on, and keeps its own mix and its own draws; one that ``cannot_go_on`` is ``NotAsMade``."""
+    held = tuple(cases)
+    if name is None:
+        planned, listed, capabilities = _planned_rate(settings, target=target, cases=held)
+
+        def design(folder: Path, name: str) -> None:
+            _write_file(folder, {
+                "schema": RATE_SCHEMA,
+                "number": int(name.rpartition("-")[2]),
+                "state": "unfinished",
+                "distribution": planned.mix["id"],
+                "design": "draws_with_repeats",
+                "draws": planned.draws,
+                "seed": planned.seed,
+                "cases": planned.cases,
+                "result": None,
+            }, _RATE_FILE)
+
+        folder, made, commit = _make_hunt(
+            planned.folder.parent, None, planned.name.rpartition("-")[0], settings=settings,
+            target=target, ids=_case_ids(held), kind=_RATE, mix=planned.mix, beside=design)
+        opened = _rate_hunt(made, folder, settings, held, target, planned.draws, listed,
+                            capabilities)
+        opened._commit.append(commit)
+        return opened
+    rate = read_rate(settings, name)
+    why = cannot_go_on(rate, settings, target=target, cases=held)
+    if why is not None:
+        raise NotAsMade(f"{name} cannot go on: {why}")
+    listed, capabilities = _asked_of(target, settings)
+    check_loads(settings, capabilities)
+    data = _read_file(rate.folder)
+    # its own order, whatever order the cases came in: a draw is of a place among them
+    by_id = dict(zip(_case_ids(held), held, strict=True))
+    opened = _rate_hunt(name, rate.folder, settings, tuple(by_id[one] for one in data["cases"]),
+                        target, rate.draws, listed, capabilities)
+    object.__setattr__(opened, "_env", _env_known(settings, data))
+    _asked(opened, (_resolved(opened, entry["condition"]) for entry in rate.mix["entries"]))
+    return opened
+
+
+def _rate_hunt(name: str, folder: Path, settings: Settings, cases: tuple[Mapping[str, Any], ...],
+               target: Target, draws: int, listed: tuple[str, ...],
+               capabilities: Capabilities) -> Hunt:
+    return Hunt(name=name, folder=folder, settings=settings, cases=cases, target=target,
+                plan=HuntPlan(control_runs=0, search_runs=0, runs=draws), listed=listed,
+                capabilities=capabilities, kind=_RATE)
+
+
+def run_rate(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = None) -> Rate:
+    """Run what is missing of a rate's draws, in order, and end it: hands back the rate as it then
+    is, with its result. On one that has ended it runs nothing and hands back the same.
+
+    The draws are ``poisson_break.distribution.plan``'s for the design its files hold. A draw is one
+    run of one case under one condition, and a pair that is drawn again is run and stored again:
+    every row's cell holds its draw's number and the rate's. Its record says the stage ``rate``, and
+    under ``selection`` the condition's share of the mix. A rate stops as a stage of a hunt does, at
+    its own cap in dollars or in hours or at a tool nobody classed (``HuntStopped``), and the cap on
+    the search's runs is not its. More than a tenth of the draws it planned not counted, over every
+    time it was opened, ends it for good with no rate."""
+    if not isinstance(hunt, Hunt) or hunt.kind != _RATE:
+        raise TypeError("run_rate runs a rate that open_rate opened")
+    _check_progress(on_progress)
+    rate = read_rate(hunt.settings, hunt.name)
+    if rate.state != "unfinished":
+        return rate
+    mix, total = rate.mix, int(rate.mix["total"])
+    conditions = {one["condition"]: _resolved(hunt, one["condition"]) for one in mix["entries"]}
+    selections = {one["condition"]: records.Selection(
+        strategy="base", probability=int(one["weight"]) / total) for one in mix["entries"]}
+    ids = [str(case.get("id")) for case in hunt.cases]
+    cells = [_Cell(case=ids[place], condition=conditions[name], text=name,
+                   config={"case": ids[place], "condition": name, "draw": k, "rate": rate.number},
+                   repeat=0, selection=selections[name])
+             for k, (name, place) in enumerate(_distribution.plan(
+                 mix, seed=rate.seed, number=rate.number, draws=rate.draws, cases=rate.cases), 1)]
+    _stage(hunt, word=_RATE, stage=_RATE, cells=cells, repeats=1, on_progress=on_progress,
+           about={"stage": _RATE, "condition": None, "cases": None, "repeats": 1,
+                  "draws": rate.draws}, draws=rate.draws)
+    _finish(hunt, f"{hunt.name}-{_RATE}", rate.draws)
+    _end_rate(rate)
+    return read_rate(hunt.settings, hunt.name)
+
+
+def _end_rate(rate: Rate) -> None:
+    """Write what a rate came to, once, from the rows it stored."""
+    run_id = f"{rate.name}-{_RATE}"
+    with _store(f'the run "{run_id}" could not be read from the rate\'s store'):
+        rows = [(records.RunRecord.from_dict(row["meta"][records.META_KEY]), int(row["seed"]),
+                 row["outcome"] if isinstance(row["outcome"], str) else None)
+                for row in Store(rate.folder / "store").read(run_id).to_dict("records")]
+    counted = [(record, seed, outcome == "failed") for record, seed, outcome in rows
+               if outcome is not None]
+    said = _distribution.statement(sum(failed for _, _, failed in counted), len(counted),
+                                   len(rows) - len(counted), rate.draws)
+    result = {**said, "prove": importlib.metadata.version("poisson-prove"),
+              "sentence": _distribution.sentence(said, rate.mix, cases=rate.cases),
+              "counts": _rate_counts(rate, run_id, counted)}
+    about = json.loads((rate.folder / _RATE_FILE).read_text(encoding="utf-8"))
+    about.update(state="no_rate" if said["shown"] == "no_rate" else "finished", result=result)
+    _write_file(rate.folder, about, _RATE_FILE)
+
+
+def _rate_counts(rate: Rate, run_id: str,
+                 counted: Sequence[tuple[records.RunRecord, int, bool]]) -> dict[str, Any]:
+    """A rate's counted runs by what was drawn: with nothing changed; with a change, and of those
+    the ones where every change landed; for each condition of several changes, how often each of
+    them landed; and the failed runs by their kind, most first. A run's change landed where its own
+    record says so, whatever it changed."""
+    clean = [failed for record, _, failed in counted if not record.condition.changes]
+    changed = [(record, seed, failed) for record, seed, failed in counted
+               if record.condition.changes]
+    landed = [(record, seed, failed) for record, seed, failed in changed
+              if all(change.applied for change in record.condition.changes)]
+    several: dict[str, list[tuple[records.Applied, ...]]] = {}
+    for record, _, _ in changed:
+        if len(record.condition.changes) > 1:
+            several.setdefault(record.condition.name, []).append(record.condition.changes)
+    kinds: dict[str, int] = {}
+    for record, _, failed in counted:
+        if failed:
+            kind = str(record.failure.kind)
+            kinds[kind] = kinds.get(kind, 0) + 1
+    given = _given(rate.folder / _WIRE_FILE, run_id)
+    return {
+        "no_change": {"runs": len(clean), "failed": sum(clean)}
+        if any(not one["condition"] for one in rate.mix["entries"]) else None,
+        "changed": {
+            "runs": len(changed),
+            "failed": sum(failed for _, _, failed in changed),
+            "landed": len(landed),
+            "landed_failed": sum(failed for _, _, failed in landed),
+            "given": None if given is None else sum(
+                (record.case, seed) in given for record, seed, _ in landed),
+        },
+        "several": [{"condition": name, "runs": len(runs),
+                     "landed": [sum(changes[at].applied for changes in runs)
+                                for at in range(len(runs[0]))]}
+                    for name, runs in sorted(several.items())],
+        "kinds": dict(sorted(kinds.items(), key=lambda one: (-one[1], one[0]))),
+    }
+
+
+def _given(path: Path, run_id: str) -> set[tuple[str, int]] | None:
+    """The runs of an arm that were handed an answer Break had changed, each as its case and its
+    seed, read from the file a way in that answers requests keeps in the hunt's folder: ``None``
+    where there is no such file. The file holds a line for each request, under the execution it was
+    part of, and one that seals the execution; a run is its last sealed one. A line cut short by a
+    kill is no line."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return None
+    except OSError as wrong:
+        raise HuntError(f'"{path}" could not be read ({_one_line(wrong)})') from None
+    changed: dict[tuple[object, ...], bool] = {}
+    last: dict[tuple[str, int], bool] = {}
+    for line in text.splitlines():
+        try:
+            said = json.loads(line)
+            if (said["mode"], said["stage"], said["arm"]) != ("hunt", _RATE, run_id):
+                continue
+            run = (str(said["case"]), int(said["seed"]))
+            execution = (said["exec"], *run)
+            changed[execution] = changed.get(execution, False) or said.get("gave") == "fault"
+            if said["kind"] == "seal":
+                last[run] = changed[execution]
+        except (ValueError, KeyError, TypeError):
+            continue
+    return {run for run, was in last.items() if was}
+
+
+def control_cost(settings: Settings) -> tuple[str, float] | None:
+    """What one run of the settings' target cost, at the settings' prices, as the control of the
+    hunt made last on that target measured it: the hunt's name and the dollars. ``None`` without
+    prices, and where no hunt on the target has a finished control whose runs gave a token count."""
+    if not _has_prices(settings):
+        return None
+    root = _output_folder(settings)
+    for _, name, data in reversed(_hunts(root, "hunt")):
+        run_id = f"{name}-control"
+        try:
+            target, line = data["settings"]["target"], data["arms"][run_id]
+            if (target["kind"], target["entry"]) != (settings.target.kind, settings.target.entry):
+                continue
+            store = Store(root / name / "store")
+            if store.count(run_id) < len(line["cases"]) * line["repeats"]:
+                continue
+            mean = _Money(settings, _kept_rows(store, run_id)).mean()
+        except (HuntError, *_STORE_TROUBLE):
+            continue  # a hunt that cannot be read prices nothing, and is no trouble of a rate's
+        if mean is not None:
+            return name, mean
+    return None
+
+
+def faults_from_outside(mix: Mapping[str, Any]) -> tuple[str, ...]:
+    """The faults a mix names that Break does not own, in the order of their names: registered by
+    somebody else's module, so that the mix's id does not say what they do."""
+    own = {line.name for line in CATALOG
+           if line.fault is None or type(line.fault).__module__.split(".")[0] == "poisson_break"}
+    named = {piece.rpartition("=")[2] for entry in mix["entries"]
+             for piece in entry["condition"].split(" + ") if piece.startswith(("tool:", "model:"))}
+    return tuple(sorted(named - own))

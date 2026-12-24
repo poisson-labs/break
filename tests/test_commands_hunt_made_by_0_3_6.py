@@ -80,6 +80,16 @@ def state(proj: Project) -> dict[str, Any]:
     return out
 
 
+def after_recheck() -> dict[str, Any]:
+    """What 0.3.6 left, with the one key the recheck's own arm has gained: the arms 0.3.6 made gain nothing."""
+    expected: dict[str, Any] = json.loads(json.dumps(EXPECTED["finished_after"]))
+    added = [line for name, line in expected["arm_table"].items() if line["stage"] == "recheck"]
+    assert added, sorted(expected["arm_table"])
+    for line in added:
+        line["probability_kind"] = "not_drawn"
+    return expected
+
+
 def printed(ran: Any, folder: Path) -> str:
     return str(ran.out).replace(str(folder), "<folder>")
 
@@ -223,7 +233,7 @@ def test_a_finding_of_0_3_6_is_rechecked_on_the_same_runs_to_the_same_answer(fin
                                                                                             dict[str, Any]]) -> None:
     proj, ran = finished
     assert ran["recheck"].exit == EXPECTED["finished_recheck_exit"] == 0, ran["recheck"]
-    assert state(proj) == EXPECTED["finished_after"]
+    assert state(proj) == after_recheck()
     got = json.loads(printed(ran["recheck"], ran["folder"]))
     expected = json.loads(EXPECTED["finished_recheck_out"])
     for document in (got, expected):
@@ -256,7 +266,7 @@ def test_a_finding_of_0_3_6_is_rechecked_the_same_with_the_cases_in_another_orde
 
     ran = cli(proj, "recheck", "--yes", "--json")
     assert ran.exit == EXPECTED["finished_recheck_exit"] == 0, ran
-    assert state(proj) == EXPECTED["finished_after"]
+    assert state(proj) == after_recheck()
 
 
 @pytest.mark.parametrize("words", [("hunt", "--hunt", "desk-1", "--dry-run"), ("hunt", "--hunt", "desk-1", "--yes"),

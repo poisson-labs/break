@@ -67,6 +67,8 @@ LATER_KEYS = {"at", "sha", "clean", "why_not"}
 
 #: The keys a hunt made by 0.3.3 on the rollout way in holds: the seven it always writes and `reached`.
 KEYS_0_3_3 = {"schema", "name", "created", "settings", "cases", "stages", "arms", "reached"}
+#: The keys added since `commit`: what the folder holds, and the mix a row's share is read from.
+KEYS_SINCE = {"kind", "distribution"}
 
 #: The condition a run is made under when a test needs one run and nothing more.
 ERROR = on("error")
@@ -419,10 +421,13 @@ def write_hunt_file(proj: Project, data: Mapping[str, Any], name: str = "desk-1"
 
 
 def as_0_3_3(proj: Project, name: str = "desk-1") -> dict[str, Any]:
-    """The hunt's file as 0.3.3 writes it: `commit` taken out, and the keys left checked to be 0.3.3's."""
+    """The hunt's file as 0.3.3 writes it: `commit` and what came after it taken out, and the keys left checked to be 0.3.3's."""
     data = hunt_file(proj, name)
     assert "commit" in data, f"the hunt was made with no commit to take out: {sorted(data)}"
-    del data["commit"]
+    for key in ("commit", *KEYS_SINCE):
+        del data[key]
+    for line in data["arms"].values():
+        del line["probability_kind"]
     assert set(data) == KEYS_0_3_3, sorted(data)
     write_hunt_file(proj, data, name)
     return data
@@ -457,7 +462,7 @@ def words_in(text: str, words: Sequence[str]) -> list[str]:
 
 
 __all__ = [
-    "COMMIT_KEYS", "CONFIRMED_CASES", "CONFIRMED_SETTINGS", "ERROR", "FORMS", "GIT", "KEYS_0_3_3", "LATER_KEYS",
+    "COMMIT_KEYS", "CONFIRMED_CASES", "CONFIRMED_SETTINGS", "ERROR", "FORMS", "GIT", "KEYS_0_3_3", "KEYS_SINCE", "LATER_KEYS",
     "LOUD", "PREFIX", "REMOVED", "SET", "SLEEP_SECONDS", "WHY_NOT", "Call", "Repo", "Shim", "as_0_3_3", "commit_of",
     "control", "desk_plain", "desk_project", "desk_repo", "every_file", "git", "hunt_file", "hunt_path", "init",
     "keys_anywhere", "make", "no_commit", "no_git_path", "quiet_env", "real_git", "reopen", "run_some", "same_folder",

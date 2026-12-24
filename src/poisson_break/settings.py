@@ -9,7 +9,8 @@ back gives the same text.
 **The file is strict.** A key or a table Break does not know is refused, naming the key by its
 dotted path, the line it is on and the nearest known key within two edits. A value that could
 not mean anything is refused the same way: a kind, a fault, an operator, a move, a check or a
-signal that is not one; a count below 1 or not a whole number; a share outside 0 to 1; a
+signal that is not one; a count below 1 or not a whole number; a number of draws outside 50 to
+1,000,000; a share outside 0 to 1; a
 ``write`` tool whose line does not say how it is made safe; a cap in dollars without both
 prices; no finite limit at all; a file with no ``version``, or one from a newer Break. Every
 refusal is a ``SettingsError``: one line, with ``key`` (the dotted path), ``line`` (counted
@@ -84,6 +85,8 @@ __all__ = [
     "ConfirmTable",
     "LimitsTable",
     "OutputTable",
+    "RateTable",
+    "DEFAULT_DRAWS",
     "SettingsError",
     "load",
     "loads",
@@ -162,6 +165,11 @@ _Q = 0.05
 _DOLLARS = 5.00
 _HOURS = 2.0
 _FOLDER = "break-runs"
+_LEAST_DRAWS = 50
+_MOST_DRAWS = 1_000_000
+
+DEFAULT_DRAWS: Final = 200
+"""How many runs a rate makes when ``[rate] draws`` is not set."""
 
 _BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 _TOML_PLACE = re.compile(r"\(at line (\d+), column \d+\)\s*$")
@@ -307,6 +315,17 @@ class OutputTable:
 
 
 @dataclass(frozen=True)
+class RateTable:
+    """``[rate]``: what ``rate`` measures under. ``mix`` is the path of a mix file, from the
+    folder ``break.toml`` is in, and ``draws`` how many runs a rate makes. Each is ``None`` where
+    the file does not set it: a rate is then drawn from Break's own stress mix, or makes
+    ``DEFAULT_DRAWS`` runs."""
+
+    mix: str | None = None
+    draws: int | None = None
+
+
+@dataclass(frozen=True)
 class Settings:
     """A settings file, read and checked. Frozen all the way down, and compared by what it
     holds."""
@@ -320,6 +339,7 @@ class Settings:
     confirm: ConfirmTable
     limits: LimitsTable
     output: OutputTable
+    rate: RateTable = RateTable()
 
 
 @dataclass(frozen=True)
@@ -413,9 +433,15 @@ _KEYS: tuple[_Key, ...] = (
     _Key("limits", "output_per_million", "--output-per-million", "decimal", example="0.40"),
     _Key("limits", "hours", "--hours", "time"),
     _Key("output", "folder", "--folder", "text"),
+    _Key("rate", "mix", "--mix", "text",
+         comment="the mix a rate is drawn from; with none, Break's own stress mix",
+         example='"mix.toml"'),
+    _Key("rate", "draws", "--draws", "whole",
+         comment=f"how many runs a rate makes, from {_LEAST_DRAWS} to {_MOST_DRAWS}",
+         example=str(DEFAULT_DRAWS)),
 )
 
-_TABLES = ("target", "tools", "fails", "vary", "search", "confirm", "limits", "output")
+_TABLES = ("target", "tools", "fails", "vary", "search", "confirm", "limits", "output", "rate")
 _TOP = ("version", *_TABLES)
 _ENV = "env"
 _TOOL_FLAG = "--tool"
@@ -620,7 +646,10 @@ def dump(settings: Settings) -> str:
         raise TypeError(f"dump takes settings, not {type(settings).__name__}")
     out: list[str] = [*_HEAD, f"version = {settings.version}"]
     for table in _TABLES:
-        out += ["", f"[{table}]"]
+        # an older Break refuses a table it does not know, so [rate] is written only once a key in
+        # it is set
+        off = table == "rate" and settings.rate == RateTable()
+        out += ["", f"# [{table}]" if off else f"[{table}]"]
         if table == "tools":
             named = {tool.name for tool in settings.tools}
             out += [f"{_key_text(tool.name)} = {_tool_text(tool)}" for tool in settings.tools]
@@ -1293,6 +1322,19 @@ class _Check:
         return OutputTable(folder=self.text("output", "folder", _FOLDER,
                                             "the folder a hunt writes to"))
 
+    def rate(self) -> RateTable:
+        mix = self.get("rate", "mix")
+        draws = self.get("rate", "draws")
+        if draws is not _ABSENT and not (_is_whole(draws)
+                                         and _LEAST_DRAWS <= draws <= _MOST_DRAWS):
+            raise self.refuse(("rate", "draws"),
+                              f"is {_shown(draws)}, not a whole number from {_LEAST_DRAWS} to "
+                              f"{_MOST_DRAWS}")
+        return RateTable(
+            mix=None if mix is _ABSENT else self.text("rate", "mix", None,
+                                                      "the path of a mix file"),
+            draws=None if draws is _ABSENT else int(draws))
+
     def settings(self) -> Settings:
         version = self.version()
         self.nothing_unknown()
@@ -1301,7 +1343,8 @@ class _Check:
                                             f"{SCHEMA_VERSION}")
         return Settings(version=version, target=self.target(), tools=self.tools(),
                         fails=self.fails(), vary=self.vary(), search=self.search(),
-                        confirm=self.confirm(), limits=self.limits(), output=self.output())
+                        confirm=self.confirm(), limits=self.limits(), output=self.output(),
+                        rate=self.rate())
 
 
 # ---------------------------------------------------------------------------

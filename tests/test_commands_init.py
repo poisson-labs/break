@@ -229,7 +229,7 @@ def test_every_flag_init_flags_names_is_taken(tmp_path: Path) -> None:
               "--max-tool-calls": "30", "--max-tokens": "1000", "--outcomes": "unresolved", "--also": "gave_up",
               "--never-call": "delete_account", "--own-check": "tests.commands_targets:unresolved",
               "--vary-tools": "error,timeout", "--vary-inputs": "typos", "--vary-conversation": "repeats",
-              "--vary-model": "error"}
+              "--vary-model": "error", "--mix": "mix.toml", "--draws": "100"}
     words = list(MANY)
     for flag in rest:
         assert flag in values, f"no value chosen for {flag}"

@@ -63,6 +63,7 @@ import random
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from types import MappingProxyType
 from typing import Any
 
@@ -532,7 +533,9 @@ def _position(sigil: str, text: str, piece: str, *, rates: bool) -> str:
 
 
 def _rate_text(rate: float) -> str:
-    text = repr(rate)
+    """A rate as a name writes it: the shortest digits that read back to the same number, with
+    no exponent, which no name takes and which Python writes below 0.0001."""
+    text = format(Decimal(repr(rate)), "f")
     return text[:-2] if text.endswith(".0") else text
 
 
