@@ -15,7 +15,8 @@
 - **Every new hunt keeps the mix it was made under.** `hunt.json` gains `kind`, `hunt` or `rate`,
   and `distribution`, the whole mix, and each arm's line gains `probability_kind`. A stored run's
   record gains no key; its `stage` can now be `rate`. `poisson_break.distribution` is new:
-  `base_probability` says how often a stored run's condition is met under its hunt's mix. A new hunt
+  `base_probability` says how often a stored run's condition is met under its hunt's mix, for every
+  run the hunt stored, those made after its settings changed among them. A new hunt
   is refused when the file `[rate] mix` names is missing or bad; without `[rate]`, `hunt`, `confirm`
   and `recheck` run as they did.
 - **What Break 0.3.6 and before makes of it.** They read a hunt made by this version. They refuse a

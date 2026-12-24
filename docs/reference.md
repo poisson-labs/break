@@ -1163,9 +1163,12 @@ share.probability_kind                               # what selection.probabilit
 ```
 
 The condition is found by what it changes, never by its name. `not_in_mix` and `no_mix`, which is a
-hunt made by an older Break or with nothing to vary, have no weight: neither is a share of 0. A
-record of another hunt, of an arm the hunt does not hold, or with a change on a tool the hunt's
-settings do not list is refused with a `ValueError`.
+hunt made by an older Break or with nothing to vary, have no weight: neither is a share of 0. Every
+row the hunt stored is answered, by the settings it was made with and each it ran under since. A
+record that is not the hunt's is refused with a `ValueError` of one line: one with a part missing;
+one of another hunt, of a case or an arm the hunt does not hold, or of another stage than its arm;
+and one with a change on a tool none of those settings list or that each has `off`, or on a setting
+or a value none of them lists.
 
 ## Re-applying a condition around one run
 
