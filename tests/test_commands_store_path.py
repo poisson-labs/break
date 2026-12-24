@@ -11,7 +11,7 @@ finding rechecked. What is held here:
 - the path is one word of a shell, spaces and all;
 - a path that is one word is written `./store`: Trace's `--store` takes a folder or the name of a store `trace.toml`
   names, and a name never holds a slash;
-- a path that names no folder of this machine, and a line Break did not write, are printed as they are in the file;
+- a finding read on another machine has the store of the hunt it is read in;
 - **read by a program**, nothing moves: the finding's file, and under `--json` the `trace` of each finding and the
   `next` list, hold the full path;
 - the printed line, run as printed from the folder it was printed in, gives what the full command gives, from the Trace
@@ -41,7 +41,6 @@ from tests.commands_support import (
     MIXED,
     MIXED_CANDIDATES,
     MIXED_SETTINGS,
-    PROG,
     Project,
     child_env,
     cli,
@@ -279,7 +278,7 @@ def test_a_folder_that_opens_with_a_dash_is_not_read_as_an_option(tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
-# a line that names no folder here
+# a finding read on another machine
 # ---------------------------------------------------------------------------
 
 
@@ -288,27 +287,17 @@ def test_a_folder_that_opens_with_a_dash_is_not_read_as_an_option(tmp_path: Path
     "poisson-trace fix-check a b --store x",
     "poisson-trace fix-check a b",
     "poisson-trace fix-check a b --store",
+    "poisson-trace fix-check it's --store x",
 ])
-def test_a_line_whose_store_is_no_folder_of_this_machine_is_printed_as_the_file_holds_it(tmp_path: Path,
-                                                                                        trace: str) -> None:
-    """A finding can be committed and read on another machine, and its file can be edited."""
+def test_a_finding_read_on_another_machine_has_the_store_it_is_read_in(tmp_path: Path, trace: str) -> None:
     proj = finished(tmp_path)
     file = proj.hunt("desk-1") / "findings" / "1.toml"
     old = in_the_file(proj.hunt("desk-1"))
+    (line,) = trace_lines(cli(proj, "findings", "1"))
     text = file.read_text(encoding="utf-8")
     assert text.count(old) == 1, text
     file.write_text(text.replace(old, trace), encoding="utf-8")
     ran = cli(proj, "findings", "1")
     assert ran.exit == CODES["done"], ran
-    assert [line for line in nexts(ran) if shlex.split(line)[0] != PROG] == [trace], ran
-
-
-def test_a_line_a_shell_could_not_read_is_printed_as_it_is(tmp_path: Path) -> None:
-    proj = finished(tmp_path)
-    file = proj.hunt("desk-1") / "findings" / "1.toml"
-    old = in_the_file(proj.hunt("desk-1"))
-    text = file.read_text(encoding="utf-8")
-    file.write_text(text.replace(old, "poisson-trace fix-check it's --store x"), encoding="utf-8")
-    ran = cli(proj, "findings", "1")
-    assert ran.exit == CODES["done"], ran
-    assert "poisson-trace fix-check it's --store x" in nexts(ran), ran
+    assert trace_lines(ran) == [line], ran
+    assert json_document(cli(proj, "findings", "1", "--json"))["finding"]["trace"] == old

@@ -269,7 +269,8 @@ class Finding:
     seen in its arm and ``signals`` the three signals over it; ``judged_by`` is ``your check``
     when a failed run of its arm was judged by the user's own check, and ``break`` otherwise.
     ``flagged`` and ``left_out`` are Trace's. ``reference`` names its reference arm, ``replay``
-    is the command that replays it, and ``trace`` the Trace command for its full report."""
+    is the command that replays it, and ``trace`` the Trace command for its full report, or ``""``
+    where the hunt no longer holds the stage it was confirmed in."""
 
     number: int
     hunt: str
@@ -936,7 +937,7 @@ def _read_stages(hunt: Hunt) -> list[_Stage]:
             if stage.number != number or stage.repeats < 1 or not stage.cases or len(arms) < 2:
                 raise ValueError(number)
             stages.append(stage)
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
         raise HuntError(f'the confirm stages of the hunt "{hunt.name}" could not be read from '
                         f"its {_CONFIRM_FILE}") from None
     return stages
@@ -1113,6 +1114,26 @@ def _judge(hunt: Hunt, stage: _Stage, stored: _Stored) -> tuple[Tested, ...]:
     return tuple(tested)
 
 
+def _replay_command(hunt: Hunt, number: int) -> str:
+    return shlex.join(["poisson-break", "replay", str(number), "--hunt", hunt.name])
+
+
+def _trace_command(hunt: Hunt, finding: Finding) -> str:
+    """Trace's command for a finding's full report: its two arms, in the hunt's store, at the
+    ``max_difference`` its confirm stage was judged under. ``""`` where the hunt's stages cannot
+    be read or hold no such stage."""
+    try:
+        stages = _read_stages(hunt)
+    except HuntError:
+        return ""
+    for stage in stages:
+        control_run, *arms = (f"{hunt.name}-{word}" for word, _ in stage.arms)
+        if (stage.number == finding.stage and finding.control_arm == control_run
+                and finding.arm in arms):
+            return _shown_command(control_run, finding.arm, hunt.store, stage.max_difference)
+    return ""
+
+
 def _new_finding(hunt: Hunt, stage: _Stage, tested: Tested, number: int,
                  stored: _Stored) -> Finding:
     """A confirmed candidate as a finding: the tested candidate's numbers, and what its arm's
@@ -1137,7 +1158,7 @@ def _new_finding(hunt: Hunt, stage: _Stage, tested: Tested, number: int,
         q=stage.q, kinds=_read_only(kinds), signals=_read_only(counted),
         judged_by=judged_by, flagged=tested.flagged, left_out=tested.left_out,
         reference=f"{hunt.name}-reference-{number}",
-        replay=shlex.join(["poisson-break", "replay", str(number), "--hunt", hunt.name]),
+        replay=_replay_command(hunt, number),
         trace=_shown_command(control_run, tested.arm, hunt.store, stage.max_difference))
 
 
@@ -1423,7 +1444,8 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
         raise ConfirmError(f'finding {number} of the hunt "{hunt.name}" could not be read from '
                            f"{path.name}", reason="unknown finding") from None
     _own(hunt, finding)
-    return finding
+    return replace(finding, replay=_replay_command(hunt, number),
+                   trace=_trace_command(hunt, finding))
 
 
 def read_finding(hunt: Hunt, number: int) -> Finding:

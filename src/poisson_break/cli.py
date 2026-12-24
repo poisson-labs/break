@@ -170,12 +170,7 @@ def _trace_line(call: _Call, command: str) -> str:
     ``--json`` the command is left whole, so that a program can run it from any folder."""
     if call.args.json:
         return command
-    try:
-        words = shlex.split(command)
-    except ValueError:  # a finding's file edited into something a shell cannot read
-        return command
-    if "--store" not in words[:-1]:
-        return command
+    words = shlex.split(command)
     at = words.index("--store") + 1
     short = _from_here(Path(words[at]))
     if short is None:
@@ -1897,13 +1892,15 @@ def _one_finding(call: _Call, hunt: Any, finding: Any) -> look.Result:
         look.Row("arms", f"{finding.arm} against {finding.control_arm}"),
         look.Row("reference", finding.reference),
     )
-    replay = _ours(call.prog, "replay", str(finding.number), "--hunt", hunt.name)
+    nexts = [_ours(call.prog, "replay", str(finding.number), "--hunt", hunt.name)]
+    if finding.trace:
+        nexts.append(_trace_line(call, finding.trace))
     data = {"hunt": hunt.name,
-            "finding": {field.name: _plain(getattr(finding, field.name))
-                        for field in dataclasses.fields(finding)}}
+            "finding": {**{field.name: _plain(getattr(finding, field.name))
+                           for field in dataclasses.fields(finding)},
+                        "trace": finding.trace or None}}
     return look.Result("ok", f"finding {finding.number}: {finding.condition}", detail=detail,
-                       nexts=(replay, _trace_line(call, finding.trace)),
-                       schema=_schema("findings"), data=data)
+                       nexts=tuple(nexts), schema=_schema("findings"), data=data)
 
 
 def _plain(value: Any) -> Any:

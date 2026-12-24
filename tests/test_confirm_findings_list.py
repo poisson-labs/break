@@ -146,11 +146,11 @@ def test_a_stage_that_confirmed_nothing_gives_an_empty_tuple(tmp_path: Path, tra
 
 
 def test_a_missing_number_is_passed_over(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """With `1.toml` and `3.toml` on disk it hands back findings 1 and 3: finding 2 renumbered 3 by hand, its file
-    written through `write_finding`, and `2.toml` taken away."""
+    """With `1.toml` and `3.toml` on disk it hands back findings 1 and 3: finding 2 renumbered 3 by hand, with the
+    command that replays 3, its file written through `write_finding`, and `2.toml` taken away."""
     h, first, second = _two_stages(tmp_path, monkeypatch)
     folder = Path(h.folder) / "findings"
-    moved = dataclasses.replace(second.findings[0], number=3)
+    moved = dataclasses.replace(second.findings[0], number=3, replay="poisson-break replay 3 --hunt planted")
     confirm_module().write_finding(h, moved)
     (folder / "2.toml").unlink()
     found = read_findings(h)
