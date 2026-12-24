@@ -18,7 +18,7 @@ from tests.commands_support import (Project, cases, cli, errors, files_under, hu
                                     refused_once, store_runs, stored)
 from tests.commands_support import project as plain_project
 from tests.hunt_commit_support import CONFIRMED_CASES, CONFIRMED_SETTINGS, with_a_finding
-from tests.rate_support import (AGAIN, RATE, about, document_of, drawn, expected, hunt_file, module, project, rate, rows,
+from tests.rate_support import (AGAIN, RATE, WEIGHTS, about, document_of, drawn, expected, hunt_file, module, project, rate, rows,
                                 said, script)
 
 NOTHING_TO_VARY: dict[str, dict[str, Any]] = {
@@ -104,27 +104,51 @@ def test_bd49_a_new_hunt_is_refused_without_the_mix_it_would_keep(tmp_path: Path
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("how", ["gone", "a tool the settings do not name"])
-def test_bd50_a_hunt_that_is_there_needs_no_mix_file(tmp_path: Path, how: str) -> None:
-    """BD.50. Two copies of one hunt, one with its mix file as it was and one without: every command that reads it or
-    goes on with it prints and stores the same in both."""
-    whole = project(tmp_path / "whole", CONFIRMED_CASES, entry="tests.commands_targets:desk", **CONFIRMED_SETTINGS)
-    with_a_finding(whole)
-    spoiled = Project(folder=tmp_path / "spoiled" / "project", home=tmp_path / "spoiled" / "home",
-                      runs_log=tmp_path / "spoiled" / "runs.jsonl")
-    shutil.copytree(tmp_path / "whole", tmp_path / "spoiled")
-    spoil(spoiled, how)
-    before = hunt_file(whole, "desk-1")["distribution"]
+def test_bd50_a_hunt_that_is_there_needs_no_mix_file(tmp_path: Path) -> None:
+    """BD.50. One hunt gone on with twice from the same start, once with its mix file as it was and once without: every
+    command that reads it or goes on with it prints and stores the same both times. It is put back in the same folder,
+    since a finding's file and Trace's line name the store by its whole path."""
+    p = project(tmp_path, CONFIRMED_CASES, entry="tests.commands_targets:desk", **CONFIRMED_SETTINGS)
+    with_a_finding(p)
+    before = hunt_file(p, "desk-1")["distribution"]
     assert before is not None
+    start = tmp_path / "start"
+    shutil.copytree(p.folder, start)
+    assert not p.runs_log.exists(), "the runs made so far were made in this process, and noted nowhere"
 
-    for words in (("findings",), ("findings", "1"), ("replay", "1"), ("confirm",), ("recheck", "1", "--yes"),
-                  ("hunt", "--hunt", "desk-1", "--yes"), ("findings", "--hunt", "desk-1")):
-        there, here = cli(whole, *words), cli(spoiled, *words)
-        assert here.exit == there.exit == 0, here
-        assert (here.out, notes(here), errors(here)) == (there.out, notes(there), [])
-    assert spoiled.runs() == whole.runs() != []
-    assert store_runs(spoiled, "desk-1") == store_runs(whole, "desk-1")
-    assert hunt_file(spoiled, "desk-1")["distribution"] == before
+    def all_of_them() -> tuple[list[tuple[Any, ...]], list[dict[str, Any]], list[str]]:
+        said = []
+        for words in (("findings",), ("findings", "1"), ("replay", "1"), ("confirm",), ("recheck", "--yes"),
+                      ("findings", "--hunt", "desk-1")):
+            ran = cli(p, *words)
+            assert ran.exit == 0 and errors(ran) == [], ran
+            said.append((words, ran.out, notes(ran)))
+        return said, p.runs(), store_runs(p, "desk-1")
+
+    whole = all_of_them()
+    shutil.rmtree(p.folder)
+    shutil.copytree(start, p.folder)
+    p.runs_log.unlink()
+    spoil(p, "gone")
+    assert all_of_them() == whole
+    assert hunt_file(p, "desk-1")["distribution"] == before
+
+
+def test_bd50_a_stopped_hunt_goes_on_with_no_mix_file(tmp_path: Path) -> None:
+    """BD.50. `hunt --hunt`, on a hunt stopped in its search: the file it was made beside is gone, and it ends with the
+    rows of one that was never stopped."""
+    searches: dict[str, Any] = {"search": {"runs": 20, "control_repeats": 2, "cases_per_condition": 2}}
+    whole, stopped = project(tmp_path / "whole", **searches), project(tmp_path / "stopped", **searches)
+    script(stopped, stop=[7])
+    assert cli(whole, "hunt", "--yes").exit == 0 and cli(stopped, "hunt", "--yes").exit == 130
+    mix = hunt_file(stopped, "desk-1")["distribution"]
+    spoil(stopped, "gone")
+    ran = cli(stopped, "hunt", "--hunt", "desk-1", "--yes")
+    assert ran.exit == 0 and errors(ran) == [], ran
+    made = [sorted((row["meta"]["poisson_break"]["case"], row["meta"]["poisson_break"]["condition"]["name"],
+                    int(row["seed"])) for row in stored(p, "desk-1", "search")) for p in (whole, stopped)]
+    assert made[0] == made[1] != []
+    assert hunt_file(stopped, "desk-1")["distribution"] == mix == document_of(WEIGHTS)
 
 
 @pytest.mark.parametrize("how", SPOILED)
