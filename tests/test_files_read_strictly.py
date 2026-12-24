@@ -1,17 +1,23 @@
 """A file Break reads that holds something no reader takes is refused in one line, which shows none of the file.
 
-The files here are the settings, the log of proposals, a hunt's candidates, and the words `init` is given.
+The files here are the settings, the log of proposals, a hunt's candidates, its findings and its store, and the words
+`init` is given.
 """
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests.commands_support import WEAK_TO_ERROR, Project, cli, prepared, project, refused_once, settings_text
+from tests.commands_hunts import finished
+from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, files_under, prepared, project, refused_once,
+                                    settings_text)
 from tests.search_support import search
 
 DIGITS = "7" * (sys.get_int_max_str_digits() + 700)
@@ -91,3 +97,96 @@ def test_a_flag_that_cannot_be_read_is_refused(flag: str, held: str) -> None:
     with pytest.raises(SettingsError) as refused:
         settings_from_init_args(["--target", "a:b", flag, word])
     assert "\n" not in str(refused.value) and "set_int_max_str_digits" not in str(refused.value)
+
+
+# ---------------------------------------------------------------------------
+# a hunt's own folder
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def made(tmp_path_factory: pytest.TempPathFactory) -> Project:
+    """A finished hunt with one finding."""
+    return finished(tmp_path_factory.mktemp("made"))
+
+
+@pytest.fixture
+def copied(made: Project, tmp_path: Path) -> Project:
+    shutil.copytree(made.folder.parent, tmp_path / "copy", symlinks=True)
+    return Project(folder=tmp_path / "copy" / "project", home=made.home, runs_log=tmp_path / "copy" / "runs.jsonl")
+
+
+OPENING = [("findings",), ("findings", "1"), ("hunt", "--hunt", "desk-1", "--yes"), ("hunt", "--hunt", "desk-1", "--dry-run"),
+           ("confirm", "--yes"), ("confirm", "--dry-run"), ("replay", "1"), ("recheck", "--yes")]
+
+
+def _moved_out(p: Project, tmp_path: Path, part: str) -> None:
+    inside = p.hunt("desk-1") / "store" / part
+    inside.rename(tmp_path / "kept")
+    inside.symlink_to(tmp_path / "kept")
+
+
+@pytest.mark.parametrize("part", ["", "desk-1-control"], ids=["whole", "a part"])
+def test_a_hunt_s_store_is_checked_when_the_hunt_is_opened(copied: Project, tmp_path: Path, part: str) -> None:
+    _moved_out(copied, tmp_path, part)
+    held, ran = sorted(files_under(tmp_path / "kept")), len(copied.runs())
+    for words in OPENING:
+        said = refused_once(cli(copied, *words), 1)
+        _one_line_of_ours(said)
+        assert '"desk-1"' in said and "outside" in said, (words, said)
+    assert (sorted(files_under(tmp_path / "kept")), len(copied.runs())) == (held, ran)
+
+
+@pytest.mark.parametrize("which", ["the hunt's folder", "the runs folder", "the store, to a place inside"])
+def test_a_hunt_kept_elsewhere_whole_is_opened_as_ever(copied: Project, tmp_path: Path, which: str) -> None:
+    folder = copied.hunt("desk-1")
+    kept = tmp_path / "kept"
+    if which == "the hunt's folder":
+        folder.rename(kept)
+        folder.symlink_to(kept)
+    elif which == "the runs folder":
+        folder.parent.rename(kept)
+        folder.parent.symlink_to(kept)
+    else:
+        (folder / "store").rename(folder / "own")
+        (folder / "store").symlink_to("own")
+    for words in OPENING[:6]:
+        assert cli(copied, *words).exit == 0, words
+
+
+def _put_in_its_place(path: Path, how: str) -> None:
+    path.unlink()
+    if how == "one":
+        os.mkfifo(path)
+    elif how == "two":
+        path.symlink_to(os.devnull)
+    else:
+        path.mkdir()
+
+
+KINDS = ["one", "two", "three"]
+
+
+@pytest.mark.parametrize("how", KINDS)
+def test_a_finding_s_file_is_checked_when_it_is_read(copied: Project, how: str) -> None:
+    _put_in_its_place(copied.hunt("desk-1") / "findings" / "1.toml", how)
+    for words in (("findings",), ("findings", "1"), ("replay", "1"), ("recheck", "--yes")):
+        _one_line_of_ours(refused_once(cli(copied, *words, timeout=60), 1))
+
+
+@pytest.mark.parametrize("how", KINDS)
+def test_a_finding_chosen_by_its_file_is_checked_when_it_is_read(copied: Project, how: str) -> None:
+    path = copied.hunt("desk-1") / "findings" / "1.toml"
+    _put_in_its_place(path, how)
+    code = ("import sys; from poisson_break.reapply import chosen\n"
+            "try: chosen(sys.argv[1])\nexcept ValueError as wrong: print(wrong)")
+    ran = subprocess.run([sys.executable, "-c", code, str(path)], env=child_env(copied), capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stderr
+    _one_line_of_ours(ran.stdout.strip().replace(str(path), "1.toml"))
+
+
+def test_a_finding_kept_elsewhere_is_read_as_ever(copied: Project, tmp_path: Path) -> None:
+    path = copied.hunt("desk-1") / "findings" / "1.toml"
+    path.rename(tmp_path / "1.toml")
+    path.symlink_to(tmp_path / "1.toml")
+    assert cli(copied, "findings", "1").exit == 0

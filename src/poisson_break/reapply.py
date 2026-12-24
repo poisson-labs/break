@@ -676,6 +676,8 @@ def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, st
     number from 1, a hunt's name, an arm that is one plain name beginning with that hunt's, case
     ids that are not empty and not repeated, and a judged_by that is not empty."""
     try:
+        if path.exists() and not path.is_file():
+            raise ValueError("it is not a plain file")
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise _unreadable(path, "is not there: there is no such file") from None
@@ -739,8 +741,9 @@ def _beside_its_hunt(path: Path, number: int, hunt: str) -> Path | None:
 
 
 def _leads_outside(folder: Path, where: Path, arm: str) -> bool:
-    """Whether the store, or a part of the arm's run in it, is a link out of the hunt's folder. A
-    hunt's folder that is itself reached by a link is where that link leads."""
+    """Whether the store, or a part of the arm's run in it, is a link out of the hunt's folder;
+    with no arm named, a part of any run in it. A hunt's folder that is itself reached by a link
+    is where that link leads."""
     inside = Path(os.path.realpath(folder))
     parts = [where, where / arm]
     for at, folders, files in os.walk(where / arm):

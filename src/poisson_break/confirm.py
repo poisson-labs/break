@@ -1424,6 +1424,8 @@ def write_finding(hunt: Hunt, finding: Finding) -> Path:
 def _read_finding_file(hunt: Hunt, number: int) -> Finding:
     path = _finding_path(hunt, number)
     try:
+        if path.exists() and not path.is_file():
+            raise ValueError("not a plain file")
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise ConfirmError(f'the hunt "{hunt.name}" has no finding {number}',
