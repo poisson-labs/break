@@ -917,6 +917,7 @@ def _commit_reading() -> dict[str, Any]:
     env = {key: value for key, value in os.environ.items() if key not in _GIT_ELSEWHERE}
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["LC_ALL"] = "C"  # so that git says in English that there is no repository
 
     def run(*words: str) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(
@@ -927,6 +928,9 @@ def _commit_reading() -> dict[str, Any]:
     try:
         inside = run("rev-parse", "--is-inside-work-tree")
         if inside.returncode < 0:
+            return _no_commit("git failed")
+        if inside.returncode != 0 and b"not a git repository" not in inside.stderr.lower():
+            # There is one, and git does not answer about it: one it does not trust, say.
             return _no_commit("git failed")
         if inside.returncode != 0 or inside.stdout.strip() != b"true":
             return _no_commit("not a git repository")

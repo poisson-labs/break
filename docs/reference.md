@@ -599,7 +599,8 @@ A detached `HEAD` is the commit checked out. When there is no commit to name, `s
 are `null` and `why_not` says why: "not a git repository" for a folder in no repository,
 "no commit yet" for a repository before its first commit, "git not found" when no git is on
 the path or it cannot be started, and "git failed" when git did not answer within ten seconds
-or answered something else. Git is optional: a hunt never stops, refuses or prints a line for
+or answered something else, as it does in a repository another user owns that it has not been told
+to trust. Git is optional: a hunt never stops, refuses or prints a line for
 want of it, and its own error output is dropped. Break runs only `rev-parse` and `status`, with
 no prompt and no network, and writes nothing into the repository. `commit` is written once,
 when the hunt is made. A hunt opened again reads the commit once, before its first run, and
