@@ -33,6 +33,8 @@ cannot be held because no run gives a token count (``no token count``), the time
 classed (``refused``), or a tool the control saw that the way in did not list (``tools``).
 The tenth is judged over the runs this opening of the hunt has stored in the arm, once it has
 stored ten, so a hunt opened again after the cause is mended goes on from where it stopped.
+An arm of fewer can end first: ``check_counted`` stops at one that has ended with none of its
+runs counted, for whoever reads a result from it.
 Ctrl-C passes through as it is. ``HuntError`` is this module's own refusal, before any run.
 
 **What a run costs.** Its tokens in and out at the settings' two prices. A side priced at 0
@@ -174,6 +176,7 @@ __all__ = [
     "check_vary",
     "check_loads",
     "check_control",
+    "check_counted",
     "load_target",
     "Limits",
     "ToolInfo",
@@ -220,6 +223,9 @@ _GIT_ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"
 _COMMIT_ID = re.compile(rb"([0-9a-f]{40}|[0-9a-f]{64})\n?")
 
 _BUDGETED = ("control", "search", "shrink")
+# The stages whose arms a hunt has one of, for good. A recheck is numbered on, and a finding
+# stands without its reference arm.
+_NOT_NUMBERED_ON = ("control", "confirm")
 _HUNT_FILE = "hunt.json"
 _CANDIDATES_FILE = "candidates.json"
 _RATE_FILE = "rate.json"
@@ -274,12 +280,14 @@ class HuntStopped(Exception):
     ``not counted``, how many of the rows this opening of the hunt stored in that run were not
     counted: all of the run's, in a hunt opened once. ``cause`` is the refusal itself, for the
     reason ``refused``. ``tools`` names the tools the control saw called that the way in did
-    not list, for the reason ``tools``. A rate stops for the reasons ``dollars``, ``no token
-    count``, ``hours`` and ``refused``."""
+    not list, for the reason ``tools``. ``final`` is whether the same hunt, opened again, would
+    stop there again with nothing run: an arm that is run once in a hunt is full, and none of its
+    runs was counted. A rate stops for the reasons ``dollars``, ``no token count``, ``hours`` and
+    ``refused``."""
 
     def __init__(self, message: str, *, reason: str, arm: str, kept: int,
                  count: int | None = None, cause: BaseException | None = None,
-                 tools: Sequence[str] = ()) -> None:
+                 tools: Sequence[str] = (), final: bool = False) -> None:
         super().__init__(" ".join(str(message).split()))
         self.reason = reason
         self.arm = arm
@@ -287,6 +295,7 @@ class HuntStopped(Exception):
         self.count = count
         self.cause = cause
         self.tools = tuple(tools)
+        self.final = final
 
 
 class HoldsARate(HuntError):
@@ -705,6 +714,12 @@ class Hunt:
             store = Store(self.store)
         return tuple(kept.row(kept.condition)
                      for kept in _rows_of(self, store, f"{self.name}-{arm}"))
+
+    def none_counted(self, arm: str) -> bool:
+        """Whether the hunt's store holds runs of one arm, by its word, and none of them was
+        counted. It runs nothing and writes nothing."""
+        rows = self.rows(arm)
+        return bool(rows) and all(row.outcome == _NOT_COUNTED for row in rows)
 
 
 def _fails_table(settings: Settings) -> Mapping[str, Any]:
@@ -1782,7 +1797,7 @@ def _salt(hunt: Hunt, word: str) -> str:
 
 def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None = None,
           judged: int | None = None, cause: BaseException | None = None,
-          tools: Sequence[str] = (), silent: str = "") -> HuntStopped:
+          tools: Sequence[str] = (), silent: str = "", final: bool = False) -> HuntStopped:
     settings = hunt.settings
     if hunt.kind == _RATE:
         return _rate_stop(hunt, reason, run_id, kept, cause=cause)
@@ -1804,7 +1819,7 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
                "(limits.hours)")
     elif reason == _NOT_COUNTED and judged == kept:
         why = f"{count} of the {_plural(kept, 'run')} of {run_id} could not be counted{last}"
-        held = "they are kept"
+        held = "it is kept" if kept == 1 else "they are kept"
     elif reason == _NOT_COUNTED:
         why = (f"{count} of the {judged} runs stored in {run_id} since the hunt was opened "
                f"could not be counted{last}")
@@ -1815,7 +1830,7 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
         why = (f"the agent called {_listed([_shown(tool) for tool in tools])}, which its way in "
                "did not list")
     return HuntStopped(f"{why}: {held}", reason=reason, arm=run_id, kept=kept, count=count,
-                       cause=cause, tools=tools)
+                       cause=cause, tools=tools, final=final)
 
 
 def _rate_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *,
@@ -1943,7 +1958,9 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
         if on_progress is not None:
             on_progress(done, total)
         if draws is None and since[0] >= 10 and since[1] * 10 > since[0]:
-            raise _stop(hunt, _NOT_COUNTED, run_id, stored, count=since[1], judged=since[0])
+            raise _stop(hunt, _NOT_COUNTED, run_id, stored, count=since[1], judged=since[0],
+                        final=stage in _NOT_NUMBERED_ON and done == total
+                        and lost == stored)
     return out
 
 
@@ -2118,6 +2135,18 @@ def check_control(hunt: Hunt) -> None:
     run, and a hunt with no control yet passes."""
     hunt = _of(hunt)
     _hold_as_made(hunt, "control", _control_about(hunt))
+
+
+def check_counted(hunt: Hunt, arm: str) -> None:
+    """Stop at an arm, by its word, that has ended with runs stored and none of them counted:
+    ``HuntStopped`` for ``not counted``, in the line a stage stops with once more than a tenth
+    were not. Nothing can be read from such an arm, and a run it holds is not made again. An arm
+    with a run that counted passes, and so does one with no run. Nothing is run."""
+    hunt = _of(hunt)
+    if hunt.none_counted(arm):
+        kept = len(hunt.rows(arm))
+        raise _stop(hunt, _NOT_COUNTED, f"{hunt.name}-{arm}", kept, count=kept, judged=kept,
+                    final=arm.split("-", 1)[0] in (*_NOT_NUMBERED_ON, *SEARCH_STAGES))
 
 
 def _control_about(hunt: Hunt) -> dict[str, Any]:

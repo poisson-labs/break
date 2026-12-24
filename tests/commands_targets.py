@@ -28,8 +28,9 @@ A run that fails reports the outcome `unresolved`, which the settings list as fa
 environment is the agent mended: no run fails at all, so a recheck sees it fail less and a replay sees it not fail; and
 `BREAK_TEST_WEAK=<share>` is the agent changed so that its weakness fails that share of runs, so a recheck can see it
 fail more. `BREAK_TEST_BROKEN=1` is a way in gone wrong: the target hands back something that is no episode, so the run
-stops as Break's own failure and is not counted. `old_desk` is the
-agent before it was mended, whatever the environment says, for `recheck --old`.
+stops as Break's own failure and is not counted; `BREAK_TEST_BROKEN_RUNS=<a>-<b>` is that for the runs that are lines
+`a` to `b` of the runs log alone. `old_desk` is the agent before it was mended, whatever the environment says, for
+`recheck --old`.
 
 No model, no framework.
 """
@@ -93,6 +94,16 @@ def _hold(log: str) -> None:
     raise RuntimeError("the held run was never interrupted")
 
 
+def _broken() -> bool:
+    """Whether the way in is wrong for the run just written to the runs log."""
+    at, log = os.environ.get("BREAK_TEST_BROKEN_RUNS"), os.environ.get("BREAK_TEST_RUNS_LOG")
+    if not at or not log:
+        return os.environ.get("BREAK_TEST_BROKEN") == "1"
+    first, last = at.split("-")
+    with open(log, encoding="utf-8") as lines:
+        return int(first) <= sum(1 for line in lines if line.strip()) <= int(last)
+
+
 def _act(cfg: Mapping[str, Any], seed: int, *, mended: bool) -> Episode:
     ident = str(cfg.get("id"))
     if cfg.get("nap"):
@@ -117,7 +128,7 @@ def _act(cfg: Mapping[str, Any], seed: int, *, mended: bool) -> Episode:
         share = 0.0
     if mended:
         share = 0.0
-    if os.environ.get("BREAK_TEST_BROKEN") == "1":
+    if _broken():
         return NOT_AN_EPISODE  # type: ignore[return-value]
     failed = draw(seed, ident) < share
     outcome = str(cfg["outcome"]) if "outcome" in cfg else (FAILING if failed else "done")

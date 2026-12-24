@@ -670,6 +670,17 @@ not stored, so that it is made once the tool has a line. The tenth is judged ove
 stored since the hunt was opened, so once the cause is mended, opening the hunt again goes on
 from where it stopped, with the runs not counted kept as they are.
 
+**An arm with no run counted.** An arm of fewer than ten runs ends before the tenth is judged. One
+that ends with none of its runs counted stops `hunt`, `confirm` and `recheck` where it ends, in the
+same line and with exit 3, since nothing can be read from it: it is never `nothing found` or
+`nothing confirmed`. All its runs are made, so going on with the hunt would not make them again.
+Once the cause is mended, the `next:` line of `hunt` and `confirm` starts a new hunt, and `recheck`
+begins its next one. A finding's reference arm is the exception: the finding is written by then
+and stands, so the `next:` line gives the stage's answer. An arm with even one run counted is
+judged as any other. In a program of your own, `control` and `run_arm` hand such an arm back as it
+is, `check_counted(hunt, arm)` stops at it, and `HuntStopped.final` is true where the same hunt
+would stop there again.
+
 **A run with no token count.** A run that crashed, hung or was cut off gives no count, and some
 agents give none at all. A count is a number for both `tokens_in` and `tokens_out`, whatever
 library's number it is; one side alone, or text, is not one. The exception is a side priced at
@@ -929,7 +940,8 @@ is two of Trace's counts divided, and that is all the arithmetic in the module.
 
 `no_outcome` names the cases with no run that has an outcome in one of the two arms, read from
 the stored rows, beside Trace's own count of what it left out (`left_out`). An arm in which more
-than a tenth of the runs were not counted stops the stage, as it stops any arm.
+than a tenth of the runs were not counted stops the stage, as it stops any arm, and so does one
+that ends with no run counted.
 
 **Asking again.** `confirm(hunt, repeats=N)` after a *too small to tell* is a new confirm stage
 of only the candidates the latest stage called *too small to tell*, with its own control arm

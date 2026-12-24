@@ -214,6 +214,16 @@
   `shown`, and `InstrumentError` gains `kept`, for a way in of your own.
 - **An error that cannot give its own text no longer ends the hunt.** A check that raised one was
   an unexpected failure inside Break (exit 3); its run is now one that was not counted.
+- **A stage with no counted run is never a result (#116).** Break stops when more than a tenth of a
+  stage's runs could not be counted, and looks for it from ten runs on. Three cases at three repeats
+  are nine, so when none of them counted, because your own check raised for instance, `hunt` printed
+  `nothing found` and `confirm` printed `nothing confirmed`, both exit 0. Such a stage now stops
+  `hunt`, `confirm` and `recheck` where it ends, exit 3, with how many runs could not be counted and
+  why the last one could not. Its runs are all made, and the same hunt does not make them again:
+  with the cause mended, the `next:` line starts a new hunt, or the next recheck. A finding whose
+  reference runs end so stands, and there the `next:` line gives the answer. A stage with even one
+  run counted is judged as before. `HuntStopped` gains `final`, `Hunt` gains `none_counted`, and
+  `poisson_break.hunt` gains `check_counted`.
 - **A stand-in's module that exits is refused (#102).** When the module a `stand_in` names called
   `sys.exit()` as it was imported, `doctor` and `hunt` printed nothing and ended with that
   module's exit code, so with `sys.exit(0)` a CI step on `doctor` passed though nothing was

@@ -197,11 +197,13 @@ GAPS = Scenario(
     candidates=(on("error"),),
 )
 
-# A candidate Trace cannot compare: under `timeout` no case has an outcome. An arm of more than nine runs with none
-# counted is stopped by the runs module's tenth first, so this arm has four: two cases, two repeats.
+# A candidate Trace cannot compare: k1 has an outcome in the control and none under `timeout`, and k2 the other way
+# round, so no case has one in both arms. An arm with no outcome at all stops the stage where it ends. More than a tenth
+# not counted stops an arm from its tenth run on, so these have four: two cases, two repeats.
 DEAD = Scenario(
     name="dead",
-    cases=cases(2, rate=0.5, weak=0.9, weak_to=["error"], dead_to=["timeout"]),
+    cases=cases(1, rate=0.5, weak=1.0, weak_to=["error"], dead_to=["timeout"])
+    + cases(1, first=2, rate=0.5, weak=1.0, weak_to=["error"], dead_to=[None]),
     candidates=(on("timeout"), on("error")),
     confirm={"repeats": 2},
 )

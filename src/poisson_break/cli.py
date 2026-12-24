@@ -748,12 +748,12 @@ def _stopped(call: _Call, settings: Settings, hunt: Any, stop: Any, verb: str,
              resume: str) -> look.Stopped:
     """A stage that stopped short, as a result: the runs module's own line, then, for a tool
     nobody classed, the ``init`` command that classes it off, then the command that goes on
-    with the same hunt; exit 3."""
+    with the same hunt, or with a new one where the same would stop there again; exit 3."""
     nexts: list[str] = []
     tools = _unclassed(stop)
     if tools:
         nexts.append(_classing_line(call, settings, hunt.cases, tools))
-    nexts.append(resume)
+    nexts.append(_ours(call.prog, "hunt") if getattr(stop, "final", False) else resume)
     data: dict[str, Any] = {"hunt": hunt.name, "reason": str(getattr(stop, "reason", "")),
                             "arm": str(getattr(stop, "arm", "")),
                             "kept": int(getattr(stop, "kept", 0)), "unclassed": tools}
@@ -980,7 +980,13 @@ def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int
 
 
 def _hunt(call: _Call) -> int:
-    from poisson_break.hunt import HuntStopped, check_control, control, mix_in_force
+    from poisson_break.hunt import (
+        HuntStopped,
+        check_control,
+        check_counted,
+        control,
+        mix_in_force,
+    )
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -1089,6 +1095,7 @@ def _hunt(call: _Call) -> int:
         bar, tell = _progress("control", plan.control_runs)
         with bar:
             summary = control(hunt, on_progress=tell)
+        check_counted(hunt, "control")
         if summary.high_base_rate and summary.rate is not None:
             look.note(f"the agent fails {look.fmt_rate(summary.rate)} of its control runs: a "
                       "search can at best find failures about twice as fast as chance here, "
@@ -1189,7 +1196,7 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     back, and each row the hunt holds is handed back rather than made again. The settings may
     have changed since the log was written, so a run it lists and the store lacks is made only
     where they still allow its condition, and where the runs they give the search pay for it."""
-    from poisson_break.hunt import run_search
+    from poisson_break.hunt import check_counted, run_search
     from poisson_break.search import (
         SearchError,
         Seen,
@@ -1253,6 +1260,7 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
                              log=hunt.proposals, reserve=hunt.reserve)
     if stage.stopped is not None:
         raise stage.stopped
+    check_counted(hunt, "search")
     if stage.out_of_runs and not search_rows:
         raise _searched_nothing(settings, hunt, len(summary.rows))
     return stage.seen
@@ -1291,7 +1299,7 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
     run is made, and what was left out is worked out from the runs the hunt holds. In a hunt
     that has not ended, a run under a change the settings now rule out is not made: a candidate
     that holds one stays as it was found."""
-    from poisson_break.hunt import run_search
+    from poisson_break.hunt import check_counted, run_search
     from poisson_break.search import LogEntry, SearchError, score, shrink
 
     first_seen: dict[Condition, int] = {}
@@ -1363,6 +1371,7 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
             if smallest not in found:
                 found.append(smallest)
             tell(len(found), len(scored))
+    check_counted(hunt, "shrink")
     shrink_rows.extend(held.values())
     return found, [one for one in failed[most:] if one not in found]
 
@@ -1568,6 +1577,8 @@ def _confirm(call: _Call) -> int:
                                nexts=(resume,))
         try:
             judged = confirm(hunt)  # a finished stage asked again runs nothing
+        except HuntStopped as stop:
+            raise _stopped(call, settings, hunt, stop, "confirm", resume) from None
         except _refusals() as wrong:
             raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
         small = [one for one in judged.tested if one.verdict == "too small to tell"]
@@ -1590,6 +1601,8 @@ def _confirm(call: _Call) -> int:
         # a stage with nothing left to run or write: its answer again, with no plan and no question
         try:
             answered = finished_stage(hunt)
+        except HuntStopped as stop:
+            raise _stopped(call, settings, hunt, stop, "confirm", resume) from None
         except _refusals() as wrong:
             raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
         if answered is not None:
@@ -1963,7 +1976,8 @@ def _recheck_left(hunt: Any, findings: Sequence[Any]) -> tuple[int, int, bool] |
     """A recheck that stopped short, if the store holds one: its number, the runs it has left
     over these findings, and whether it was begun with the old agent beside the new one, read
     from the arms the runs module says the store holds. The confirm module finishes such a
-    recheck before it begins another."""
+    recheck before it begins another, but for one that stopped at an arm with none of its runs
+    counted, which is over."""
     held = hunt.stored()
     number = max(_recheck_numbers(held), default=0)
     if not number:
@@ -1974,9 +1988,11 @@ def _recheck_left(hunt: Any, findings: Sequence[Any]) -> tuple[int, int, bool] |
     for finding in findings:
         cells = len(finding.cases) * finding.repeats
         now = f"{prefix}{finding.number}"
-        left += max(cells - held.get(now, 0), 0)
-        if with_old:
-            left += max(cells - held.get(f"{now}-old", 0), 0)
+        for word in (f"{now}-old", now) if with_old else (now,):
+            if held.get(word, 0) < cells:
+                left += cells - held.get(word, 0)
+            elif hunt.none_counted(word):
+                return None
     return (number, left, with_old) if left else None
 
 

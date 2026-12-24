@@ -375,6 +375,40 @@ def test_a_stage_of_fewer_than_ten_runs_is_not_stopped_by_this_rule(tmp_path: Pa
     assert (summary.runs, summary.not_counted, target.runs) == (5, 5, 5)
 
 
+def test_an_arm_that_ended_with_no_run_counted_is_stopped_at_by_whoever_asks(tmp_path: Path) -> None:
+    """`check_counted`, on what the store holds: it passes an arm with no run and one with a run that counted, and runs
+    nothing. The hunt opened again on it stops there again, which is `final`."""
+    h, target = control_of(tmp_path, broken(1, 2, 3, 4, 5, of=5))
+    hunt().check_counted(h, "control")
+    hunt().control(h)
+    assert h.none_counted("control") and not h.none_counted("search")
+    stop = stopped(lambda: hunt().check_counted(h, "control"))
+    assert (stop.reason, stop.arm, stop.kept, stop.count) == ("not counted", f"{h.name}-control", 5, 5)
+    assert stop.final and target.runs == 5
+    one, _ = control_of(tmp_path / "one", broken(1, 2, 3, 4, of=5))
+    hunt().control(one)
+    assert not one.none_counted("control")
+    hunt().check_counted(one, "control")
+
+
+@pytest.mark.parametrize(("places", "of", "final"), [(range(1, 11), 10, True), (range(1, 11), 11, False),
+                                                     (range(2, 11), 10, False)],
+                         ids=["every run of a full arm", "a run left to make", "one that counted"])
+def test_the_tenths_stop_is_final_only_where_the_arm_is_full_and_none_counted(tmp_path: Path, places: Any, of: int,
+                                                                              final: bool) -> None:
+    h, _ = control_of(tmp_path, broken(*places, of=of))
+    stop = stopped(lambda: hunt().control(h))
+    assert (stop.reason, stop.kept, stop.final) == ("not counted", 10, final)
+
+
+def test_an_arm_numbered_on_is_no_final_stop(tmp_path: Path) -> None:
+    """A recheck is begun again under the next number, and a finding stands without its reference arm."""
+    h = open_new(root(tmp_path), cases=broken(1, 2, of=2))
+    for arm, final in (("confirm-1", True), ("reference-1", False), ("recheck-1-1", False)):
+        hunt().run_arm(h, arm, ["k01", "k02"], "", repeats=1)
+        assert stopped(lambda arm=arm: hunt().check_counted(h, arm)).final is final
+
+
 def test_the_share_is_the_stages_over_every_call_that_added_to_it(tmp_path: Path) -> None:
     """Judged on its stored runs. A search grows batch by batch; nine runs with two dead do not stop it, and the
     tenth run, in a later batch, does."""
