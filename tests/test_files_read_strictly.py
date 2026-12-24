@@ -242,3 +242,13 @@ def test_a_rate_kept_elsewhere_whole_is_opened_as_ever(rate_copied: Project, tmp
     folder.symlink_to(tmp_path / "kept")
     for words in RATE_OPENING:
         assert cli(rate_copied, *words).exit == 0, words
+
+
+@pytest.mark.parametrize("held", [*HELD.values(), "{"], ids=[*HELD, "a broken line"])
+def test_a_rate_s_file_is_checked_when_it_is_read(rate_copied: Project, held: str) -> None:
+    path = rate_copied.hunt(RATE) / "rate.json"
+    path.write_text(path.read_text(encoding="utf-8").replace('"draws": 50', f'"draws": {held}'), encoding="utf-8")
+    for words in RATE_OPENING:
+        said = refused_once(cli(rate_copied, *words), 1)
+        _one_line_of_ours(said)
+        assert said.endswith("(ValueError: it is not as Break writes it)"), said

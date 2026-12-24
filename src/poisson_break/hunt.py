@@ -2505,7 +2505,11 @@ def read_rate(settings: Settings, name: str) -> Rate:
 def _rate_file(folder: Path, name: str, data: Mapping[str, Any]) -> dict[str, Any]:
     """A rate's own file, held to its shape and to the ``hunt.json`` beside it."""
     try:
-        about = json.loads((folder / _RATE_FILE).read_text(encoding="utf-8"))
+        text = (folder / _RATE_FILE).read_text(encoding="utf-8")
+        try:
+            about = json.loads(text)
+        except (ValueError, RecursionError):
+            raise ValueError("it is not as Break writes it") from None
         whole = all(type(about[key]) is int and about[key] >= least for key, least in
                     (("number", 1), ("draws", 1), ("cases", 1), ("seed", 0)))
         ended = about["state"] != "unfinished"
