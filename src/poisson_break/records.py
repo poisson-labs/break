@@ -46,8 +46,10 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
+from pathlib import Path
 from typing import Any, ClassVar, TypeVar
 
 __all__ = [
@@ -350,3 +352,14 @@ class RunRecord(_Record):
             raise RecordError("calls is not a tuple of Call")
         _one_of("judged_by", self.judged_by, JUDGED_BY)
         _text("target_outcome", self.target_outcome, none=True)
+
+
+def _leads_outside(folder: Path, where: Path, arm: str) -> bool:
+    """Whether the store, or a part of the arm's run in it, is a link out of the hunt's folder;
+    with no arm named, a part of any run in it. A hunt's folder that is itself reached by a link
+    is where that link leads."""
+    inside = Path(os.path.realpath(folder))
+    parts = [where, where / arm]
+    for at, folders, files in os.walk(where / arm):
+        parts += [Path(at) / name for name in (*folders, *files)]
+    return not all(Path(os.path.realpath(part)).is_relative_to(inside) for part in parts)

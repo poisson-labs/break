@@ -93,7 +93,7 @@ from poisson_break.apply import tool_lines as _tool_lines
 from poisson_break.changes import CATALOG, ChangeError, Condition, marker, parse
 from poisson_break.changes import name as _name_of
 from poisson_break.changes import pieces as _pieces
-from poisson_break.records import Applied, Call
+from poisson_break.records import Applied, Call, _leads_outside
 from poisson_break.settings import Settings, SettingsError, ToolLine
 from poisson_break.settings import load as _load_settings
 
@@ -676,7 +676,7 @@ def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, st
     number from 1, a hunt's name, an arm that is one plain name beginning with that hunt's, case
     ids that are not empty and not repeated, and a judged_by that is not empty."""
     try:
-        if path.exists() and not path.is_file():
+        if path.exists() and not path.is_file() and not path.is_dir():
             raise ValueError("it is not a plain file")
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -738,17 +738,6 @@ def _beside_its_hunt(path: Path, number: int, hunt: str) -> Path | None:
             or about.get("name") != hunt):
         return None
     return folder
-
-
-def _leads_outside(folder: Path, where: Path, arm: str) -> bool:
-    """Whether the store, or a part of the arm's run in it, is a link out of the hunt's folder;
-    with no arm named, a part of any run in it. A hunt's folder that is itself reached by a link
-    is where that link leads."""
-    inside = Path(os.path.realpath(folder))
-    parts = [where, where / arm]
-    for at, folders, files in os.walk(where / arm):
-        parts += [Path(at) / name for name in (*folders, *files)]
-    return not all(Path(os.path.realpath(part)).is_relative_to(inside) for part in parts)
 
 
 def _arm_rows(path: Path, folder: Path, hunt: str, arm: str) -> list[tuple[str, int, str | None]]:

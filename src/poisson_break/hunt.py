@@ -126,7 +126,6 @@ from poisson_break.checks import _check as _load_check
 from poisson_break.checks import judge, signals, watch
 from poisson_break.distribution import MixError
 from poisson_break.interfaces import TARGET_INTERFACE_VERSION, Capabilities, Target
-from poisson_break.reapply import _leads_outside
 from poisson_break.search import Allowed, _outside
 from poisson_break.search import allowed as _allowed
 from poisson_break.settings import (
@@ -175,6 +174,7 @@ __all__ = [
     "WAYS_IN",
     "way_in_can",
     "check_vary",
+    "check_changes",
     "check_loads",
     "check_control",
     "check_counted",
@@ -1174,7 +1174,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
         if not folder.is_dir():
             raise HuntError(f'there is no hunt named "{name}" in "{root}"')
         data = _read_file(folder)
-        if _leads_outside(folder, folder / "store", ""):
+        if records._leads_outside(folder, folder / "store", ""):
             raise HuntError(f'the store of the hunt "{name}" leads outside the hunt\'s folder')
         _same_hunt(data, settings, ids, name)
         plan = _plan_made(settings, cases=len(held),

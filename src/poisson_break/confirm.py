@@ -102,7 +102,7 @@ from poisson_break.hunt import (
     open_hunt,
     run_arm,
 )
-from poisson_break.reapply import _RUN_NAME, _leads_outside
+from poisson_break.reapply import _RUN_NAME
 from poisson_break.settings import Settings, _key_text, _quoted, plan_confirm
 
 __all__ = [
@@ -127,6 +127,8 @@ __all__ = [
     "Replayed",
     "recheck",
     "Rechecked",
+    "planned_recheck",
+    "PlannedRecheck",
     "ask_trace",
     "trace_installed",
 ]
@@ -1424,7 +1426,7 @@ def write_finding(hunt: Hunt, finding: Finding) -> Path:
 def _read_finding_file(hunt: Hunt, number: int) -> Finding:
     path = _finding_path(hunt, number)
     try:
-        if path.exists() and not path.is_file():
+        if path.exists() and not path.is_file() and not path.is_dir():
             raise ValueError("not a plain file")
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -1553,7 +1555,7 @@ def reference(hunt: Hunt, *,
 
 def _inside(hunt: Hunt, finding: Finding, run: str) -> None:
     """Refuse a finding whose run in the store is not in the hunt's folder."""
-    if _leads_outside(hunt.folder, hunt.store, run):
+    if records._leads_outside(hunt.folder, hunt.store, run):
         raise ConfirmError(f"finding {finding.number} cannot be run again: the store of the hunt "
                            f'"{hunt.name}" leads outside the hunt\'s folder',
                            reason="unknown finding")
@@ -1623,7 +1625,7 @@ def _rechecks(hunt: Hunt, stored: _Stored) -> dict[int, set[str]]:
 
 
 @dataclass(frozen=True, kw_only=True)
-class _Planned:
+class PlannedRecheck:
     """What a recheck would do with the hunt as it is: its ``number``; whether it finishes the
     one that stopped short (``goes_on``) or begins another; whether the old agent runs beside
     the new one (``beside_old``); the ``findings`` it runs; ``left_out``, each finding it cannot
@@ -1642,15 +1644,15 @@ class _Planned:
         return (f"{now}-old", now) if self.beside_old else (now,)
 
 
-def planned_recheck(hunt: Hunt, *, beside_old: bool = False) -> _Planned:
-    """What ``recheck`` would do now, worked out as it works it out, for the plan a command
-    shows. Nothing is run and nothing is written."""
+def planned_recheck(hunt: Hunt, *, beside_old: bool = False) -> PlannedRecheck:
+    """What ``recheck`` would do now, worked out as it works it out, for a plan shown before it.
+    Nothing is run and nothing is written. Refused where no finding can be compared."""
     hunt = _of(hunt)
     return _plan_recheck(hunt, _Stored(hunt), _written(hunt), beside_old)
 
 
 def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
-                  beside_old: bool) -> _Planned:
+                  beside_old: bool) -> PlannedRecheck:
     for finding in findings:
         _inside(hunt, finding, finding.reference)
     sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
@@ -1666,9 +1668,9 @@ def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
                            f"{first.number}, {why}. Recheck with the old agent side by side",
                            reason="unfinished")
 
-    def plan(number: int, beside: bool, goes_on: bool) -> _Planned:
+    def plan(number: int, beside: bool, goes_on: bool) -> PlannedRecheck:
         ran = tuple(one for one in findings if beside or one.number not in dead)
-        made = _Planned(number=number, goes_on=goes_on, beside_old=beside, findings=ran,
+        made = PlannedRecheck(number=number, goes_on=goes_on, beside_old=beside, findings=ran,
                         left_out=() if beside else left_out, runs=0)
         return replace(made, runs=sum(
             max(sizes[one.number] - stored.count(f"{hunt.name}-{word}"), 0)

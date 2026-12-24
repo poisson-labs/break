@@ -1001,7 +1001,8 @@ that stopped is finished before a new one is begun. A finding whose reference ar
 of its runs counted has nothing to be compared with: it is left out, with no run made for it, and
 the command names it as `not rechecked` in its plan and its result, under `--json` in
 `not_rechecked`. Where that is every finding, `recheck` is refused before any run. With `old` no
-finding is left out.
+finding is left out. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
+those left out and its number of runs, and runs and writes nothing.
 
 **Trace is required, at 0.1.0 or later.** Before any run of `confirm` or `recheck`, Break asks
 Trace for its version and then for a check of two small runs it writes in a temporary folder.

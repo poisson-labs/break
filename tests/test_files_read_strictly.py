@@ -6,6 +6,7 @@ The files here are the settings, the log of proposals, a hunt's candidates, its 
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -61,6 +62,15 @@ def test_the_commands_refuse_such_settings_once(tmp_path: Path, held: str) -> No
     _one_line_of_ours(asked.out.splitlines()[0])
 
 
+def _is_read(text: str) -> bool:
+    """Whether this Python's own reader takes it: how deep a list may be differs between them."""
+    try:
+        json.loads(text)
+    except (ValueError, RecursionError):
+        return False
+    return True
+
+
 @pytest.mark.parametrize("held", HELD.values(), ids=HELD)
 @pytest.mark.parametrize("key", ["probability", "cases", "a key of a later version"])
 def test_a_log_line_that_cannot_be_read_is_refused_by_its_number(tmp_path: Path, held: str, key: str) -> None:
@@ -68,6 +78,9 @@ def test_a_log_line_that_cannot_be_read_is_refused_by_its_number(tmp_path: Path,
                               "probability": "0.5", "state": '"run"', "cases": '["k1"]', key: held}
     path = tmp_path / "proposals.jsonl"
     path.write_text("{" + ", ".join(f'"{name}": {value}' for name, value in fields.items()) + "}\n", encoding="utf-8")
+    if key == "a key of a later version" and _is_read(held):
+        assert len(search().read_log(path)) == 1  # a list this Python reads, under a key that is passed over
+        return
     with pytest.raises(search().SearchError) as refused:
         search().read_log(path)
     assert str(refused.value).startswith("line 1 of proposals.jsonl is not a logged proposal: ")
