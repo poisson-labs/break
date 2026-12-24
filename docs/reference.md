@@ -1002,7 +1002,8 @@ of its runs counted has nothing to be compared with: it is left out, with no run
 the command names it as `not rechecked` in its plan and its result, under `--json` in
 `not_rechecked`. Where that is every finding, `recheck` is refused before any run. With `old` no
 finding is left out. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
-those left out and its number of runs, and runs and writes nothing.
+those left out and its number of runs, and runs and writes nothing; it is refused as `recheck` is
+where a reference arm has runs missing or an earlier recheck was begun the other way.
 
 **Trace is required, at 0.1.0 or later.** Before any run of `confirm` or `recheck`, Break asks
 Trace for its version and then for a check of two small runs it writes in a temporary folder.

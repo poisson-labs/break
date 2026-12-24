@@ -375,6 +375,18 @@ def test_a_recheck_with_nothing_it_can_compare_is_refused_before_any_run(
     assert desk("recheck", *OLD).code == 0
 
 
+def test_a_recheck_with_a_reference_run_missing_is_refused_before_its_plan(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """The confirm stopped at the first finding's reference runs, before it made the second's."""
+    desk = Desk(tmp_path, monkeypatch, capsys, **TWO)
+    assert desk("hunt", "--name", "h").code == 0
+    assert desk("confirm", broken=(28, 36)).code == 3
+    for words in ((), ("--dry-run",)):
+        said = desk("recheck", *words)
+        assert (said.code, said.runs, said.out) == (1, 0, ""), said
+    assert desk("recheck", *OLD).code == 0
+
+
 def test_the_plan_of_a_recheck_counts_the_runs_it_makes_after_a_later_finding(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """A finding confirmed after a finished recheck is no part of it, so the next one is new and runs every finding."""

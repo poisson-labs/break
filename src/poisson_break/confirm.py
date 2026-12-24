@@ -1646,7 +1646,8 @@ class PlannedRecheck:
 
 def planned_recheck(hunt: Hunt, *, beside_old: bool = False) -> PlannedRecheck:
     """What ``recheck`` would do now, worked out as it works it out, for a plan shown before it.
-    Nothing is run and nothing is written. Refused where no finding can be compared."""
+    Nothing is run and nothing is written. Refused, with the reason ``unfinished``, wherever
+    ``recheck`` is for what the hunt has stored."""
     hunt = _of(hunt)
     return _plan_recheck(hunt, _Stored(hunt), _written(hunt), beside_old)
 
@@ -1691,8 +1692,25 @@ def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
     full = [word for word, cells in its_arms if stored.holds(f"{hunt.name}-{word}", cells)]
     # A recheck that stopped at an arm with none of its runs counted is over: that arm is full.
     if len(full) < len(its_arms) and not any(hunt.none_counted(word) for word in full):
-        return last
-    return plan(number + 1, beside_old, False)
+        if last.beside_old != beside_old:
+            raise ConfirmError(
+                f'recheck {number} of the hunt "{hunt.name}" stopped short, and was begun '
+                + ("with the old agent beside the new one: give the old agent again to finish it"
+                   if last.beside_old else
+                   "without the old agent: finish it as it was begun before one side by side"),
+                reason="unfinished")
+        planned = last
+    else:
+        planned = plan(number + 1, beside_old, False)
+    if not beside_old:
+        short = [one.number for one in findings
+                 if not stored.holds(one.reference, sizes[one.number])]
+        if short:
+            raise ConfirmError(
+                f"the reference run of finding {short[0]} has runs missing, and the agent as "
+                "it is now cannot finish it: finish it on the agent the finding was confirmed "
+                "on, or recheck with the old agent side by side", reason="unfinished")
+    return planned
 
 
 def recheck(hunt: Hunt, *, old: Target | None = None,
@@ -1735,22 +1753,7 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
         return []
     side_by_side = old is not None
     planned = _plan_recheck(hunt, stored, findings, side_by_side)
-    if planned.goes_on and planned.beside_old != side_by_side:
-        raise ConfirmError(
-            f'recheck {planned.number} of the hunt "{hunt.name}" stopped short, and was begun '
-            + ("with the old agent beside the new one: give the old agent again to finish it"
-               if planned.beside_old else
-               "without the old agent: finish it as it was begun before one side by side"),
-            reason="unfinished")
     sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
-    if not side_by_side:
-        short = [one.number for one in findings if not stored.holds(one.reference,
-                                                                    sizes[one.number])]
-        if short:
-            raise ConfirmError(
-                f"the reference run of finding {short[0]} has runs missing, and the agent as "
-                "it is now cannot finish it: finish it on the agent the finding was confirmed "
-                "on, or recheck with the old agent side by side", reason="unfinished")
     findings = list(planned.findings)
     _check_trace(hunt)
 
