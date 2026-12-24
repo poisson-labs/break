@@ -2666,7 +2666,8 @@ def _rate_counts(rate: Rate, run_id: str,
     """A rate's counted runs by what was drawn: with nothing changed; with a change, and of those
     the ones where every change landed; for each condition of several changes, how often each of
     them landed; and the failed runs by their kind, most first. A run's change landed where its own
-    record says so, whatever it changed."""
+    record says so, whatever it changed. Break's changed answer is counted as given over the runs
+    a change landed in: in a condition of several changes, one of them is enough."""
     clean = [failed for record, _, failed in counted if not record.condition.changes]
     changed = [(record, seed, failed) for record, seed, failed in counted
                if record.condition.changes]
@@ -2691,7 +2692,8 @@ def _rate_counts(rate: Rate, run_id: str,
             "landed": len(landed),
             "landed_failed": sum(failed for _, _, failed in landed),
             "given": None if given is None else sum(
-                (record.case, seed) in given for record, seed, _ in landed),
+                (record.case, seed) in given for record, seed, _ in changed
+                if any(change.applied for change in record.condition.changes)),
         },
         "several": [{"condition": name, "runs": len(runs),
                      "landed": [sum(changes[at].applied for changes in runs)

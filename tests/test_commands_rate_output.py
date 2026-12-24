@@ -258,6 +258,25 @@ def test_bd46_the_changed_answers_given_are_counted_from_the_last_sealed_executi
     assert about(p)["result"]["counts"]["changed"]["given"] == given == 3
 
 
+def test_the_changed_answers_given_are_counted_where_one_change_of_several_landed(tmp_path: Path) -> None:
+    """A condition of two changes, drawn on a case that looks its order up once and on one that looks it up twice. On
+    the first the second change never lands, and the first does: Break's changed answer was given there too, so the
+    run is counted as given, though it is not one where every change landed."""
+    weights = {"tool:lookup_order#1=error + tool:lookup_order#2=timeout": "1"}
+    case_list = [*cases(1), *cases(1, first=2, lookups=2)]
+    p = project(tmp_path, case_list, weights=weights, vary={"max_call": 2})
+    both = [place for _, place in planned(document_of(weights), 50, seed=SEED, cases=2)].count(1)
+    assert 0 < both < 50
+    script(p, wire={str(n): WIRES["given"][0] for n in range(1, 51)})
+    lines = said(measured(p))
+    assert lines[2] == (f"  drawn a change     50 runs, 0 failed; the change landed in {both}, and 0 of those failed; "
+                        "Break's changed answer was given in 50")
+    counts = about(p)["result"]["counts"]
+    assert counts["changed"]["given"] == 50
+    assert counts["several"] == [{"condition": "tool:lookup_order#1=error + tool:lookup_order#2=timeout", "runs": 50,
+                                  "landed": [50, both]}]
+
+
 def test_bd46_with_the_file_there_and_nothing_given_the_count_is_nought(tmp_path: Path) -> None:
     """BD.46. A count of nought is said; without the file the clause is left out and the count is `null`."""
     p = project(tmp_path, weights={"tool:lookup_order#1=error": "1"})
