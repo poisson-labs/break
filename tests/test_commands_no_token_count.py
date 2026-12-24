@@ -199,6 +199,39 @@ def test_a_total_with_estimates_in_it_says_at_least_and_how_many(tmp_path: Path,
     assert document["dollars"] == pytest.approx(made * PRICE) and document["no_token_count"] == 2
 
 
+def test_confirm_and_recheck_say_what_the_hunt_cost_under_json_as_hunt_does(tmp_path: Path,
+                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    """Where prices are set: `dollars`, over every run the hunt has stored, and `no_token_count` when it is not 0."""
+    desk = Desk(tmp_path / "project", monkeypatch, CRASHES, 100.0)
+    assert desk.new()[0] == 0
+    for verb in ("confirm", "recheck"):
+        code, out = desk.run(verb, "--yes", "--json")
+        document = json.loads(out)
+        silent = sum(row[3] is not None and row[4] == "crashed" for arm in desk.stored().values() for row in arm)
+        assert code == 0 and "reason" not in document, out
+        assert document["dollars"] == pytest.approx(desk.made() * PRICE), verb
+        assert document["no_token_count"] == silent > 2, verb
+
+
+def test_confirm_and_recheck_whose_runs_all_gave_a_count_say_dollars_alone(tmp_path: Path,
+                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = Desk(tmp_path / "project", monkeypatch, cases(3, weak_to=["error"], tokens=COUNTS), 100.0)
+    assert desk.new()[0] == 0
+    for verb in ("confirm", "recheck"):
+        document = json.loads(desk.run(verb, "--yes", "--json")[1])
+        assert document["dollars"] == pytest.approx(desk.made() * PRICE) and "no_token_count" not in document, verb
+
+
+def test_with_no_prices_confirm_and_recheck_say_nothing_of_money(tmp_path: Path,
+                                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    """Their documents are then as they were."""
+    desk = Desk(tmp_path / "project", monkeypatch, cases(3, weak_to=["error"], tokens=COUNTS), None)
+    assert desk.new()[0] == 0
+    for verb in ("confirm", "recheck"):
+        document = json.loads(desk.run(verb, "--yes", "--json")[1])
+        assert "dollars" not in document and "no_token_count" not in document, verb
+
+
 def test_a_total_with_no_estimate_in_it_is_as_it_was(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     desk = Desk(tmp_path / "project", monkeypatch, cases(3, weak_to=["error"], tokens=COUNTS), 100.0)
     code, out = desk.run("hunt", "--yes", "--name", NAME)

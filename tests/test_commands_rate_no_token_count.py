@@ -8,6 +8,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
+from tests.commands_support import json_document
 from tests.rate_support import (
     RATE,
     Project,
@@ -22,6 +25,7 @@ from tests.rate_support import (
     rows,
     said,
     script,
+    settings,
 )
 
 LIMITS = {"hours": 2, "input_per_million": 10, "output_per_million": 10}
@@ -98,3 +102,41 @@ def test_a_new_rate_is_still_refused_while_the_stopped_one_can_be_finished(tmp_p
     p = stopped_after_one(tmp_path)
     ran = rate(p, "--again", "--yes")
     assert ran.exit == 1 and nexts(ran) == [FINISH] and len(p.runs()) == 1
+
+
+# ---------------------------------------------------------------------------
+# what the runs cost, under --json
+# ---------------------------------------------------------------------------
+
+
+def test_a_rate_says_what_its_runs_cost_under_json_where_prices_are_set(tmp_path: Path) -> None:
+    """`dollars` is every stored run at the prices, a run with no count at the dearest counted one, and
+    `no_token_count` says how many such runs there are. It is there when the rate ends, when it is shown again, and
+    when it stops."""
+    p = capped(tmp_path, 5.0, cases(2, tokens=COUNTS))
+    script(p, crashed=[3, 4], stop=[31])
+    stopped = json_document(measured(p, "--yes", "--json", code=130))
+    assert stopped["verdict"] == "stopped" and stopped["dollars"] == pytest.approx(0.030)
+    assert stopped["no_token_count"] == 2
+    ended = json_document(measured(p, "--yes", "--json"))
+    assert ended["verdict"] == "measured" and ended["dollars"] == pytest.approx(0.050)
+    assert ended["no_token_count"] == 2
+    again = json_document(rate(p, "--json"))
+    assert (again["dollars"], again["no_token_count"]) == (ended["dollars"], 2)
+    assert list(again)[-2:] == ["dollars", "no_token_count"]
+
+
+def test_a_rate_whose_runs_all_gave_a_count_has_no_count_of_those_that_did_not(tmp_path: Path) -> None:
+    p = capped(tmp_path, 5.0, cases(2, tokens=COUNTS))
+    ended = json_document(measured(p, "--yes", "--json"))
+    assert ended["dollars"] == pytest.approx(0.050) and "no_token_count" not in ended
+
+
+def test_a_rate_nobody_could_price_has_no_dollars(tmp_path: Path) -> None:
+    """Measured with no prices set, then shown with them: no stored run holds a count."""
+    p = project(tmp_path)
+    unpriced = json_document(measured(p, "--yes", "--json"))
+    assert "dollars" not in unpriced and "no_token_count" not in unpriced
+    p.write(settings(limits={**LIMITS, "dollars": 5.0}))
+    shown = json_document(rate(p, "--json"))
+    assert (shown["dollars"], shown["no_token_count"]) == (None, 50)

@@ -40,9 +40,10 @@
 - **No total reads `$0.00` for runs nobody could price (#98).** A total with estimated runs in it
   says `at least` and how many runs gave no token count, and is `cost unknown` when nothing could
   be priced; so are the control's cost of a run and the estimate of `confirm`, `recheck` and a
-  hunt taken up again. Under `--json`, `dollars` is then null, and `no_token_count` is there when
-  it is not 0. `Budget` gains `no_token_count`. The control's cost of a run is now the mean of the
-  runs that gave a count.
+  hunt taken up again. Under `--json`, with prices set, the result of `hunt`, `confirm`, `recheck`
+  and `rate` holds `dollars`, the total over every run the hunt has stored and null when nothing
+  could be priced, and `no_token_count` when it is not 0. `Budget` gains `no_token_count`. The
+  control's cost of a run is now the mean of the runs that gave a count.
 - **A token count can be any library's number (#98).** A whole number of numpy's was not read as
   a count, and one too large for a float ended the hunt with an `OverflowError`; it now reads as
   no count.

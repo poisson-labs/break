@@ -160,6 +160,7 @@ __all__ = [
     "read_rate",
     "latest_rate",
     "earlier_rates",
+    "rate_spent",
     "cannot_go_on",
     "open_rate",
     "run_rate",
@@ -2440,6 +2441,18 @@ def _rate_file(folder: Path, name: str, data: Mapping[str, Any]) -> dict[str, An
                         f"({_one_line(wrong)})") from None
     held: dict[str, Any] = about
     return held
+
+
+def rate_spent(settings: Settings, rate: Rate) -> Budget:
+    """What a rate may spend and what its stored runs have cost at these settings' prices, read
+    from its store with nothing opened: what ``Hunt.budget`` gives for the same rate. A store that
+    cannot be read is a ``HuntError``."""
+    run_id = f"{rate.name}-{_RATE}"
+    with _store(f'the store of the rate "{rate.name}" could not be read'):
+        store = Store(rate.folder / "store")
+        listed = run_id in store.runs()
+    rows = _kept_rows(store, run_id) if listed else []
+    return _Spent(arms={run_id: rows}, stages={run_id: _RATE}).budget(settings)
 
 
 def _result_whole(result: Any) -> bool:

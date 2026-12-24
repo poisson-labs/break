@@ -904,6 +904,18 @@ def _spent_text(settings: Settings, spent: Any) -> str:
     return f" (at least {total}: {silent})" if spent.no_token_count else f" ({total})"
 
 
+def _money_data(settings: Settings, spent: Any) -> dict[str, Any]:
+    """What the stored runs cost, as a result's document says it where prices are set: ``dollars``,
+    null where nobody could price them, and ``no_token_count`` when it is not 0. Nothing without
+    prices."""
+    if not _priced(settings):
+        return {}
+    data: dict[str, Any] = {"dollars": spent.dollars_spent}
+    if spent.no_token_count:
+        data["no_token_count"] = spent.no_token_count
+    return data
+
+
 def _tools_text(settings: Settings) -> str:
     said = []
     for tool in settings.tools:
@@ -1647,7 +1659,7 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
         "wrote": [] if already else [f"{folder.as_posix()}/{finding.number}.toml"
                                      for finding in done.findings],
         "reference_runs": len(done.findings) * done.design.reference_per_finding,
-        "already_finished": already}
+        "already_finished": already, **_money_data(settings, hunt.budget())}
     fail = "fails" if len(done.findings) == 1 else "fail"
     sentence = (f"{look.fmt_count(len(done.findings))} of {_n(len(done.tested), 'candidate')} "
                 f"{fail} more than the control{shown}")
@@ -1992,7 +2004,8 @@ def _recheck(call: _Call) -> int:
                           schema=_schema("recheck"),
                           data={"hunt": hunt.name, "findings": listed, "old": args.old,
                                 "check": bool(args.check), "strict": bool(args.strict),
-                                "passed": code == EXIT_DONE}))
+                                "passed": code == EXIT_DONE,
+                                **_money_data(settings, hunt.budget())}))
     return code
 
 
@@ -2278,7 +2291,7 @@ def _measure(call: _Call) -> int:
     earlier = _tell_earlier(settings, rate, tell)
     raise look.Stopped(look.Result(
         "stopped", sentence, nexts=(*first, _ours(call.prog, "rate", "--hunt", rate.name)),
-        schema=_schema("rate"), data=_rate_data(rate, earlier, notes)), code=code)
+        schema=_schema("rate"), data=_rate_data(settings, rate, earlier, notes)), code=code)
 
 
 def _tell_moved(settings: Settings, target: Any, rate: Any, tell: Callable[[str], None]) -> None:
@@ -2423,10 +2436,17 @@ def _mix_data(mix: Mapping[str, Any]) -> dict[str, Any]:
             "no_change": None if clean is None else f"{clean[0]}/{clean[1]}"}
 
 
-def _rate_data(rate: Any, earlier: list[dict[str, str]], notes: list[str]) -> dict[str, Any]:
+def _rate_data(settings: Settings, rate: Any, earlier: list[dict[str, str]],
+               notes: list[str]) -> dict[str, Any]:
+    from poisson_break.hunt import HuntError, rate_spent
+
+    try:
+        money = _money_data(settings, rate_spent(settings, rate)) if _priced(settings) else {}
+    except HuntError:  # the result is in the rate's own file: rows that cannot be read hide no rate
+        money = {}
     return {"hunt": rate.name, "number": rate.number, "distribution": _mix_data(rate.mix),
             "state": rate.state, "result": None if rate.result is None else dict(rate.result),
-            "earlier": earlier, "notes": list(notes)}
+            "earlier": earlier, "notes": list(notes), **money}
 
 
 def _show_rate(call: _Call, settings: Settings, rate: Any, tell: Callable[[str], None],
@@ -2438,7 +2458,7 @@ def _show_rate(call: _Call, settings: Settings, rate: Any, tell: Callable[[str],
     look.show(look.Result(
         "measured" if given else "no rate", rate.result["sentence"], detail=_rate_rows(rate),
         nexts=() if given else (_ours(call.prog, "rate", "--again"),), schema=_schema("rate"),
-        data=_rate_data(rate, earlier, notes)))
+        data=_rate_data(settings, rate, earlier, notes)))
     return EXIT_DONE if given else EXIT_STOPPED
 
 

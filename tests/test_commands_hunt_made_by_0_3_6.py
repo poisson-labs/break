@@ -94,6 +94,10 @@ def printed(ran: Any, folder: Path) -> str:
     return str(ran.out).replace(str(folder), "<folder>")
 
 
+#: What a document holds that 0.3.6 did not print: with prices set, what every run the hunt has stored cost.
+SINCE: dict[str, dict[str, Any]] = {"confirm_again": {"dollars": 0.078}, "recheck": {"dollars": 0.096}}
+
+
 def rounded(value: Any) -> Any:
     """A printed document with each number that is not whole held to nine places: a sum of dollars differs in its
     last place between Python 3.11 and later, which sum floats differently."""
@@ -200,7 +204,8 @@ def test_reading_and_taking_up_a_hunt_0_3_6_finished_prints_what_0_3_6_prints(fi
                                                                               key: str) -> None:
     _proj, ran = finished
     assert ran[key].exit == EXPECTED[f"finished_{key}_exit"] == 0, ran[key]
-    assert rounded(json.loads(printed(ran[key], ran["folder"]))) == rounded(json.loads(EXPECTED[f"finished_{key}_out"]))
+    was = rounded(json.loads(EXPECTED[f"finished_{key}_out"]))
+    assert rounded(json.loads(printed(ran[key], ran["folder"]))) == {**was, **SINCE.get(key, {})}
 
 
 def test_a_hunt_0_3_6_finished_taken_up_prints_what_it_found(finished: tuple[Project, dict[str, Any]]) -> None:
@@ -240,7 +245,7 @@ def test_a_finding_of_0_3_6_is_rechecked_on_the_same_runs_to_the_same_answer(fin
         for finding in document["findings"]:
             for key in TRACES_OWN:
                 finding.pop(key)
-    assert rounded(got) == rounded(expected)
+    assert rounded(got) == {**rounded(expected), **SINCE["recheck"]}
 
 
 def reversed_cases(proj: Project) -> None:

@@ -678,8 +678,10 @@ goes on whatever they cost. Hand back both counts, or take the prices and the ca
 stored runs gave, and the hunt is judged again with it. An agent mended to give its count goes
 on, the stored runs priced by the new ones, and one that still gives none is stopped again after
 that one run. `confirm`, `recheck` and `rate` hold to the same, by every run the hunt has stored. A total with such runs in it is printed as `at least $0.16: 6 runs gave no
-token count`, with their number under `--json` as `no_token_count`, and one that nobody could
-price as `cost unknown`, with `dollars` null. The control's cost of a run is the mean of the runs
+token count`, and one that nobody could price as `cost unknown`. Under `--json`, with prices set,
+the result of `hunt`, `confirm`, `recheck` and `rate` holds the total as `dollars`, over every run
+the hunt has stored and null where nobody could price them, and the number of runs with no count
+as `no_token_count` when it is not 0. The control's cost of a run is the mean of the runs
 that gave a count.
 
 **Stopping loses nothing, and the same calls go on.** A run is stored the moment it finishes, so
@@ -1520,7 +1522,8 @@ only where both ends are and every run was counted. `counts` holds `no_change` (
 `changed` (`runs`, `failed`, `landed`, `landed_failed`, `given`), `several`, for each condition of
 more than one change, and `kinds`, every count over counted runs. `rate --json` prints
 `poisson_break.rate-plan/1` and `poisson_break.rate-result/1`; the second holds the same `result`, with
-`hunt`, `number`, `distribution`, `state`, `earlier` and `notes`. Within each of these numbers no key
+`hunt`, `number`, `distribution`, `state`, `earlier` and `notes`, and with prices set `dollars` and
+`no_token_count` as the result of `hunt` holds them. Within each of these numbers no key
 listed here is renamed or removed, and others are only added.
 
 ## What it depends on
