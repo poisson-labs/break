@@ -2,10 +2,16 @@
 
 `tests/test_hunt_taken_up_at_every_stop.py` takes a hunt up under the settings it was made with. Here one setting has
 moved since: `runs`, `candidates`, `cases_per_condition`, `strategy`, `[vary] tools` or `[vary] max_call`, up or down.
-The hunt is made once for each strategy and each stage it ended in, copied, and taken up under each move.
+The hunt is made once for each strategy and each stage it can have stopped in, copied, and taken up under each move.
 
-Held after every one of them: a hunt whose candidates were written, confirmed or not, prints what it found, makes no run
-and writes nothing.
+Held after every one of them:
+
+- a hunt whose candidates were written, confirmed or not, prints what it found, makes no run and writes nothing;
+- any other hunt goes on, or stops for `runs`, in a line that names the setting, and is never refused for a number
+  Break worked out itself;
+- `nothing found` is never printed over a hunt whose store holds a condition that failed more than the control;
+- no stored run is made again, none is made under a change the settings now rule out, and none past `runs`;
+- taken up once more under the same settings, a hunt that ended makes no run and leaves every file as it was.
 """
 
 from __future__ import annotations
@@ -44,7 +50,7 @@ MOVES = dict([
     _move("vary", "tools", ["timeout", "rate_limited"]), _move("vary", "tools", [*FAULTS, "empty"]),
     _move("vary", "max_call", 1), _move("vary", "max_call", 3),
 ])
-STAGES = ("finished", "confirmed")
+STAGES = ("control", "search", "finished", "confirmed")
 
 
 class Edited(Folder):
@@ -109,11 +115,24 @@ def _copy(made: Made, root: Path) -> Edited:
     return copied
 
 
+def _failed_more(stored: Mapping[str, Any]) -> set[str]:
+    """The conditions the search stored a failed run of. No control run of these agents fails."""
+    assert not any(row[3] == "failed" for row in stored["h-control"])
+    return {row[1] for row in stored.get("h-search", ()) if row[3] == "failed"}
+
+
+def _ruled_out(condition: str, vary: Mapping[str, Any]) -> bool:
+    pieces = [piece for piece in condition.split(" + ") if piece]
+    return any(piece.rsplit("=", 1)[1] not in vary["tools"]
+               or int(piece.split("#", 1)[1].split("=", 1)[0]) > vary["max_call"] for piece in pieces)
+
+
 @pytest.mark.parametrize(("strategy", "stage"), [
     (strategy, stage) for strategy in ("screen", "random") for stage in STAGES])
 def test_taken_up_after_a_setting_moved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, strategy: str,
                                         stage: str) -> None:
     made = _made(tmp_path, strategy, stage, monkeypatch)
+    before = made.folder.stored()
     for number, (moved, tables) in enumerate(MOVES.items()):
         where = f"{strategy}, stopped in {stage}, then {moved}"
         folder = _copy(made, tmp_path / f"moved-{number}")
@@ -126,12 +145,34 @@ def test_taken_up_after_a_setting_moved(tmp_path: Path, monkeypatch: pytest.Monk
         stored = folder.stored()
         assert folder.made() == sum(len(rows) for rows in stored.values()), f"{where}: a stored run was made again"
 
+        if stage in ("finished", "confirmed"):
+            assert code == 0, f"{where}: {out}"
+            assert folder.files() == files and folder.made() == runs, f"{where}: it ran or wrote something"
+            same = {key: value for key, value in made.document.items() if key != "not_looked_at"}
+            assert {key: value for key, value in document.items() if key != "not_looked_at"} == same, where
+            if "vary" not in tables:
+                assert document == made.document, where
+            continue
+
+        cap = tables.get("search", {}).get("runs", BASE["search"]["runs"])
+        held = sum(len(stored.get(arm, ())) for arm in ("h-control", "h-search", "h-shrink"))
+        assert held <= max(cap, runs), f"{where}: {held} runs under a cap of {cap}"
+        vary = {**BASE["vary"], **tables.get("vary", {})}
+        for arm in ("h-search", "h-shrink"):
+            for row in set(stored.get(arm, ())) - set(before.get(arm, ())):
+                assert not _ruled_out(row[1], vary), f"{where}: ran {row[1]}, which the settings rule out"
+
+        if code == 3:
+            assert document["reason"] == "runs" and "runs" in document["sentence"], f"{where}: {out}"
+            continue
         assert code == 0, f"{where}: {out}"
-        assert folder.files() == files and folder.made() == runs, f"{where}: it ran or wrote something"
-        same = {key: value for key, value in made.document.items() if key != "not_looked_at"}
-        assert {key: value for key, value in document.items() if key != "not_looked_at"} == same, where
-        if "vary" not in tables:
-            assert document == made.document, where
+        assert document["search"]["runs"] == len(stored.get("h-search", ())), f"{where}: a stored run is not counted"
+        if _failed_more(stored):
+            assert document["verdict"] == "found", f"{where}: {out}"
+        files, runs = folder.files(), folder.made()
+        code, again = folder.again()
+        assert (code, _rounded(json.loads(again))) == (0, document), f"{where}, taken up twice"
+        assert folder.files() == files and folder.made() == runs, f"{where}: taken up twice, it ran or wrote something"
 
 
 def test_a_confirmed_hunt_under_runs_that_stop_short_of_what_failed_prints_what_it_found(
@@ -163,4 +204,51 @@ def test_the_plan_of_a_hunt_that_has_its_candidates_says_nothing_is_left(
     code, out = made.folder.run("hunt", "--hunt", NAME, "--dry-run")
     left = next(line for line in out.splitlines() if line.split()[:1] == ["left"])
     assert "0 runs of 60" in left and "a new hunt searches further" in left
+
+
+def test_a_refused_hunt_does_not_name_the_same_command_next(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A strategy that raises refuses the hunt taken up, and typing the same line again meets the same strategy."""
+    made = _made(tmp_path, "screen", "search", monkeypatch)
+    made.folder.move({"search": {"strategy": "tests.strategies:Raises"}})
+    monkeypatch.chdir(made.folder.root)
+    from tests.commands_support import Project, cli, nexts
+
+    ran = cli(Project(folder=made.folder.root, home=tmp_path / "home", runs_log=made.folder.runs_log),
+              "hunt", "--hunt", NAME, "--yes")
+    assert ran.exit == 1 and "ZeroDivisionError" in str(ran.err)
+    assert nexts(ran) == ["poisson-break doctor"]
+
+
+def test_what_was_logged_under_a_fault_now_turned_off_is_not_run_and_what_is_stored_counts(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The log lists what `screen` meant to run. With `error` turned off since, its rows stay in the count and no more
+    of them are made."""
+    from poisson_break.changes import name
+    from poisson_break.search import read_log
+
+    made = _made(tmp_path, "screen", "search", monkeypatch)
+    logged = [name(entry.condition) for entry in read_log(made.folder.hunt / "proposals.jsonl") if entry.state == "run"]
+    stored = {row[1] for row in made.folder.stored()["h-search"]}
+    waiting = {text for text in logged if text not in stored and text.endswith("=error")}
+    assert waiting, "nothing logged under error was waiting to run"
+
+    made.folder.move({"vary": {"tools": ["timeout", "rate_limited"]}})
+    code, out = made.folder.again()
+    assert code == 0, out
+    after = {row[1] for row in made.folder.stored()["h-search"]}
+    assert not waiting & after and stored <= after
+    assert {text for text in logged if not text.endswith("=error")} <= after, "the rest of the log is run"
+
+
+def test_what_a_refused_batch_held_is_tried_when_the_strategy_is_changed(tmp_path: Path) -> None:
+    """A condition in a batch that was refused never ran, so a built-in strategy does not leave it out as tried."""
+    from poisson_break.changes import name
+    from tests.search_support import search, seen
+
+    screen = search().Screen()
+    first = screen.propose(seen(budget=4), 4, rng=None)[0]
+    entry = search().LogEntry(strategy="mine", condition=first.condition, reason="mine", probability=1.0,
+                              state="refused", cases=())
+    again = screen.propose(seen(budget=4, proposals=(entry,)), 4, rng=None)[0]
+    assert name(again.condition) == name(first.condition)
 

@@ -47,7 +47,9 @@ candidates or `[vary]`: a new hunt searches further. A hunt that ended with `not
 searching once more runs are allowed, where its strategy has more to propose. Under `screen` it
 ends where a hunt made with that many runs ends. `random` draws by its budget, so under more runs
 it proposes otherwise and its end is not promised to be that one: every proposal its log lists
-keeps its runs, no stored run is made again, and it searches on from them. A tool the agent called that the
+keeps its runs, no stored run is made again, and it searches on from them. A hunt that stopped
+short goes on under the settings there are now: a run its log lists is made only where they still
+allow its change and leave runs to pay for it. A tool the agent called that the
 settings do not class stops the stage naming it, and prints first the `init` command that
 writes the settings back as they are with that tool classed `off`, so the hunt can go on, and
 then the command that goes on with it.
@@ -792,7 +794,10 @@ first batch that differs from the log, because the settings or the strategy chan
 the log holds and the stage has not made is taken as made: each logged `run` is handed to `run`,
 so a proposal logged before its runs were made has them, and each entry is among the proposals
 the strategy is shown. The batch that differed is judged against them, and the stage goes on,
-writing after the log's last line. A last line cut short, which a process killed while writing
+writing after the log's last line; a proposal that does not run and is in the log already is not
+written again. `run` may hand back fewer rows than a logged entry asks for, those it holds and none
+that the settings now rule out; an entry they allow that comes back short ends the stage, for want
+of runs. A last line cut short, which a process killed while writing
 leaves, is taken off the file first, and written whole if the stage makes that proposal again.
 
 **A strategy of your own** is any object with `propose(seen, budget, *, rng)` that returns a list

@@ -1061,6 +1061,9 @@ def _hunt(call: _Call) -> int:
             _discard_unused(hunt)
         raise
     resume = _ours(call.prog, "hunt", "--hunt", hunt.name)
+    # after a refusal: the hunt just made is there to go on with, and the command that was
+    # refused would meet the same thing again
+    after = (_ours(call.prog, "doctor") if resumed else resume,)
 
     search_rows: list[Any] = []
     shrink_rows: list[Any] = []
@@ -1085,7 +1088,7 @@ def _hunt(call: _Call) -> int:
         raise _interrupted(call, hunt, "hunt", resume, kept=hunt.budget().runs_spent,
                            arm=arm if arm in hunt.stored() else None) from None
     except _refusals() as wrong:
-        raise look.Refused(_one_line(wrong), nexts=(resume,)) from None
+        raise look.Refused(_one_line(wrong), nexts=after) from None
 
     if found and kept is None:
         from poisson_break.confirm import write_candidates
@@ -1093,7 +1096,7 @@ def _hunt(call: _Call) -> int:
         try:
             write_candidates(hunt, found)
         except _refusals() as wrong:
-            raise look.Refused(_one_line(wrong), nexts=(resume,)) from None
+            raise look.Refused(_one_line(wrong), nexts=after) from None
     look.show(_hunt_result(call, settings, hunt, summary, seen, found, left_out, search_rows,
                            shrink_rows))
     return EXIT_DONE
@@ -1164,7 +1167,9 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     It starts from where the search stage started, whatever the hunt has stored since: the
     control's runs, no proposal, and the runs the control left. A hunt taken up again so makes
     the same calls, in the same order, on the same generator: the search module reads its log
-    back, and the runs module hands back each row it holds rather than make it again."""
+    back, and each row the hunt holds is handed back rather than made again. The settings may
+    have changed since the log was written, so a run it lists and the store lacks is made only
+    where they still allow its condition, and where the runs they give the search pay for it."""
     from poisson_break.hunt import run_search
     from poisson_break.search import (
         SearchError,
@@ -1203,7 +1208,21 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     bar, tell = _progress("search", plan.search_runs)
 
     def run(entries: Sequence[Any]) -> tuple[Any, ...]:
-        rows = run_search(hunt, entries)
+        to_make = []
+        left = budget - hunt.reserve - len(held)
+        for entry in entries:
+            text = condition_name(entry.condition)
+            lacking = tuple(case for case in entry.cases if (text, case) not in held)
+            if not lacking or catalogue.refuses(entry.condition) is not None:
+                continue
+            left -= len(lacking)
+            if left < 0:
+                break
+            to_make.append(dataclasses.replace(entry, cases=lacking))
+        for row in run_search(hunt, to_make):
+            held[condition_name(row.condition), row.case] = row
+        rows = [held[key] for entry in entries for case in entry.cases
+                if (key := (condition_name(entry.condition), case)) in held]
         search_rows.extend(rows)
         tell(len(search_rows), plan.search_runs)
         return shown(rows)
@@ -1249,7 +1268,9 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
     those no candidate was shrunk to.
 
     ``kept`` is the candidates a hunt that has ended wrote. They are the candidates still, no
-    run is made, and what was left out is worked out from the runs the hunt holds."""
+    run is made, and what was left out is worked out from the runs the hunt holds. In a hunt
+    that has not ended, a run under a change the settings now rule out is not made: a candidate
+    that holds one stays as it was found."""
     from poisson_break.hunt import run_search
     from poisson_break.search import LogEntry, SearchError, score, shrink
 
@@ -1280,8 +1301,11 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
             text = condition_name(smaller)
             lacking = tuple(case for case in cases if (text, case) not in held)
             if lacking:
-                if kept is not None:
-                    raise _NotHeld
+                ruled_out = seen.catalogue.refuses(smaller)
+                if kept is not None or (ruled_out is not None and smaller == condition):
+                    raise _NotHeld(ruled_out)
+                if ruled_out is not None:
+                    return -1  # not known to fail, so it is not what the candidate shrinks to
                 entry = LogEntry(strategy=settings.search.strategy, condition=smaller,
                                  reason="shrinking a candidate", probability=1.0, state="run",
                                  cases=lacking)
@@ -1310,7 +1334,12 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
     bar, tell = _progress("shrink", len(failed[:most]))
     with bar:
         for condition in failed[:most]:
-            smallest = shrunk(condition)
+            try:
+                smallest = shrunk(condition)
+            except _NotHeld as wrong:
+                look.note(f"{condition_name(condition)} is kept as it was found, not shrunk: the "
+                          f"settings now rule out a run it takes ({wrong})")
+                smallest = condition
             if smallest not in found:
                 found.append(smallest)
             tell(len(found), len(scored))

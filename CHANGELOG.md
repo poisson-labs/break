@@ -70,8 +70,10 @@
   printed `nothing found` over a hunt that had found something, confirmed or not, and under some
   edits ran more and wrote after the end of its log. Such a hunt has ended: it now makes no run,
   leaves its files as they are and prints what it found, and a new hunt searches further. The line
-  that says how many failing conditions were left out says so too. `Hunt` gains `rows`, which reads
-  one arm's stored rows.
+  that says how many failing conditions were left out says so too. A hunt that has no candidates
+  yet goes on under the settings there are now, and makes a run its log lists only where they still
+  allow its change. `Hunt` gains `rows`, which reads one arm's stored rows, and `Allowed` in
+  `poisson_break.search` gains `refuses`.
 - **A write with `true` is no longer the same as one with `1` (#92).** `duplicate_write` compared
   the arguments of the two calls with Python's `==`, where `True == 1`, so a second call that
   asked for something else, `{"urgent": 1}` after `{"urgent": true}` or `0` after `false`, was
