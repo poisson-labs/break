@@ -11,6 +11,7 @@ names a JSON file that lists runs by their number, from 1, counted over every ti
 - `unclassed`: the run calls a tool that no line of the settings names, which stops the command;
 - `copy`: `{"at": n, "to": folder}`: when run `n` starts, the folder of hunts is copied as it then is;
 - `wire`: `{"n": [lines]}`: what run `n` adds to `wire.jsonl` in its hunt's folder. `case`, `seed` and `arm` are filled in.
+- `tokens`: `{"n": [in, out]}`: the two counts run `n` reports, in place of its case's; `null` for none.
 
 Any run not listed passes. Each run made adds a line to the file `BREAK_TEST_RUNS_LOG` names, as every target of the
 commands' tests does. A case may carry `lookups`, how many times the order is looked up (1 if not given), `tokens`, the
@@ -84,8 +85,9 @@ def _run(target: str, cfg: Mapping[str, Any], seed: int) -> Episode:
     if number in script.get("crashed", ()):
         raise RuntimeError("the agent fell over")
     meta: dict[str, Any] = {"reply": "done", "ended": "returned"}
-    if cfg.get("tokens"):
-        meta["tokens_in"], meta["tokens_out"] = cfg["tokens"]
+    tokens = script.get("tokens", {}).get(str(number), cfg.get("tokens"))
+    if tokens:
+        meta["tokens_in"], meta["tokens_out"] = tokens
     return Episode(outcome=FAILING if number in script.get("failed", ()) else "done", t=0.0, horizon=1.0, meta=meta)
 
 

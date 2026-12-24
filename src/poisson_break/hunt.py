@@ -38,10 +38,11 @@ Ctrl-C passes through as it is. ``HuntError`` is this module's own refusal, befo
 **What a run costs.** Its tokens in and out at the settings' two prices. A side priced at 0
 needs no count: a run that gave every side with a price above 0 gave its count, and its cost is
 known. Any other run is priced at the dearest run of the hunt that gave its count, and at least
-at the side it gave. While no run has given a count there is nothing to price by: with a
-cap in dollars the stage stops before its next run once a run came back without one, or once
-ten runs have given none. An agent that crashed or hung could not say, so that alone stops
-nothing before the tenth.
+at the side it gave. A counted run that cost nothing prices nothing. While no run's count has
+cost anything there is nothing to price by: with a cap in dollars the stage stops before its
+next run once a run came back without a count, or once ten runs have given none. An agent that
+crashed or hung could not say, so that alone stops nothing before the tenth. A hunt whose runs
+all gave their count goes on, whatever they cost.
 
 **The commit a hunt ran on.** A new hunt's ``hunt.json`` holds ``commit``: the ``HEAD`` of the
 repository holding the folder the process runs in, whether any tracked file differs from it,
@@ -1424,10 +1425,21 @@ class _Money:
 
     @property
     def none_can_be_priced(self) -> bool:
-        """Whether there is no run to price the others by, and no reason to wait for one: none
-        gave a count, and one came back without it or there are ten of them."""
-        return not self._costs and (self.came_back_without
-                                    or len(self._least) >= _RUNS_WITH_NO_TOKENS)
+        """Whether there is no run to price the others by, and no reason to wait for one: no
+        run's count has cost anything, and a run came back without a count or ten gave none. A
+        counted run that cost nothing prices nothing, so it does not count as one to price by."""
+        return not self._dearest and (self.came_back_without
+                                      or len(self._least) >= _RUNS_WITH_NO_TOKENS)
+
+    def silent(self) -> str:
+        """Why nothing can be priced, in one clause."""
+        runs = len(self._least)
+        if not self._costs:
+            return ("the agent gives no token count" if self.came_back_without else
+                    f"none of the hunt's {runs} runs gave a token count")
+        said = ("a run came back with no token count" if self.came_back_without else
+                f"{runs} of the hunt's runs gave no token count")
+        return f"{said}, and no run that gave one has cost anything"
 
     def total(self) -> float:
         return _exactly([*self._costs, *(max(self._dearest, one) for one in self._least)])
@@ -1443,8 +1455,11 @@ class _Money:
         return None if self._least and not total else total
 
     def mean(self) -> float | None:
-        """The mean cost of the runs that gave their count, or ``None`` when none did."""
-        return _exactly(self._costs) / len(self._costs) if self._costs else None
+        """The mean cost of the runs that gave their count. ``None`` when none did, and when
+        those that did cost nothing while others gave none: that is no price for a run."""
+        if not self._costs or (self._least and not self._dearest):
+            return None
+        return _exactly(self._costs) / len(self._costs)
 
 
 @dataclass
@@ -1731,7 +1746,7 @@ def _salt(hunt: Hunt, word: str) -> str:
 
 def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None = None,
           judged: int | None = None, cause: BaseException | None = None,
-          tools: Sequence[str] = ()) -> HuntStopped:
+          tools: Sequence[str] = (), silent: str = "") -> HuntStopped:
     settings = hunt.settings
     if hunt.kind == _RATE:
         return _rate_stop(hunt, reason, run_id, kept, cause=cause)
@@ -1744,8 +1759,6 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
         why = (f"the next run could pass the cap of ${settings.limits.dollars:g} "
                "(limits.dollars)")
     elif reason == _NO_TOKENS:
-        silent = ("the agent gives no token count" if judged is None else
-                  f"none of the hunt's {judged} runs gave a token count")
         return HuntStopped(
             f"{silent}, so the cap of {_cap_text(settings)} cannot be held: hand back "
             "tokens_in and tokens_out and start a new hunt, or take the prices and the cap out "
@@ -1862,8 +1875,7 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
 
         if money is not None and money.none_can_be_priced:
             # Before the caps: no larger cap lets this hunt go on.
-            raise _stop(hunt, _NO_TOKENS, run_id, stored,
-                        judged=None if money.came_back_without else money.without_count)
+            raise _stop(hunt, _NO_TOKENS, run_id, stored, silent=money.silent())
         if counts and runs_spent + 1 > settings.search.runs:
             raise _stop(hunt, "runs", run_id, stored)
         if (money is not None and cap is not None and anything

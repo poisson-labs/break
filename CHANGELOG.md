@@ -29,9 +29,9 @@
   priced at nothing, so an agent that gave none, gave one side only or gave text was never
   stopped by `dollars`, and one that crashes under a fault was stopped late or not at all, in
   `hunt` and in `confirm`. Such a run is now priced at the dearest run that gave a count, and at
-  least at the side it gave, in `hunt`, `confirm` and `recheck`. When no run has given a count, a
-  hunt with a cap stops, exit 3, for the new reason `no token count`: after the first run that
-  came back without one, or once ten runs have given none. If your agent gives no token count, a
+  least at the side it gave, in `hunt`, `confirm`, `recheck` and `rate`. While no run's count has
+  cost anything, a hunt with a cap stops, exit 3, for the new reason `no token count`: after the
+  first run that came back without one, or once ten runs have given none. If your agent gives no token count, a
   hunt with prices that ran to its end before now stops: hand back `tokens_in` and `tokens_out`,
   or take the prices and the cap out. A side priced at 0 needs no count: a run that gives the
   other side is priced at what it cost. Without prices nothing changes.

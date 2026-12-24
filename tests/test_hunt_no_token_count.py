@@ -364,3 +364,69 @@ def test_a_row_an_earlier_version_stored_is_read_by_its_kind(tmp_path: Path, mon
                      limits={**PRICED, "dollars": 9.0})
     stop = stopped(lambda: hunt().control(again))
     assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, kept, 0)
+
+
+# ---------------------------------------------------------------------------
+# a counted run that cost nothing
+# ---------------------------------------------------------------------------
+
+#: A run that gave its count, and the count costs nothing: nothing to price another run by.
+NOTHING = {"both nought": (PRICED, [0, 0]), "in free, out nought": (IN_FREE, [1000, 0]),
+           "in free and not given, out nought": (IN_FREE, [None, 0]), "out free, in nought": (OUT_FREE, [0, 500]),
+           "out free and not given, in nought": (OUT_FREE, [0, None])}
+
+
+@pytest.mark.parametrize(("prices", "tokens"), NOTHING.values(), ids=NOTHING)
+def test_a_counted_run_that_cost_nothing_does_not_price_a_run_that_came_back_without_a_count(
+        tmp_path: Path, prices: Any, tokens: Any) -> None:
+    """One run at $0, then an agent that gives no count: it is stopped after the first run that came back without
+    one, as an agent that has never given one is."""
+    target = desk()
+    h = at_prices(tmp_path, prices, [case("free", tokens=tokens), *some_cases(4)], target=target)
+    stop = stopped(lambda: hunt().control(h))
+    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, 2, 2)
+    assert "no token count" in str(stop) and "could pass" not in str(stop) and "\n" not in str(stop)
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (None, 1), "not $0.00: one run has no price"
+
+
+def test_a_counted_run_that_cost_nothing_does_not_price_runs_that_crashed(tmp_path: Path) -> None:
+    """One run at $0, then an agent that falls over every time: stopped once ten runs have given none."""
+    target = desk()
+    h = priced(tmp_path, [case("free", tokens=[0, 0]), *crashing(14)], target=target)
+    stop = stopped(lambda: hunt().control(h))
+    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, 11, 11)
+    assert "10 " in str(stop) and "could pass" not in str(stop)
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (None, 10)
+
+
+def test_it_does_not_matter_where_among_the_runs_the_one_that_cost_nothing_is(tmp_path: Path) -> None:
+    target = desk()
+    cases = [*crashing(3), case("free", tokens=[0, 0]), *crashing(3, first=4), *some_cases(3)]
+    stop = stopped(lambda: hunt().control(priced(tmp_path, cases, target=target)))
+    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, 8, 8), "the first that came back without one stops it"
+
+
+def test_a_hunt_whose_runs_all_cost_nothing_goes_on_to_its_end(tmp_path: Path) -> None:
+    """Every run gave its count and none of them cost anything: there is nothing to stop for, under any cap."""
+    target = desk()
+    h = priced(tmp_path, some_cases(12, tokens=[0, 0]), 0.000001, target=target)
+    summary = hunt().control(h)
+    assert target.runs == 12 and summary.dollars_per_run == 0
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (0, 0)
+
+
+def test_once_a_run_has_cost_something_the_runs_with_no_count_are_priced_by_it(tmp_path: Path) -> None:
+    """$0, then $0.002, then four runs with no count, two of which came back: each of the four is priced at $0.002."""
+    target = desk()
+    cases = [case("free", tokens=[0, 0]), *reporting(1), *crashing(2), *some_cases(2)]
+    h = priced(tmp_path, cases, target=target)
+    hunt().control(h)
+    assert target.runs == 6
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (pytest.approx(5 * RUN), 4)
+
+
+def test_the_cost_of_a_run_is_not_known_from_runs_that_cost_nothing_beside_runs_with_no_count(tmp_path: Path) -> None:
+    """The control's cost of a run is what the plan of every later stage is priced by. One run at $0 and three that
+    fell over do not make a run cost $0.00."""
+    h = priced(tmp_path, [case("free", tokens=[0, 0]), *crashing(3)])
+    assert hunt().control(h).dollars_per_run is None

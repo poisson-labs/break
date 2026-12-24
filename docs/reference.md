@@ -661,10 +661,11 @@ library's number it is; one side alone, or text, is not one. The exception is a 
 0, which needs no count: a run that gives the other side has given its count, and its cost is
 known. Break prices a run with no count at the dearest run of the hunt that gave one, and at
 least at the side it gave, so for these runs the cap is held on estimates: one that really cost more than every counted run can take the hunt
-past `dollars` by the difference. While no run of the hunt has given a count there is nothing to
-price by, and with a cap in dollars the hunt stops for `no token count`, before its next run:
-once one run came back without a count, or once ten runs have given none. A crash alone does not
-stop it sooner. Hand back both counts and start a new hunt, or take the prices and the cap out of
+past `dollars` by the difference. A counted run that cost nothing prices nothing. While no run's
+count has cost anything there is nothing to price by, and with a cap in dollars the hunt stops for
+`no token count`, before its next run: once one run came back without a count, or once ten runs
+have given none. A crash alone does not stop it sooner, and a hunt whose runs all gave their count
+goes on whatever they cost. Hand back both counts and start a new hunt, or take the prices and the cap out of
 `[limits]` and go on with the same one. `confirm` and `recheck` hold to the same, by every run
 the hunt has stored. A total with such runs in it is printed as `at least $0.16: 6 runs gave no
 token count`, with their number under `--json` as `no_token_count`, and one that nobody could
