@@ -2,6 +2,26 @@
 
 ## 0.3.7
 
+- **`poisson-break rate` measures how often the agent fails under a mix of conditions.** You write
+  a small file that says what can be wrong when a request arrives and how often, name it in
+  `break.toml` under a new table, `[rate]`, with `mix` and `draws`, and the command draws that many
+  runs from it and prints one sentence: which mix, on how many cases, how many runs failed, and the
+  share with a 95% range. With no mix it runs on Break's own stress mix, every change the settings
+  allow equally likely, and says that this is not your traffic. It shows a plan and asks first, as
+  `hunt` does; a stopped rate gives no number until it is finished, and `--again` makes a new one.
+  `init` takes `--mix` and `--draws`, and `doctor` shows the mix where `[rate]` is set. [Measuring
+  how often your agent fails](https://github.com/poisson-labs/break/blob/main/docs/rate.md) goes
+  through it.
+- **Every new hunt keeps the mix it was made under.** `hunt.json` gains `kind`, `hunt` or `rate`,
+  and `distribution`, the whole mix, and each arm's line gains `probability_kind`. A stored run's
+  record gains no key; its `stage` can now be `rate`. `poisson_break.distribution` is new:
+  `base_probability` says how often a stored run's condition is met under its hunt's mix. A new hunt
+  is refused when the file `[rate] mix` names is missing or bad; without `[rate]`, `hunt`, `confirm`
+  and `recheck` run as they did.
+- **What Break 0.3.6 and before makes of it.** They read a hunt made by this version. They refuse a
+  `break.toml` whose `[rate]` table is set, and read one where it is commented out, which is how
+  `init` writes it. When the folder made last holds a rate, their `findings` and `confirm` look there
+  and find nothing: name your hunt with `--hunt`.
 - **The cap in dollars holds when a run gives no token count (#98).** A run with no count was
   priced at nothing, so an agent that gave none, gave one side only or gave text was never
   stopped by `dollars`, and one that crashes under a fault was stopped late or not at all, in

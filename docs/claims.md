@@ -59,6 +59,21 @@ A recheck against old runs also spans time. If your agent calls a hosted model, 
 have changed between the two sets of runs. Break prints the gap in days, and `recheck --old`
 runs the old agent and the new one side by side instead.
 
+## A rate
+
+`rate` says how often the agent failed under one mix of conditions, on the cases you gave it, and
+its sentence names both. Four things it does not say.
+
+- **It is not a failure rate for your users,** unless the weights were counted from your own
+  traffic as [the reference](reference.md#what-a-weight-is) says, what that rule takes for granted
+  holds, and your cases stand for their requests. Break can check none of the three. On Break's own
+  stress mix it is never one.
+- **It does not compare two versions of an agent.** `confirm` and `recheck` do, with Trace's test.
+- **It does not say which condition is to blame.** It is an average over the mix, and the counts
+  under it are not findings.
+- **Its range covers the luck of the draw and nothing else.** It needs every run to start clean, and
+  is too narrow where one run can change the next.
+
 ## The numbers
 
 Break computes no statistic. Every test, interval and adjusted p-value it prints comes from

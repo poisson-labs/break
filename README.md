@@ -257,10 +257,12 @@ key and no network against a scripted model.
 - `findings`: lists the findings; `findings 1` shows one whole.
 - `replay`: runs one finding once and shows each tool call with the change on it.
 - `recheck`: runs every finding on the agent as it is now and reads Trace's answer.
+- `rate`: measures how often the agent fails when requests meet a mix of conditions you declare,
+  as one sentence with a 95% range.
 - `catalog`: lists every change Break knows; `--labels` adds the labels a change carries from
   two published lists.
 
-`hunt`, `confirm` and `recheck` show a plan and ask `start?` before they run anything; `--yes`
+`hunt`, `confirm`, `recheck` and `rate` show a plan and ask `start?` before they run anything; `--yes`
 answers, and `--dry-run` shows the plan and runs nothing. Every command takes `--json`.
 [The reference](https://github.com/poisson-labs/break/blob/main/docs/reference.md) has each command's options and exit codes.
 
@@ -271,6 +273,7 @@ These pages are also on the site, at [poissonlabs.ai/docs/break](https://poisson
 - [The catalogue](https://github.com/poisson-labs/break/blob/main/docs/catalog.md): every change Break can make, and how each is named.
 - [Reading a finding](https://github.com/poisson-labs/break/blob/main/docs/findings.md): what each line and number means.
 - [Checking a fix](https://github.com/poisson-labs/break/blob/main/docs/recheck.md): hunt, confirm, fix, recheck.
+- [Measuring how often your agent fails](https://github.com/poisson-labs/break/blob/main/docs/rate.md): a mix of conditions, a rate and its range.
 - [The rollout way in](https://github.com/poisson-labs/break/blob/main/docs/ways-in/rollout.md): your agent as a function, its tools and their classes.
 - Cases from the requests your users already sent:
   [LangSmith](https://github.com/poisson-labs/break/blob/main/docs/export/langsmith.md), [Langfuse](https://github.com/poisson-labs/break/blob/main/docs/export/langfuse.md),
@@ -286,7 +289,8 @@ These pages are also on the site, at [poissonlabs.ai/docs/break](https://poisson
 A hunt that finds nothing has shown that the conditions it tried, on the cases you gave it, did
 not fail more than the control in the runs it had. It has not shown more than that, and Break
 does not say it has. A finding says the agent fails more under one named condition; it does not
-say how often that condition happens to you. Every test, interval and p-value Break prints
+say how often that condition happens to you. A rate holds for the mix of conditions and the cases
+it was drawn from, and for no others. Every test, interval and p-value Break prints
 beside a finding is computed by Trace or Prove; Break itself only counts runs and divides. Each finding prints the command that gives the full report. [What Break does not claim](https://github.com/poisson-labs/break/blob/main/docs/claims.md) sets the limits out.
 
 ## Where Break sits beside Tasks, Prove and Trace

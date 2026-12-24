@@ -13,6 +13,7 @@ The commands, the settings file, how runs are stored, and the library under the 
 | `findings` | lists the latest hunt's findings, and each case that failed in the control under its own heading; `findings 2` shows one finding whole | nothing | `ok` |
 | `replay` | runs one finding once, on the case that failed most under it, and shows each call with the change applied to it; `--case ID` picks another | one run | `failed`, `did not fail`, `stopped` |
 | `recheck` | runs every finding on the agent as it is now, over the cases and repeats of its reference run, and reads Trace's answer; `--old MODULE:NAME` runs the old agent beside it; `--check` exits 4 when a finding fails more, `--strict` adds too small to tell | yes | `rechecked`, `stopped` |
+| `rate` | measures how often the agent fails under a mix of conditions: finishes the rate made last if it was stopped, shows its result if it ended, and makes the first where there is none; `--again` makes a new one, `--hunt NAME` finishes or shows another | yes, for runs it has left to make | `measured`, `no rate`, `stopped` |
 | `catalog` | lists every change Break knows, the ones that need an adapter marked; `--labels` adds the labels a change carries from two published lists, where it has one | nothing | `ok` |
 
 Every verb follows the shared look: the verdict line first on stdout, problems on stderr as one
@@ -26,7 +27,7 @@ named `poisson_break.stopped/1`, and a no to `start?` prints `stopped`, nothing 
 the plan's name. A verb's own options follow the verb; `--plain` and `--debug` are the tool's own
 and may come first. No abbreviated flag is taken.
 
-**Before a hunt, a confirm stage or a recheck spends anything** it shows its plan and asks
+**Before a hunt, a confirm stage, a recheck or a rate spends anything** it shows its plan and asks
 `start? [y/N]` on stderr. `doctor --run` asks its own question before its one run, and `replay`
 runs its one run without asking. `--yes`
 answers, `--dry-run` shows the plan and runs nothing (for `hunt --hunt NAME`, the plan of what
@@ -54,7 +55,8 @@ then the command that goes on with it.
 
 **Names, never hashes.** A hunt is named with `--name` or numbered from the target's name
 (`refund-agent-1`); `findings`, `replay`, `confirm` and `recheck` take the latest hunt, and
-`--hunt NAME` another. A finding is a number within its hunt. Nothing any verb prints asks you
+`--hunt NAME` another. `rate` takes the latest rate, numbered on its own (`refund-agent-rate-1`),
+and the other commands pass over it. A finding is a number within its hunt. Nothing any verb prints asks you
 to paste a hash.
 
 `init` asks only what Break cannot find out for itself, in this order: where the agent is
@@ -355,10 +357,16 @@ hours = 2
 
 [output]
 folder = "break-runs"
+
+# [rate]
+# mix = "mix.toml"                  # the mix a rate is drawn from; with none, Break's own stress mix
+# draws = 200                       # how many runs a rate makes, from 50 to 1000000
 ```
 
 Only `version`, `kind` and `entry` must be there. Any other key left out reads as the value
-printed above, and a commented line as off.
+printed above, and a commented line as off. `[rate]` is written commented out, with its line, unless
+one of its keys is set: Break 0.3.6 and before refuses a settings file with that table in it, and
+reads one where it is commented out.
 
 ```python
 from poisson_break.settings import dump, load, loads
@@ -512,7 +520,7 @@ A hunt is a folder. Every run in it is a row of a Prove run, so Prove's `report`
 ```text
 break-runs/
   refund-agent-1/              the hunt, named by you or numbered from the target's name
-    hunt.json                  the settings as resolved, the commit it ran on, how each tool was reached, the stages run, which run is which arm
+    hunt.json                  the settings as resolved, the commit it ran on, how each tool was reached, the stages run, which run is which arm, the mix in force
     proposals.jsonl            what a search proposed (written by the search, not here)
     candidates.json            the candidates a hunt hands to confirm, best first
     confirm.json               each confirm stage's design, written before its first run
@@ -555,6 +563,14 @@ again where any of that differs adds the new answer and the time to `later_reach
 starts its first run under it, as `later_settings` holds settings that changed. The schema stays
 `poisson_break.hunt/1`, each line's `at` is in `settings` too, and a run's record says nothing of
 how a tool was reached: a tool wrapped at load writes the record a wrapped tool writes.
+
+**The mix a hunt was made under.** A new hunt's `hunt.json` holds `kind`, which is `hunt`, or
+`rate` for a folder that holds a rate, and `distribution`: the whole mix the settings gave when the
+hunt was made, the file `[rate] mix` names or Break's own stress mix, or `null` where no file is
+named and there is nothing to vary. A hunt runs as it would without it. It is there so that how
+often a stored run's condition is met can be looked up later (Measuring a rate). A new hunt whose
+mix file is missing or bad is refused before anything is made. A hunt that is there keeps its own
+mix, and no command on it reads the file.
 
 **The commit a hunt ran on.** A new hunt's `hunt.json` holds `commit`, beside `settings`, with
 three keys: `sha`, the full id of `HEAD` in lower-case hex (40 characters, or 64 in a
@@ -722,12 +738,19 @@ offered only on a tool that is safe to repeat and an `off` tool is not offered a
 the entries to run, each with its `condition`, its `cases` and its `selection`, and returns one
 `SeenRun` for each run.
 
-| Strategy | What it proposes | Probability |
-|---|---|---|
-| `screen` | every single change the control's map makes reachable, each once, in a fixed order: every tool and every fault once, as early as that can be done; every input operator and every listed value of a setting; the rest of the first call of each tool; then the second call, and so on up to `max_call` | 1 |
-| `random` | single changes and pairs of them, as one set, drawn uniformly and never twice | 1 over the size of the set |
+| Strategy | What it proposes | Probability | `probability_kind` |
+|---|---|---|---|
+| `screen` | every single change the control's map makes reachable, each once, in a fixed order: every tool and every fault once, as early as that can be done; every input operator and every listed value of a setting; the rest of the first call of each tool; then the second call, and so on up to `max_call` | 1 | `fixed_order` |
+| `random` | single changes and pairs of them, as one set, drawn uniformly and never twice | 1 over the size of the set | `first_draw_no_repeats` |
+| one of your own | what it likes | what it says | `strategy_own` |
 
-Neither looks at an outcome, and neither proposes a rate, a fault on every call, or a change to
+`probability_kind` is the word the search's line in `hunt.json` holds for it, one of
+`poisson_break.distribution.PROBABILITY_KINDS`. Every other arm's line holds one too: `not_drawn`
+for the control, shrinking, a confirm stage, its reference runs and a recheck, which run what they
+are told to, and `each_draw` for a rate. None of a search's probabilities is how often the condition
+is met: that is the mix's to say.
+
+Neither `screen` nor `random` looks at an outcome, and neither proposes a by-rate change, a fault on every call, or a change to
 the conversation or the model's own calls. A change is reachable when a case that is not set
 aside calls that tool that many times. `random` leaves out a pair that could not be drawn to any
 purpose: two changes on one call of one tool, two values of one setting, and a pair no one case
@@ -957,6 +980,183 @@ module is a `ConfirmError` with
 a `reason`: `trace missing`, `trace version`, `trace schema`, `no candidates`, `no control`,
 `nothing to ask again`, `unfinished`, `unknown finding`, or `trace answer`, which is an answer
 Break could not read after the arms ran, with the arms kept.
+
+## Measuring a rate
+
+`poisson-break rate` measures how often the agent fails when the conditions it meets come from a
+declared mix. [Measuring how often your agent fails](rate.md) goes through it on an example. This
+part has the rules.
+
+### The mix file
+
+`[rate] mix` names a TOML file, by its path from the folder that holds `break.toml`:
+
+```toml
+schema = "poisson_break.distribution/1"
+name = "checkout traffic, November"
+
+[weights]
+"no change"                      = 94.0
+"tool:lookup_order#1=timeout"    = 3.0
+"tool:lookup_order#1=error"      = 2.0
+"tool:issue_refund#1=lost_reply" = 0.6
+"input:typos"                    = 0.4
+```
+
+| Key | What it is |
+|---|---|
+| `schema` | must be there, as above |
+| `name` | a label for people, one line of 1 to 80 characters with no `"`; with none, the file's name is used |
+| `[weights]` | 1 to 10,000 conditions, each with its weight: a number above 0, at most 10^15, with at most 12 decimal places |
+| `[source]` | left out of a file you write. It is kept for weights a program counted from traces, and then holds `kind = "traces"`, `tool`, `version`, `document`, `inputs` and `rule = "share_when_called"`, which Break carries into the hunt's file. No program writes one yet |
+
+A condition is named as anywhere in Break, and must be one the settings allow: a tool that is
+`off`, a fault `[vary]` leaves out and a call after `max_call` are refused, naming it. `"no change"`
+is a request with nothing wrong. Leave it out and every run has something wrong, which the plan and
+the result say. A condition may hold several changes, `"input:typos + tool:lookup_order#1=timeout"`,
+may be a by-rate change, `"tool:search~0.03=error"`, and may be on every call,
+`"tool:issue_refund#*=error"`. Two by-rate changes on one tool in one condition are refused, since
+they would not be independent. Unknown keys, a weight of 0 and one condition written twice are
+refused in one line: by `rate` and `hunt` with exit 1, by `doctor` as `not ready`.
+
+### What a weight is
+
+**A weight is how often the world is in that state when a request arrives, whether or not the
+request would have touched what is wrong.** It is not a count of requests that failed. Go by the
+call a request reached:
+
+| What is wrong | Written | Its weight, out of 100 | An example |
+|---|---|---|---|
+| A fault on call k of a tool | `tool:T#k=fault` | Of the requests that made a k-th call to that tool, the share on which that call failed so | 2,000 requests made a second call to `lookup_order`, and it timed out on 200: `tool:lookup_order#2=timeout` is 10. Dividing by the 8,000 that called the tool at all would give 2.5, which is too low |
+| An outage that lasts the whole request | `tool:T#*=fault` | Of the requests that called the tool, the share that arrived during it. A request that tried three times is one request | 2,500 requests called `issue_refund`, and 50 arrived while it was down: `tool:issue_refund#*=error` is 2 |
+| A steady share of failed calls | `tool:T~r=fault` | How much of the time the tool is like that. Two tools like that at once are one condition with both changes, with the share of the time both hold | `search` fails 3 calls in 100 while an index is rebuilt, 2 hours in 24: `tool:search~0.03=error` is 8.3 |
+| The input | `input:operator` | Of all requests, the share whose input was like that | 73 of 18,250 had typos: `input:typos` is 0.4 |
+| Nothing | `"no change"` | What is left | |
+
+The rule takes two things for granted, and Break can check neither:
+
+1. **A tool fails as often for one kind of request as for another.** The share measured on the
+   requests that reached the call is taken to hold for all of them.
+2. **One thing is wrong at a time.** The shares are added up. Where two things go wrong together
+   often enough to matter, declare that pair as a condition of its own, with its own share.
+
+**With no mix file, a rate runs on Break's own stress mix:** an equal weight on every single change
+the settings allow, each tool and fault at each call up to `max_call`, each input operator and each
+value of `[vary.env]`, and no `"no change"`. It is a test of the agent under trouble. It is not your
+traffic, the result says so, and it follows `break.toml`: another tool listed is another mix. With
+nothing to vary there is no such mix, and `rate` refuses.
+
+### A mix's id
+
+Every mix has an id, the SHA-256 of its conditions and their weights, and every line about a rate
+shows its first 12 characters. Weights are made whole and reduced first, so `90` and `10`, `9` and
+`1`, and `0.9` and `0.1` are one mix with one id. The order of the lines, the label and the file's
+name are not in it. Change a weight, or add or drop a condition, and the id changes. Two conditions
+that act alike and are written differently, such as `tool:a#1-2=error` and
+`tool:a#1=error + tool:a#2=error`, are two conditions.
+
+The id also covers a number for what the names mean, `CATALOGUE_VERSION`, which is 1. It goes up
+when an existing change comes to do something else to an agent, and every id then changes.
+
+**The same id is the same mix. It is not the same experiment.** The id does not cover:
+
+- your checks and the rest of `[fails]`, which decide what a failure is;
+- stand-ins, and the `[tools]` lines, which shape what a fault hands back;
+- a fault of your own, whose name is in the id and whose code is not. The command says so in a note;
+- whether a value of `[vary.env]` is the number 3 or the text "3";
+- the way in, which decides what can be changed at all;
+- the mark in a planted text, which differs from hunt to hunt;
+- the cases, the agent and the model it calls.
+
+### How a rate runs
+
+A rate is kept in a folder of its own, beside the hunts, and `hunt`, `confirm`, `findings`, `replay`
+and `recheck` pass over it:
+
+```text
+break-runs/
+  refund-agent-rate-1/         named from the target and numbered; the number is part of every draw
+    hunt.json                  as a hunt's, with `kind` "rate" and the whole mix
+    rate.json                  the design, written before the first run, and the result
+    store/                     a Prove store
+      refund-agent-rate-1-rate/
+```
+
+Each of the `draws` runs, 200 unless `[rate] draws` says otherwise, draws one condition by its
+weight and, apart from that, one case, each case equally likely. The same pair can come up again,
+and is then run again and counted again. The draws follow from `[search] seed`, the rate's number
+and the draw's number, so they are fixed before the first run, and a second rate draws others. A
+change that does not land, on a tool that request never calls, is a run like any other: a real
+request passes a broken tool by in the same way.
+
+The number is failed runs over counted runs, and the range is Prove's Wilson interval at 95%. The
+low end is printed rounded down and the high end rounded up. With fewer than five failures, or
+fewer than five passes, one end alone is printed and no percentage. How often the printed range or
+end holds the true rate depends on that rate and on `draws`: at least 92.8%, at the worst true rate,
+for every size we checked from 50 to 10,000.
+
+**A run that could not be counted** is not left out and not taken for a pass. The low end reads
+every such run as a pass, the high end reads every one as a failure, and no single percentage is
+printed. Once they pass a tenth of the planned draws, over every time the rate was opened, the rate
+ends for good as `no rate`, exit 3.
+
+**A stopped rate gives no number.** `dollars` and `hours` in `[limits]` stop a rate as they stop a
+hunt, each rate on its own spending; `[search] runs` does not hold it. So do Ctrl-C and a tool the
+settings do not class. `rate`, or `rate --hunt NAME`, then makes exactly the runs that are missing,
+under the mix and the number of draws the rate was made with, whatever `[rate]` says by then, and
+ends as it would have ended unstopped. A note says where the settings have moved on. A rate cannot
+go on once `[search] seed`, the cases or the target are not the ones it was made with, or its mix
+holds a condition the settings no longer allow: it is refused, naming which, and stays on disk as it
+is.
+
+**`--again` makes a new rate** under the settings as they are now, on draws of its own. It is refused
+while the rate made last can still be finished. Two rates are never added together, and each result
+names the earlier rates of the same target and how each ended.
+
+### What the range needs
+
+Every run must be a trial of its own, starting clean. Break draws each run apart from the others and
+cannot make your agent's world forget. There are three ways this breaks:
+
+| How it breaks | What to do |
+|---|---|
+| **The agent remembers.** A cache, a conversation store or a list in a module outlives one run, so run 40 sees what run 39 did | Build the agent anew for each run, or clear it at the start of the function Break calls. `doctor`'s one run cannot see this |
+| **A stand-in or a test database is not put back.** The refund issued in one run is still there in the next | Reset it at the start of each run, in the stand-in or in the function Break calls |
+| **A real service has a quota.** The first hundred runs pass and the rest are refused because of them | Point the tool at a test service with no such limit, or give it a stand-in |
+
+Where one of these holds, the runs lean on each other, the printed range is too narrow, and Break
+cannot tell. The plan says so in its `needs` row and the result in its last line on the range.
+
+### Reading a rate, and a stored run's share, from Python
+
+```python
+from poisson_break.hunt import latest_rate, load_target, new_rate, open_rate, read_rate, run_rate
+
+target = load_target(settings)
+new_rate(settings, target=target, cases=cases)       # what would be made; nothing is
+h = open_rate(settings, target=target, cases=cases)  # makes the folder; name= opens one to finish
+rate = run_rate(h)                                   # runs what is missing, and ends it
+rate.state, rate.result["sentence"]                  # finished, and the line the command prints
+read_rate(settings, latest_rate(settings))           # the same, from its files
+```
+
+A search picks its conditions, so its runs are no sample of anything. Beside a mix, each can still be
+asked how often its condition is met:
+
+```python
+from poisson_break.distribution import base_probability, distribution_of
+
+distribution_of("break-runs/refund-agent-1")         # the mix the hunt was made under, or None
+share = base_probability(record, "break-runs/refund-agent-1")   # record: meta["poisson_break"] of a row
+share.state                                          # in_mix, not_in_mix or no_mix
+share.weight, share.total                            # whole numbers, the share is one over the other
+share.probability_kind                               # what selection.probability is in that row
+```
+
+The condition is found by what it changes, never by its name. `not_in_mix` and `no_mix`, which is a
+hunt made by an older Break or with nothing to vary, have no weight: neither is a share of 0. A
+record of another hunt, of an arm the hunt does not hold, or with a change on a tool the hunt's
+settings do not list is refused with a `ValueError`.
 
 ## Re-applying a condition around one run
 
@@ -1277,6 +1477,27 @@ commit is not recorded. `later_commits`, when present, lists what later runs of 
 on, each entry with `at`, `sha`, `clean` and `why_not`; read `commit` for the commit the hunt
 was made on. Within `poisson_break.hunt/1` no key listed here is renamed or removed, and keys
 are only added.
+
+**The mix, the kind and a rate.** Within `poisson_break.hunt/1`, a `hunt.json` holds `kind`, `hunt`
+or `rate`, and is a hunt's where the key is missing, and `distribution`: `null`, or the mix as
+`poisson_break.distribution/1`, with `catalogue`, `over`, `cases`, `entries`, `total`, `id`, `kind`
+(`declared` or `default`), `name`, `file` and `sources`. Each of its `entries` has `condition`, `weight`,
+`changes` and `source`; weights and the total are whole numbers written as text. Each line under
+`arms` holds `probability_kind`. A rate's folder also holds `rate.json`, named `poisson_break.rate/1`,
+with `number`, `state` (`unfinished`, `finished` or `no_rate`), `distribution` (the mix's id),
+`design`, `draws`, `seed`, `cases` and `result`, which is `null` until the rate ends. Its rows are
+those of a run named `<hunt>-rate`: pick them by the record's `stage`, `rate`. Each row's cell
+holds `case`, `condition`, `draw` and `rate`, the rate's number.
+
+A `result` holds `failed`, `counted`, `not_counted`, `draws`, `shown` (`between`, `at_most`,
+`at_least` or `no_rate`), `rate`, `low`, `high`, `level`, `method`, `prove`, `sentence` and `counts`.
+`low` and `high` are Prove's numbers, not rounded; what is not given is `null`, and `rate` is given
+only where both ends are and every run was counted. `counts` holds `no_change` (`runs`, `failed`),
+`changed` (`runs`, `failed`, `landed`, `landed_failed`, `given`), `several`, for each condition of
+more than one change, and `kinds`, every count over counted runs. `rate --json` prints
+`poisson_break.rate-plan/1` and `poisson_break.rate-result/1`; the second holds the same `result`, with
+`hunt`, `number`, `distribution`, `state`, `earlier` and `notes`. Within each of these numbers no key
+listed here is renamed or removed, and others are only added.
 
 ## What it depends on
 
