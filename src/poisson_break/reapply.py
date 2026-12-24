@@ -92,6 +92,7 @@ from poisson_break.apply import how_reached as _how_reached
 from poisson_break.apply import tool_lines as _tool_lines
 from poisson_break.changes import CATALOG, ChangeError, Condition, marker, parse
 from poisson_break.changes import name as _name_of
+from poisson_break.changes import pieces as _pieces
 from poisson_break.records import Applied, Call
 from poisson_break.settings import Settings, SettingsError, ToolLine
 from poisson_break.settings import load as _load_settings
@@ -283,8 +284,13 @@ def _judged(name: object) -> tuple[str | None, list[str], list[str]]:
     and how each is classed. The verdict is the worst of the pieces'."""
     if not isinstance(name, str) or name == "":
         return "bad condition", [], []
-    pieces = name.split(_JOIN)
+    # Cut where a change starts, so a setting's value that holds the join is one piece; a name
+    # that does not read that way is cut at every join, as it is told what is wrong with it.
+    pieces = list(_pieces(name))
     kinds = [_piece(piece) for piece in pieces]
+    if _BAD in kinds:
+        pieces = name.split(_JOIN)
+        kinds = [_piece(piece) for piece in pieces]
     if _BAD in kinds:
         return "bad condition", pieces, kinds
     if _OTHER in kinds:

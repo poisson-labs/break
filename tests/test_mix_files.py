@@ -103,6 +103,26 @@ def test_a_whole_number_too_long_to_read_is_found_on_its_line() -> None:
     assert "too many digits" in refusal(f"{TOP}x = [\n{NINES},\n]\n[weights]\n{ONE}\n")
 
 
+def test_a_long_number_under_a_string_that_looks_like_deep_nesting_is_refused_in_one_line() -> None:
+    """Looking for the line of the number that is too long, each line is read alone; a line of a string above it that
+    reads alone as lists nested a thousand deep must not end the search in an error of Python's own."""
+    deep = 'name = """\nx = ' + "[" * 1000 + "]" * 1000 + '\n"""\n'
+    assert "too many digits to be read" in refusal(f"{TOP}{deep}[weights]\n{ONE}\n\"input:padded\" = {NINES}\n")
+
+
+def test_a_long_number_is_found_on_its_own_line_and_not_on_a_line_of_a_string_above_it() -> None:
+    """A line of a string that reads alone as a key with a number too long is text, and is not the line named."""
+    inside = f'name = """\ny = {NINES}\n"""\n'
+    said = refusal(f"{TOP}{inside}[weights]\n{ONE}\n\"input:padded\" = {NINES}\n")
+    assert '"input:padded" on line 7 is a whole number of too many digits' in said and "y on line" not in said
+
+
+def test_a_string_of_many_lines_that_read_alone_as_long_numbers_is_still_refused_in_one_line() -> None:
+    inside = 'name = """\n' + f"y = {NINES}\n" * 300 + '"""\n'
+    said = refusal(f"{TOP}{inside}[weights]\n{ONE}\n\"input:padded\" = {NINES}\n")
+    assert "is a whole number of too many digits to be read" in said and "y on line" not in said
+
+
 def test_noughts_at_the_end_of_a_weight_are_not_decimal_places() -> None:
     plain = read(mix_text({"no change": "3", "input:typos": "1"}))
     for one in ("1.0000000000000000", "1." + "0" * 5_000, "0.1e1", "10000000000000000e-16"):

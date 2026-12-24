@@ -9,9 +9,9 @@
   share with a 95% range. With no mix it runs on Break's own stress mix, every change the settings
   allow equally likely, and says that this is not your traffic. It shows a plan and asks first, as
   `hunt` does; a stopped rate gives no number until it is finished, and `--again` makes a new one.
-  `init` takes `--mix` and `--draws`, and `doctor` shows the mix where `[rate]` is set. [Measuring
-  how often your agent fails](https://github.com/poisson-labs/break/blob/main/docs/rate.md) goes
-  through it.
+  `init` takes `--mix` and `--draws`, and `doctor` shows the mix where `[rate]` sets a mix or a
+  number of draws. [Measuring how often your agent
+  fails](https://github.com/poisson-labs/break/blob/main/docs/rate.md) goes through it.
 - **Every new hunt keeps the mix it was made under.** `hunt.json` gains `kind`, `hunt` or `rate`,
   and `distribution`, the whole mix, and each arm's line gains `probability_kind`. A stored run's
   record gains no key; its `stage` can now be `rate`. `poisson_break.distribution` is new:
@@ -29,18 +29,21 @@
   priced at nothing, so an agent that gave none, gave one side only or gave text was never
   stopped by `dollars`, and one that crashes under a fault was stopped late or not at all, in
   `hunt` and in `confirm`. Such a run is now priced at the dearest run that gave a count, and at
-  least at the side it gave, in `hunt`, `confirm` and `recheck`. When no run has given a count, a
-  hunt with a cap stops, exit 3, for the new reason `no token count`: after the first run that
-  came back without one, or once ten runs have given none. If your agent gives no token count, a
-  hunt with prices that ran to its end before now stops: hand back `tokens_in` and `tokens_out`,
-  or take the prices and the cap out. A side priced at 0 needs no count: a run that gives the
-  other side is priced at what it cost. Without prices nothing changes.
+  least at the side it gave, in `hunt`, `confirm`, `recheck` and `rate`. While no run's count has
+  cost anything, a hunt with a cap stops, exit 3, for the new reason `no token count`: after the
+  first run that came back without one, or once ten runs have given none. If your agent gives no
+  token count, a hunt with prices that ran to its end before now stops: hand back `tokens_in` and
+  `tokens_out`, or take the prices and the cap out, and go on with the same hunt. Taken up, it
+  makes one run and is judged again with it, so a mended agent goes on and one that still gives
+  no count stops after that run. A side priced at 0 needs no count: a run that gives the other
+  side is priced at what it cost. Without prices nothing changes.
 - **No total reads `$0.00` for runs nobody could price (#98).** A total with estimated runs in it
   says `at least` and how many runs gave no token count, and is `cost unknown` when nothing could
   be priced; so are the control's cost of a run and the estimate of `confirm`, `recheck` and a
-  hunt taken up again. Under `--json`, `dollars` is then null, and `no_token_count` is there when
-  it is not 0. `Budget` gains `no_token_count`. The control's cost of a run is now the mean of the
-  runs that gave a count.
+  hunt taken up again. Under `--json`, with prices set, the result of `hunt`, `confirm`, `recheck`
+  and `rate` holds `dollars`, the total over every run the hunt has stored and null when nothing
+  could be priced, and `no_token_count` when it is not 0. `Budget` gains `no_token_count`. The
+  control's cost of a run is now the mean of the runs that gave a count.
 - **A token count can be any library's number (#98).** A whole number of numpy's was not read as
   a count, and one too large for a float ended the hunt with an `OverflowError`; it now reads as
   no count.
@@ -67,6 +70,24 @@
   taken up under settings that would make a run it does not hold, is refused before that run
   (exit 1). `search_stage` takes up a stage from its log in the same way, and a proposal logged
   `run` with no stored run behind it is no longer a repeat. `run_search` gains `only_stored`.
+- **A hunt killed as a run was being made in its store can be taken up (#112).** Break makes a
+  Prove run before the first run of the control, the search, the shrink and each arm of `confirm`
+  and `recheck`. A process killed at that moment left the run's folder with no manifest, and
+  every later `hunt --hunt NAME`, `confirm` or `recheck` was refused, exit 1, naming itself as
+  the command to run next. A folder left that way holds no row: it is now cleared and the run is
+  made, and the command ends as the same command left to run ends. `rate` does the same.
+- **A setting whose value holds ` + `, or whose name holds `=`, is read back (#113).** With
+  `prompt = ["concise + polite"]` or `"a=b" = ["c"]` under `[vary.env]`, a hunt that found the
+  setting ended in an unexpected failure, exit 3, with no candidates written, and
+  `proposals.jsonl` read `env:a=b=c` back as a setting nobody listed. A name is now cut into
+  changes at each ` + ` that the start of a change follows, and a setting is the one the settings
+  list, in `hunt`, `confirm`, `findings`, `replay`, `recheck`, `rate` and a mix file. No name
+  changes, and a name that read before reads as it did. `poisson_break.changes.pieces` cuts a
+  name the same way, and `read_log` takes the table as `env`. A table where one name would stand
+  for two conditions is refused when the settings are read: a value or a setting's name that
+  holds ` + ` followed by the start of a change, such as `1 + input:typos`, and two lines that
+  give the same name, such as `"a=b" = ["c"]` beside `a = ["b=c"]`. A hunt took such a table
+  before, and put two conditions under one name.
 - **A write with `true` is no longer the same as one with `1` (#92).** `duplicate_write` compared
   the arguments of the two calls with Python's `==`, where `True == 1`, so a second call that
   asked for something else, `{"urgent": 1}` after `{"urgent": true}` or `0` after `false`, was

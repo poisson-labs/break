@@ -56,6 +56,22 @@ def test_the_stages_of_a_hunt_do_not_run_in_a_rate(made: Made) -> None:
     assert not p.runs_log.exists()
 
 
+def test_a_rate_opened_as_a_hunt_is_said_to_be_a_rate_before_the_hunts_plan_is_looked_at(made: Made) -> None:
+    """`[search] runs` does not hold a rate, so settings a rate runs under may leave no room for a hunt's control. A
+    rate opened as a hunt under them is refused as a rate, not for the plan of a hunt it is not."""
+    import dataclasses
+
+    _, held, target, case_list = made
+    hunt.run_rate(hunt.open_rate(held, target=target, cases=case_list))
+    few = dataclasses.replace(held, search=dataclasses.replace(held.search, runs=3))
+    with pytest.raises(hunt.HoldsARate, match="holds a rate only"):
+        hunt.open_hunt(few, target=target, cases=case_list, name=RATE, existing=True)
+    with pytest.raises(hunt.HoldsARate, match="holds a rate only"):
+        hunt.refuse_a_rate(few, RATE)
+    hunt.refuse_a_rate(few, "no-such-hunt")
+    hunt.refuse_a_rate(few, "not a name")
+
+
 def test_a_hunt_is_not_run_as_a_rate(made: Made) -> None:
     _, held, target, case_list = made
     opened = hunt.open_hunt(held, target=target, cases=case_list)

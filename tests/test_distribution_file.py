@@ -83,6 +83,44 @@ def test_bd1_a_file_with_no_name_is_labelled_by_the_files_own_name() -> None:
     assert document(ONE, file="mix.toml")["name"] == "mix.toml"
 
 
+#: Characters nobody sees that format the text or set its direction, each in a name.
+UNSEEN = {"a right-to-left override": "traffic\u202e", "two isolates": "a\u2066b\u2069", "a zero-width space": "\u200b",
+          "a zero-width space between spaces": " \u200b ", "a right-to-left mark": "a\u200fb",
+          "a soft hyphen": "a\u00adb", "a byte-order mark": "\ufeffmix", "an Arabic letter mark": "a\u061cb",
+          "a zero-width joiner": "a\u200db"}
+BLANK = {"spaces": "   ", "one space": " ", "a no-break space": "\u00a0", "an ideographic space": "\u3000"}
+
+
+@pytest.mark.parametrize("name", UNSEEN.values(), ids=UNSEEN.keys())
+def test_a_name_with_a_character_that_formats_or_turns_the_text_is_refused(name: str) -> None:
+    """Such a character is not seen, and one of them prints the rest of the rate's line backwards."""
+    said = refusal(mix_text(ONE, name=name))
+    (first,) = [char for char in name if not char.isprintable() or char == "\u00ad"][:1]
+    assert said.startswith("name holds ") and f"U+{ord(first):04X}" in said
+    assert all(char.isprintable() and char != "\u00ad" for char in said)
+
+
+@pytest.mark.parametrize("name", BLANK.values(), ids=BLANK.keys())
+def test_a_blank_name_is_refused(name: str) -> None:
+    assert refusal(mix_text(ONE, name=name)) == "name is blank"
+
+
+@pytest.mark.parametrize("file", ["traffic\u202e.toml", "\u200b", "   ", "\u00a0"],
+                         ids=["a right-to-left override", "a zero-width space", "spaces", "a no-break space"])
+def test_a_files_own_name_that_could_not_be_a_name_asks_for_one(file: str) -> None:
+    with pytest.raises(module().MixError) as refused:
+        read(mix_text(ONE), file=file)
+    said = str(refused.value)
+    assert said.startswith("name is missing, and the file's own name ") and said.endswith(": give the mix a name")
+    assert all(char.isprintable() for char in said) and "\n" not in said
+    assert read(mix_text(ONE, name="a week in November"), file=file)["name"] == "a week in November"
+
+
+def test_a_name_in_any_script_with_nothing_unseen_is_held_as_written() -> None:
+    for name in ("حركة المرور", "תנועה", "週の交通", "a week ↗", "x\u00a0y", " padded "):
+        assert document(ONE, name=name)["name"] == name
+
+
 # --- the weights ---
 
 
@@ -150,8 +188,8 @@ def test_bd2_two_by_rate_changes_on_one_tool_in_one_condition_are_refused() -> N
     assert "search" in said and "rate" in said
 
 
-def test_bd2_by_rate_changes_on_two_tools_or_beside_a_call_are_read() -> None:
-    names = ["tool:a~0.2=timeout + tool:search~0.03=error", "tool:search#1=timeout + tool:search~0.03=error"]
+def test_bd2_by_rate_changes_on_two_tools_or_beside_a_call_of_another_are_read() -> None:
+    names = ["tool:a#1=timeout + tool:search~0.03=error", "tool:a~0.2=timeout + tool:search~0.03=error"]
     assert [one["condition"] for one in document(dict.fromkeys(names, "1"))["entries"]] == names
 
 

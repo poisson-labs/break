@@ -64,13 +64,13 @@ import re
 import shlex
 import tomllib
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, time
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Final
 
-from poisson_break.changes import CATALOG
+from poisson_break.changes import CATALOG, SURFACES
 from poisson_break.checks import CHECKS, RETRY_STORM_AFTER, RUN_SECONDS, SIGNALS
 
 __all__ = [
@@ -444,6 +444,13 @@ _KEYS: tuple[_Key, ...] = (
 _TABLES = ("target", "tools", "fails", "vary", "search", "confirm", "limits", "output", "rate")
 _TOP = ("version", *_TABLES)
 _ENV = "env"
+# A condition's name joins its changes with " + ", and each change starts with its surface and a
+# colon. A setting's name or value that holds both, one after the other, would make a name that
+# reads as two changes.
+_STARTS_A_CHANGE: Final = re.compile(r" \+ (?:" + "|".join(SURFACES) + r"):")
+_TWO_WAYS: Final = ('a condition\'s name joins its changes with " + ": this text holds the join '
+                    "and then the start of a change, so a name made from it could be read two "
+                    "ways")
 _TOOL_FLAG = "--tool"
 _ENV_FLAG = "--env"
 
@@ -1241,10 +1248,13 @@ class _Check:
         if held is _ABSENT:
             return ()
         settings: list[EnvSetting] = []
+        named: dict[str, tuple[str, str]] = {}
         for name, values in held.items():
             path = ("vary", _ENV, name)
             if not name:
                 raise self.refuse(path, "is a setting with no name")
+            if _STARTS_A_CHANGE.search(name):
+                raise self.refuse(path, f"is a setting named {_shown(name)}, and {_TWO_WAYS}")
             if not isinstance(values, list):
                 raise self.refuse(path, f"is {_shown(values)}, not a list of the values Break "
                                         "may choose from")
@@ -1257,6 +1267,14 @@ class _Check:
                     raise self.refuse(path, f"lists {_shown(value)} twice: a value is named "
                                             "by its text, and two cannot share one")
                 texts.append(str(value))
+                if _STARTS_A_CHANGE.search(str(value)):
+                    raise self.refuse(path, f"holds {_shown(value)}, and {_TWO_WAYS}")
+                other = named.setdefault(f"{name}={value}", (name, str(value)))
+                if other[0] != name:
+                    raise self.refuse(
+                        path, f"set to {_shown(str(value))} is named env:{name}={value}, and so is "
+                              f"{_shown(other[0])} set to {_shown(other[1])}: two changes cannot "
+                              "share one name")
             settings.append(EnvSetting(name=name, values=tuple(values)))
         return tuple(settings)
 
@@ -1462,7 +1480,8 @@ def load(path: str | os.PathLike[str]) -> Settings:
     """The settings in a file, checked as ``loads`` checks them, and then for what is not
     installed: a ``kind`` whose way in's module is not there is refused in one line saying this
     version has only the rollout way in, and so is a strategy that is not built yet. Looking for
-    a way in imports nothing."""
+    a way in imports nothing. ``[rate] mix`` is a path from the file's own folder, and is handed
+    back as this process reaches it."""
     text, _ = _file_text(path, "settings file")
     settings, source = _read(text)
     kind = settings.target.kind
@@ -1477,7 +1496,26 @@ def load(path: str | os.PathLike[str]) -> Settings:
         raise SettingsError(
             f'{source.named(at)} is "{settings.search.strategy}", which is not in this version '
             f"of Break: use screen or random", key=_dotted(at), line=source.line(at))
-    return settings
+    return _mix_from(settings, os.path.dirname(os.fspath(path)))
+
+
+def _mix_from(settings: Settings, folder: str) -> Settings:
+    """The settings with ``[rate] mix`` as this process reaches it: a path that is not whole is
+    one from the settings file's folder, wherever the process runs. Read in its own folder,
+    however the settings file was named, it is left as written, so that a hunt made there keeps
+    the mix file's name as the settings write it."""
+    mix = settings.rate.mix
+    if mix is None or not folder or os.path.isabs(mix) or _is_here(folder):
+        return settings
+    found = os.path.normpath(os.path.join(folder, mix))
+    return replace(settings, rate=replace(settings.rate, mix=found))
+
+
+def _is_here(folder: str) -> bool:
+    try:
+        return os.path.samefile(folder, os.curdir)
+    except OSError:
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -1585,7 +1623,7 @@ def read_cases(path: str | os.PathLike[str]) -> tuple[dict[str, Any], ...]:
 
 #: The word that, given to one of these flags, sets nothing: no outcomes, no check of your own.
 _NONE = "none"
-_NONE_FLAGS = ("--outcomes", "--own-check")
+_NONE_FLAGS = ("--outcomes", "--own-check", "--mix")
 
 
 def _is_bare(text: str) -> bool:

@@ -82,7 +82,7 @@ def test_bk18_15_a_condition_object_is_bad_condition(desk: Path) -> None:
     assert error.reason == "bad condition" and error.suggestion is None
 
 
-NOT_TOOL = ["input:typos", "env:inventory=empty", "user:repeats@2", "model:timeout#1"]
+NOT_TOOL = ["input:typos", "env:inventory=empty", "user:repeats@2", "model:timeout#1", "env:prompt=concise + polite"]
 
 
 @pytest.mark.parametrize("piece", NOT_TOOL)

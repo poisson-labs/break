@@ -313,3 +313,17 @@ def test_bd41_a_rate_that_cannot_go_on_is_refused_and_a_new_one_may_be_made(
     if same:
         assert held["notes"][1] == f"1 earlier rate of this target is on disk: {RATE} was not finished."
     assert {path: text for path, text in files_under(p.hunts).items() if path.startswith(RATE + "/")} == left
+
+
+def test_a_rate_whose_mix_holds_a_range_cannot_go_on_once_max_call_ends_inside_it(tmp_path: Path) -> None:
+    """A range of calls is held to `max_call` by its last call as well as its first: with `max_call` lowered into
+    the range, a stopped rate is not finished on calls the settings now leave alone."""
+    p = project(tmp_path, weights={"no change": "1", "tool:lookup_order#1-3=error": "1"}, vary={"max_call": 3})
+    script(p, stop=[31])
+    measured(p, code=130)
+    left = files_under(p.hunts)
+    p.write(settings(vary={"max_call": 2}))
+    ran = rate(p, "--yes")
+    assert refused_once(ran, 1) == (f'error: {RATE} cannot go on: its mix holds "tool:lookup_order#1-3=error", and '
+                                    "call 3 is past the settings' max_call of 2")
+    assert nexts(ran) == [AGAIN] and files_under(p.hunts) == left
