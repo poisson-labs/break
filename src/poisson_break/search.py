@@ -138,10 +138,16 @@ class SearchError(ValueError):
 # ---------------------------------------------------------------------------
 
 
+_LONGEST = 2 ** 63 - 1
+"""The largest whole number a refusal shows."""
+
+
 def _shown(value: object) -> str:
     """A value inside a refusal, on one line whatever it holds."""
     if isinstance(value, str):
         return json.dumps(value if len(value) <= 60 else value[:57] + "...")
+    if isinstance(value, int) and abs(value) > _LONGEST:
+        return "a number too long to show"
     if value is None or isinstance(value, bool | int | float):
         return repr(value)
     return type(value).__name__
@@ -884,7 +890,13 @@ def load_strategy(name_or_path: str) -> Strategy:
 def _plain(value: object) -> Any:
     """A refused proposal's reason or probability as JSON can hold it: itself when it is text, a
     whole number, true, false or nothing, or a number JSON has; its own text for a number JSON
-    has not; and its type's name in angle brackets for anything else."""
+    has not; and its type's name in angle brackets for anything else, or for a whole
+    number that has no text."""
+    if isinstance(value, int):
+        try:
+            str(value)
+        except ValueError:
+            return f"<{type(value).__name__}>"
     if value is None or isinstance(value, bool | int | str):
         return value
     if isinstance(value, float):

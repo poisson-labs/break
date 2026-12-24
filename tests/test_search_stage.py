@@ -868,7 +868,7 @@ def test_a_dropped_or_refused_entry_is_on_disk_when_the_stage_stops(tmp_path: Pa
     assert [(text_of(e.condition), e.state) for e in search().read_log(path)] == [(A1, "refused"), (B1, "refused")]
 
 
-@pytest.mark.parametrize("bad", [None, "0.5", math.nan, math.inf, 2.0, True], ids=repr)
+@pytest.mark.parametrize("bad", [None, "0.5", math.nan, math.inf, 2.0, True, pytest.param(10 ** 5000, id="a whole number")], ids=repr)
 def test_a_refused_probability_of_any_kind_does_not_break_the_file(tmp_path: Path, bad: Any) -> None:
     """The strangest thing a strategy hands back has to be readable afterwards, or the hunt's record of why it stopped is lost."""
     path = tmp_path / "proposals.jsonl"
