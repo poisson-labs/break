@@ -11,6 +11,7 @@ Held after every one of them:
   Break worked out itself;
 - `nothing found` is never printed over a hunt whose store holds a condition that failed more than the control;
 - no stored run is made again, none is made under a change the settings now rule out, and none past `runs`;
+- the search leaves what is held back for shrinking;
 - taken up once more under the same settings, a hunt that ended makes no run and leaves every file as it was.
 
 And for shrinking: what a hunt holds back is enough to shrink a pair neither of whose changes fails alone, and a hunt
@@ -164,6 +165,11 @@ def test_taken_up_after_a_setting_moved(tmp_path: Path, monkeypatch: pytest.Monk
         cap = tables.get("search", {}).get("runs", BASE["search"]["runs"])
         held = sum(len(stored.get(arm, ())) for arm in ("h-control", "h-search", "h-shrink"))
         assert held <= max(cap, runs), f"{where}: {held} runs under a cap of {cap}"
+        now = {**BASE["search"], "strategy": strategy, **tables.get("search", {})}
+        candidates = tables.get("confirm", {}).get("candidates", BASE["confirm"]["candidates"])
+        reserve = 0 if now["strategy"] == "screen" else candidates * 3 * now["cases_per_condition"]
+        searched, already = (len(rows.get("h-search", ())) for rows in (stored, before))
+        assert searched <= max(already, cap - CONTROL - reserve), f"{where}: it searched on what is held to shrink with"
         vary = {**BASE["vary"], **tables.get("vary", {})}
         for arm in ("h-search", "h-shrink"):
             for row in set(stored.get(arm, ())) - set(before.get(arm, ())):
