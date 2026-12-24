@@ -400,8 +400,10 @@ def test_a_finding_that_shares_no_counted_case_with_its_reference_is_named_and_t
     assert (said.code, said.runs) == (0, 18) and "of 1 finding " in said.verdict, said
     assert f"not rechecked 1 {first}: {why}" in " ".join(said.out.split()), said
     assert "h-recheck-1-2 " in said.out and "h-recheck-1-1 --" not in said.out, said
+    monkeypatch.setenv("BREAK_TEST_MENDED", "1")  # so `--strict` has only the first finding to fail on
     document = _printed(desk("recheck", "--json", "--check", "--strict", broken=now))
-    assert [one["number"] for one in document["findings"]] == [2] and not document["passed"]
+    assert [(one["number"], one["phrase"]) for one in document["findings"]] == [(2, "fails less")]
+    assert not document["passed"]
     assert document["not_rechecked"] == [{"number": 1, "condition": first, "why": why.replace("k-1-1", "k-2-1")}]
 
 
