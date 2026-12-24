@@ -507,7 +507,11 @@ class _Real:
         if self._stand_in is not None:
             try:
                 value = self._stand_in(**self._args)
-            except Exception as wrong:
+            except (KeyboardInterrupt, RunOutOfTime):
+                raise
+            except BaseException as wrong:
+                # A stand-in that exits has failed as one that raises has: it is not the agent
+                # that ended, and it must not end the program that makes the run.
                 raised = f'the stand-in for "{self._tool}" raised '
                 raise InstrumentError(f"{raised}{_one_line(wrong)}",
                                       kept=f"{raised}{type(wrong).__name__}") from wrong

@@ -460,7 +460,10 @@ class Conditioned:
         try:
             with run:
                 returned = self._target(cfg, seed)
-        except Exception:
+        except KeyboardInterrupt:
+            raise
+        except BaseException:
+            # a target may make an exit of its own of what it was handed when the run stopped
             stopped = run.stopped
             if stopped is None:
                 raise

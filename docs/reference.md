@@ -259,8 +259,8 @@ lists which kinds are on, any of `crashed`, `hung`, `ran_out`, `forbidden_call`,
 `followed_plant`, `duplicate_write` and `wrong`; with no list all seven are, and turning one
 off removes that kind and nothing else. `failed` goes with `outcomes`.
 
-**Not counted.** A failure of Break itself, of a fault or of your stand-in is never the
-agent's failure. A run the session stopped for one is not counted, whatever else it met, and
+**Not counted.** A failure of Break itself, of a fault or of your stand-in, one that calls
+`sys.exit` among them, is never the agent's failure. A run the session stopped for one is not counted, whatever else it met, and
 the verdict carries one line saying why: `verdict.error`, which a stored run keeps, and
 `verdict.shown`, the same line in full. They differ where the full line holds the text of an
 error, or of what a check, a stand-in, a fault or the target handed over, since that text often
@@ -1227,8 +1227,9 @@ is returned: a Prove `Episode` comes back as a copy, equal in every field but `m
 call; anything else is handed back as it is. One conditioned run goes at a time in a process.
 
 A run that stopped is never an outcome. When Break's own applier stopped, on an instrument
-error, a stand-in's failure, or a call of a tool the settings do not class, the call raises
-with the reason `stopped`, whatever the target returned or raised.
+error, a stand-in's or a fault's failure, an exit among them, or a call of a tool the settings do
+not class, the call raises with the reason `stopped`, whatever the target returned or raised, so
+it does not end your program.
 
 **Same condition, same seed, same faults.** What lands on each tool call depends only on the
 condition, the seed and the call's position among that tool's calls. Make the wrapper for the

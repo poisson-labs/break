@@ -176,6 +176,11 @@
   checked, and a program that called `conditioned` was ended on the spot. `doctor` now says `not
   ready` (exit 4), `hunt` refuses (exit 1), and `conditioned` raises as it does for any stand-in
   that cannot be loaded.
+- **A stand-in or a fault that exits during a run is not the agent's crash (#110).** One that called
+  `sys.exit()` while a run was made had the run stored as `crashed`, so a hunt could blame the
+  agent on every case, or find a fault of your own as a failure, and a program that called
+  `conditioned` was ended on the spot. Such a run is now not counted, and `conditioned` raises, as
+  for any other error of a stand-in or a fault. Ctrl-C and a run's time limit get through as before.
 - **`doctor` and `hunt` word a check or a stand-in they cannot load in the same way.** `doctor`
   said `could not be loaded (0)` where `hunt` said `could not be loaded (SystemExit: 0)`, and that
   something "is not something that can be called" where `hunt` said what it is. Both now print the
