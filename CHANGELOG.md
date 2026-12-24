@@ -88,6 +88,12 @@
   asked for something else, `{"urgent": 1}` after `{"urgent": true}` or `0` after `false`, was
   called a duplicate. Arguments are now compared as JSON tells values apart, at any depth. `1`
   and `1.0` stay equal, being one JSON number, and a list now equals a tuple holding the same.
+- **What a write sent is held and compared as it was sent (#111).** A key `true` was the key `1`,
+  numpy's `True` was `1`, and an argument with one part that cannot be copied, a lock or a
+  connection, was not copied at all, so what the agent did to the rest of it after the call
+  changed what Break held as sent. Each could make `duplicate_write` of two different writes, or
+  hide one sent twice. The rest of such an argument is now copied, and so is the rest of a result
+  that a check reads.
 - **A refused write is no longer called a duplicate write.** With `lost_reply` on a call that
   the tool itself refused, by raising, Break called the run `duplicate_write` when the agent
   sent the call again, and `confirm` confirmed it, though the tool acted once. A reply now
