@@ -30,8 +30,9 @@ A field your way in cannot fill is `None`.
 Break calls the check once for each run, after the run, and only when its own checks found the
 run ok. The check cannot change the run. If it raises, or returns anything but `None` or a
 word, the run is not counted, and Break says why. The stored run keeps the type of the error, or of
-what was returned, and none of its text; the text shows on the terminal. The word is kept as the
-check returned it, so return a word of your own, not one taken from the reply. A check may call a model. Break does not pay
+what was returned, and none of its text; the text shows on the terminal. The word, of 64 letters,
+digits, `_` and `-` at most, is kept as the check returned it, so return a word of your own, not one
+taken from the reply. A check may call a model. Break does not pay
 for that and does not prevent it, and every finding that rests on your check says so where it
 is printed: its `judged by` line reads `your check`.
 

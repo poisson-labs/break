@@ -142,7 +142,7 @@ WAYS: list[Any] = [
     pytest.param({"own": "checks:raises_what_cannot_be_read"}, "your check raised Mute", None,
                  id="a check raises an error that cannot be read"),
     pytest.param({"own": "checks:returns_the_reply"},
-                 "your check returned a str, which is not a failure kind: one word of letters, digits, _ and -",
+                 "your check returned a str, which is not a failure kind: one word of letters, digits, _ and -, 64 at most",
                  "It is {'status'", id="a check returns text"),
     pytest.param({"stand_in": "fakes:refuses"}, 'the stand-in for "refund" raised KeyError', "no fake for for",
                  id="a stand-in raises"),

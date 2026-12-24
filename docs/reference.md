@@ -266,7 +266,7 @@ the verdict carries one line saying why: `verdict.error`, which a stored run kee
 error, or of what a check, a stand-in, a fault or the target handed over, since that text often
 quotes what the agent read or said. The kept line names the type in its place: `your check raised
 ValueError`. The text shows on the terminal, in the line of a hunt that stops because its runs
-could not be counted and in `replay`, and is written to no file. An `InstrumentError` your own way
+could not be counted and in `replay`, and Break writes it to no file. An `InstrumentError` your own way
 in raises is stored as you wrote it; give it `kept=`, the line to store, when its message holds
 something of the agent's.
 
@@ -289,8 +289,9 @@ off is still there to read. A field a way in cannot fill is `None`. A check may 
 a verdict that rests on your check says so (`judged_by` is `your check`). A check that raises,
 or returns anything else, makes the run not counted, and nothing it does to the view reaches
 the run. The stored run keeps the type of what it raised or returned and none of its text. A
-failure kind is kept as the check returned it, so return a word of your own and not one taken from
-the reply. An `async def` check is refused before any run, by `doctor` and by `hunt`: Break calls a
+failure kind is one word of ASCII letters, digits, `_` and `-`, 64 at most, and is the one thing of
+the check's that is kept as written, in the hunt's store and in its findings: return a word of your
+own and not one taken from the reply. An `async def` check is refused before any run, by `doctor` and by `hunt`: Break calls a
 plain function and reads what it returns, so name one that runs yours,
 `def check(run): return asyncio.run(my_check(run))`.
 
@@ -1229,7 +1230,8 @@ call; anything else is handed back as it is. One conditioned run goes at a time 
 A run that stopped is never an outcome. When Break's own applier stopped, on an instrument
 error, a stand-in's or a fault's failure, an exit among them, or a call of a tool the settings do
 not class, the call raises with the reason `stopped`, whatever the target returned or raised, so
-it does not end your program.
+it does not end your program. Its line is the one a stored run keeps, with the type of an error and
+none of its text; the error itself is the `__cause__`.
 
 **Same condition, same seed, same faults.** What lands on each tool call depends only on the
 condition, the seed and the call's position among that tool's calls. Make the wrapper for the

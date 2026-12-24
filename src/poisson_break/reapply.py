@@ -92,6 +92,7 @@ from poisson_break.apply import how_reached as _how_reached
 from poisson_break.apply import tool_lines as _tool_lines
 from poisson_break.changes import CATALOG, ChangeError, Condition, marker, parse
 from poisson_break.changes import name as _name_of
+from poisson_break.checks import _kept
 from poisson_break.records import Applied, Call
 from poisson_break.settings import Settings, SettingsError, ToolLine
 from poisson_break.settings import load as _load_settings
@@ -531,7 +532,9 @@ class Conditioned:
 
 
 def _stopped(stopped: BaseException) -> ReapplyError:
-    said = _line(stopped) or type(stopped).__name__
+    # The line a stored run keeps, which names an error by its type: what is raised here may be
+    # stored by whatever runs the target. The error itself is the cause.
+    said = _kept(stopped)
     return ReapplyError(f"the condition could not be applied to the whole run: {said}",
                         reason="stopped", tool=getattr(stopped, "tool", None)
                         if isinstance(stopped, ToolRefused) else None)

@@ -171,6 +171,9 @@ def fine(note):
 def exits(note):
     sys.exit(1)
 
+def quotes(note):
+    raise ValueError(f"no fake for {note}")
+
 def naps(note):
     time.sleep(30)
 '''
@@ -251,6 +254,25 @@ print(json.dumps(said))
     assert [reason for reason, _ in said] == ["stopped", "stopped"]
     assert 'the stand-in for "refund" raised SystemExit' in said[0][1]
     assert 'the fault "leaves" raised SystemExit' in said[1][1]
+
+
+def test_conditioned_hands_on_the_line_that_is_kept_and_not_the_text(tmp_path: Path) -> None:
+    """What stopped the run may quote what the agent sent. A test runner stores what it is raised, so the line names the
+    error by its type, as a stored run does; the error itself is the cause, for a terminal."""
+    from tests.reapply_support import child
+
+    proj = _desk(tmp_path, stand_in="fakes:quotes")
+    said, cause = child("""
+import json
+import agent
+from poisson_break.reapply import ReapplyError, conditioned
+try:
+    conditioned(agent.desk, "tool:lookup_order#1=timeout")({"id": "k1"}, 7)
+except ReapplyError as wrong:
+    print(json.dumps([str(wrong), str(wrong.__cause__)]))
+""", cwd=proj.folder)
+    assert said == ('the condition could not be applied to the whole run: the stand-in for "refund" raised ValueError')
+    assert "no fake for one" in cause
 
 
 def test_an_exit_of_the_agents_own_passes_through_conditioned(tmp_path: Path) -> None:

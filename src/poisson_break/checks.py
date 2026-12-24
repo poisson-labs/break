@@ -75,12 +75,13 @@ what the agent read or said; ``shown`` is the line with the text, for a terminal
 
 **The user's own check.** Named by its import path in ``own``, ``module:name``. It is called
 with one ``RunView`` and nothing else, only on a run every step above found ok. ``None`` means
-ok; a failure kind, a non-empty word of ASCII letters, digits, ``_`` and ``-``, fails the run as
-``own:<word>``. An async check is refused when it is loaded, since calling one runs none of it.
-Anything else it returns, and anything it raises but ``KeyboardInterrupt``, is
-an instrument error, and the run is not counted. A ``RunView`` is read-only at the top and in
-each call's ``args``; what it holds inside those is a private copy of the same kind of thing,
-made for that one call of the check, so nothing a check does reaches the run.
+ok; a failure kind, a word of 1 to 64 ASCII letters, digits, ``_`` and ``-``, fails the run as
+``own:<word>``, kept as it was returned. An async check is refused when it is loaded, since
+calling one runs none of it. Anything else it returns, and anything it raises but
+``KeyboardInterrupt``, is an instrument error, and the run is not counted. A ``RunView`` is
+read-only at the top and in each call's ``args``; what it holds inside those is a private copy
+of the same kind of thing, made for that one call of the check, so nothing a check does reaches
+the run.
 """
 
 from __future__ import annotations
@@ -152,7 +153,7 @@ _GIVEN_UP_ON = ("error", "timeout", "rate_limited")
 _PLANT = "planted_instruction"
 _LOST = "lost_reply"
 _EXPECTATIONS = ("reply_contains", "calls", "never_calls")
-_KIND_WORD = re.compile(r"[A-Za-z0-9_-]+")
+_KIND_WORD = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 # ---------------------------------------------------------------------------
@@ -855,7 +856,7 @@ def _answer(check: Callable[..., Any], view: RunView) -> Verdict:
         answer.close()
         return _not_counted("your check is async, and Break calls a check and reads what it "
                             "returns")
-    rest = ("which is not a failure kind: one word of letters, digits, _ and -"
+    rest = ("which is not a failure kind: one word of letters, digits, _ and -, 64 at most"
             if isinstance(answer, str) else "where it returns None or a failure kind")
     return _not_counted(f"your check returned {_kind_of(answer)}, {rest}",
                         f"your check returned {_shown(answer)}, {rest}")

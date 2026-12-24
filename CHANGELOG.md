@@ -171,8 +171,11 @@
   stayed on your own disk, in the hunt's `store/`, and the reference said it was not there. The
   store now keeps the type and none of the text: `your check raised ValueError`. The text shows on
   the terminal instead: a hunt that stops because its runs could not be counted now says why the
-  last one was not, and `replay` prints the line in full. A hunt made before this keeps the lines it
-  has; delete its folder to drop them. `Verdict` and `FinishedRun` in `poisson_break.checks` gain
+  last one was not, and `replay` prints the line in full. The failure word a check returns is still
+  kept as written, and is now 64 characters at most: a longer one is not a word, and its run is not
+  counted. When a stand-in or a fault stops a run of `conditioned`, the line it raises names the
+  error by its type too, with the error itself as the cause. A hunt made before this keeps the lines
+  it has; delete its folder to drop them. `Verdict` and `FinishedRun` in `poisson_break.checks` gain
   `shown`, and `InstrumentError` gains `kept`, for a way in of your own.
 - **An error that cannot give its own text no longer ends the hunt.** A check that raised one was
   an unexpected failure inside Break (exit 3); its run is now one that was not counted.
