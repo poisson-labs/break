@@ -25,6 +25,7 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -257,6 +258,58 @@ def test_what_a_refused_batch_held_is_tried_when_the_strategy_is_changed(tmp_pat
                               state="refused", cases=())
     again = screen.propose(seen(budget=4, proposals=(entry,)), 4, rng=None)[0]
     assert name(again.condition) == name(first.condition)
+
+
+class Mended:
+    """A strategy of one's own whose second batch holds a condition that is none, until `MENDED` says it is mended."""
+
+    MENDED = False
+    BAD: Any = None
+
+    def propose(self, seen: Any, budget: int, *, rng: Any) -> list[Any]:
+        from poisson_break.changes import name, parse
+
+        tried = {name(entry.condition) for entry in seen.proposals if entry.condition is not None}
+        for text in (f"tool:lookup_order#1={fault}" for fault in ("timeout", "error")):
+            if text not in tried:
+                batch = [parse(text), self.BAD] if tried and not self.MENDED else [parse(text)]
+                return [SimpleNamespace(condition=one, reason="the next", probability=0.5) for one in batch]
+        return []
+
+
+def _slips() -> dict[str, Any]:
+    from poisson_break.changes import Change, Condition
+
+    def tool(name: Any, call: Any = "#1") -> Any:
+        return Condition(changes=(Change(surface="tool", tool=name, fault="error", call=call),))
+
+    return {"no such tool": tool("nope"), "a name with =": tool("look=up"), "a name with the join": tool("look + up"),
+            "no name": tool(""), "no call": tool("lookup_order", None), "a call as a number": tool("lookup_order", 1),
+            "a call in words": tool("lookup_order", "first"), "text": "tool:lookup_order#1=error"}
+
+
+@pytest.mark.parametrize("slip", list(_slips()))
+def test_a_hunt_whose_strategy_proposed_something_refused_is_taken_up_once_it_is_mended(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, slip: str) -> None:
+    """The log holds what was refused, whatever it was. Taken up with the slip still there, the hunt is refused for it
+    again and writes no second line of it; mended, it makes no stored run again and ends."""
+    monkeypatch.setattr(Mended, "BAD", _slips()[slip])
+    folder = Edited(tmp_path / "hunt", f"{__name__}:Mended", monkeypatch)
+    log = folder.hunt / "proposals.jsonl"
+    code, first = folder.new()
+    assert code == 1, first
+    logged, stored = log.read_text(encoding="utf-8"), folder.stored()
+    assert [json.loads(line)["state"] for line in logged.splitlines()] == ["run", "refused", "refused"]
+
+    assert folder.again() == (1, first)
+    assert log.read_text(encoding="utf-8") == logged and folder.stored() == stored
+
+    monkeypatch.setattr(Mended, "MENDED", True)
+    code, out = folder.again()
+    assert code == 0 and json.loads(out)["verdict"] == "found", out
+    assert json.loads(out)["candidates"][0]["condition"] == "tool:lookup_order#1=error"
+    after = folder.stored()["h-search"]
+    assert after[:len(stored["h-search"])] == stored["h-search"] or set(stored["h-search"]) <= set(after)
 
 
 # ---------------------------------------------------------------------------

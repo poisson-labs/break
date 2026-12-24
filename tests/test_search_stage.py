@@ -830,6 +830,19 @@ def test_every_entry_is_on_disk_before_its_run(tmp_path: Path) -> None:
     assert on_disk_at_run == [[A1], [A1, A1, A2]]
 
 
+def test_a_line_of_something_that_ran_still_has_to_name_a_condition(tmp_path: Path) -> None:
+    """Only a refused proposal can have held what was none: a line in any other state is refused by its number."""
+    path = tmp_path / "proposals.jsonl"
+    line = {"strategy": "mine", "condition": "tool:look=up#1=error", "reason": "why", "probability": 0.5, "cases": []}
+    for state in ("run", "dropped", "not run"):
+        path.write_text(json.dumps({**line, "state": state}) + "\n", encoding="utf-8")
+        with pytest.raises(search().SearchError, match="line 1 of proposals.jsonl"):
+            search().read_log(path)
+    path.write_text(json.dumps({**line, "state": "refused"}) + "\n", encoding="utf-8")
+    (entry,) = search().read_log(path)
+    assert (entry.condition, entry.state, entry.reason) == (None, "refused", "why")
+
+
 def test_a_dropped_or_refused_entry_is_on_disk_when_the_stage_stops(tmp_path: Path) -> None:
     path = tmp_path / "proposals.jsonl"
     stage(Fixed([proposal(A1), duck(B1, probability=2.0)]), log=path)

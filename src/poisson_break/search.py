@@ -67,7 +67,7 @@ import os
 import random
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -280,7 +280,8 @@ class LogEntry:
 
     An entry that is not ``refused`` holds a condition, a reason of one line and a probability
     above 0 and at most 1. A ``refused`` entry holds what the strategy handed back, whatever that
-    was, and ``None`` for a condition that was none. ``selection`` is the strategy and the
+    was, and ``None`` for a condition that was none, or, read back from the log, that was called
+    what no condition is. ``selection`` is the strategy and the
     probability as a stored run's record carries them."""
 
     strategy: str
@@ -951,6 +952,14 @@ def _condition_named(text: str) -> Condition:
     return condition
 
 
+def _read_back(text: str) -> Condition | None:
+    """The condition of a refused entry's name, or ``None`` for a name no condition has."""
+    try:
+        return _condition_named(text)
+    except SearchError:
+        return None
+
+
 def _no_constant(word: str) -> Any:
     raise ValueError(f"{word} is not JSON")
 
@@ -958,7 +967,9 @@ def _no_constant(word: str) -> Any:
 def read_log(path: str | os.PathLike[str]) -> tuple[LogEntry, ...]:
     """The proposals a log file holds, in order, as the entries the stage logged. A file that is
     not there yet holds none. A line that is not an entry is refused, named by its number: one
-    that lacks a key or holds a wrong value. A key the reader does not know is passed over."""
+    that lacks a key or holds a wrong value. A key the reader does not know is passed over. A
+    ``refused`` entry may name what no condition is called, since the log keeps what the strategy
+    handed back: its condition is then ``None``."""
     where = Path(path)
     try:
         text = where.read_text(encoding="utf-8")
@@ -983,7 +994,9 @@ def read_log(path: str | os.PathLike[str]) -> tuple[LogEntry, ...]:
                 raise ValueError("its cases are not a list")
             entries.append(LogEntry(
                 strategy=held["strategy"],
-                condition=None if condition is None else _condition_named(condition),
+                condition=(None if condition is None
+                           else _read_back(condition) if held["state"] == "refused"
+                           else _condition_named(condition)),
                 reason=held["reason"], probability=held["probability"], state=held["state"],
                 cases=tuple(held["cases"])))
         except ValueError as wrong:
@@ -1276,9 +1289,12 @@ def _logged_before(path: Path) -> tuple[LogEntry, ...]:
 def _made_again(batch: Sequence[LogEntry], before: Sequence[LogEntry], taken: int) -> int | None:
     """How many entries of a batch the log already holds, made again as they were logged from
     ``taken`` on: all of them, or the ones up to the log's end. ``None`` when the batch differs
-    from the log."""
+    from the log. A refused entry is compared as the log gives it back."""
     rest = before[taken:taken + len(batch)]
-    if [_line(entry) for entry in batch[:len(rest)]] != [_line(entry) for entry in rest]:
+    made = [entry if entry.state != "refused" or entry.condition is None
+            else replace(entry, condition=_read_back(_name_of(entry.condition)))
+            for entry in batch[:len(rest)]]
+    if [_line(entry) for entry in made] != [_line(entry) for entry in rest]:
         return None
     return len(rest)
 

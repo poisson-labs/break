@@ -121,6 +121,10 @@
   store's own error and the commands called it an unexpected failure (exit 3); it is now a
   `HuntError` in one line and the commands refuse with it (exit 1) before any run. No file is
   written differently.
+- **A hunt whose own strategy slipped can be taken up again.** A strategy that proposed something no
+  condition is called, a change on a tool with no name say, had it refused and written to
+  `proposals.jsonl`, which `hunt --hunt NAME` could then not read, however the strategy was mended.
+  It now reads the line back as a refused proposal and the hunt goes on.
 - **Finding files are checked more strictly when read,** by `chosen` and by `findings`, `replay`
   and `recheck`. Every finding file a Break has written reads as before.
 - **A run's time limit is held to what a timer can hold.** `[fails] run_seconds` above
