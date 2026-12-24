@@ -22,6 +22,9 @@
   `break.toml` whose `[rate]` table is set, and read one where it is commented out, which is how
   `init` writes it. When the folder made last holds a rate, their `findings` and `confirm` look there
   and find nothing: name your hunt with `--hunt`.
+- **A change at a rate under 0.0001 can be read back.** `tool:a~0.00001=error` was stored as
+  `tool:a~1e-05=error`, a name Break refuses, so a finding made under it could not be replayed. The
+  rate is now written out. Every other name is the name it was.
 - **The cap in dollars holds when a run gives no token count (#98).** A run with no count was
   priced at nothing, so an agent that gave none, gave one side only or gave text was never
   stopped by `dollars`, and one that crashes under a fault was stopped late or not at all, in
