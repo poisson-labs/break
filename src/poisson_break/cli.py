@@ -1343,7 +1343,8 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
                                  cases=lacking)
                 for row in run_search(hunt, [entry], stage="shrink"):
                     held[text, row.case] = row
-            return sum(held[text, case].outcome == "failed" for case in cases) + over
+            failed_in: int = sum(held[text, case].outcome == "failed" for case in cases)
+            return failed_in + over
 
         return shrink(condition, failures=failures, calls=reach)
 
