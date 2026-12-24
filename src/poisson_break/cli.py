@@ -2537,14 +2537,20 @@ def _mix_data(mix: Mapping[str, Any]) -> dict[str, Any]:
             "no_change": None if clean is None else f"{clean[0]}/{clean[1]}"}
 
 
-def _rate_data(settings: Settings, rate: Any, earlier: list[dict[str, str]],
-               notes: list[str]) -> dict[str, Any]:
+def _rate_spent(settings: Settings, rate: Any) -> Any:
+    """What a rate's stored runs have cost, or ``None`` where the settings hold no prices."""
     from poisson_break.hunt import HuntError, rate_spent
 
     try:
-        money = _money_data(settings, rate_spent(settings, rate)) if _priced(settings) else {}
+        return rate_spent(settings, rate) if _priced(settings) else None
     except HuntError:  # the result is in the rate's own file: rows that cannot be read hide no rate
-        money = {}
+        return None
+
+
+def _rate_data(settings: Settings, rate: Any, earlier: list[dict[str, str]],
+               notes: list[str]) -> dict[str, Any]:
+    spent = _rate_spent(settings, rate)
+    money = {} if spent is None else _money_data(settings, spent)
     return {"hunt": rate.name, "number": rate.number, "distribution": _mix_data(rate.mix),
             "state": rate.state, "result": None if rate.result is None else dict(rate.result),
             "earlier": earlier, "notes": list(notes), **money}
@@ -2557,15 +2563,17 @@ def _show_rate(call: _Call, settings: Settings, rate: Any, tell: Callable[[str],
     given = rate.state == "finished"
     earlier = _tell_earlier(settings, rate, tell)
     look.show(look.Result(
-        "measured" if given else "no rate", rate.result["sentence"], detail=_rate_rows(rate),
+        "measured" if given else "no rate", rate.result["sentence"],
+        detail=_rate_rows(rate, settings),
         nexts=() if given else (_ours(call.prog, "rate", "--again"),), schema=_schema("rate"),
         data=_rate_data(settings, rate, earlier, notes)))
     return EXIT_DONE if given else EXIT_STOPPED
 
 
-def _rate_rows(rate: Any) -> tuple[look.Row | look.Line, ...]:
-    """The counts under a rate's sentence, by what was drawn, and what the rate holds for. Every
-    count but the last is of runs that were counted, and none is given as a share."""
+def _rate_rows(rate: Any, settings: Settings) -> tuple[look.Row | look.Line, ...]:
+    """The counts under a rate's sentence, by what was drawn, what its runs cost where the settings
+    hold prices, and what the rate holds for. Every count but ``not counted`` and ``spent`` is of
+    runs that were counted, and none is given as a share."""
     counts = rate.result["counts"]
     clean, changed = counts["no_change"], counts["changed"]
     rows: list[look.Row | look.Line] = [
@@ -2589,6 +2597,10 @@ def _rate_rows(rate: Any) -> tuple[look.Row | look.Line, ...]:
     if rate.result["not_counted"]:
         rows.append(look.Row("not counted", f"{_whole(rate.result['not_counted'], 'run')}: Break, "
                                             "a stand-in or your check failed in them"))
+    spent = _rate_spent(settings, rate)
+    if spent is not None:
+        made = changed["runs"] + (clean or {"runs": 0})["runs"] + rate.result["not_counted"]
+        rows.append(look.Row("spent", _n(made, "run") + _spent_text(settings, spent)))
     if rate.state == "finished":
         rows.append(look.Line("The range is Prove's Wilson interval. It holds for this mix and "
                               "this case file, with each run starting clean."))

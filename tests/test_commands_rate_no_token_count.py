@@ -132,6 +132,23 @@ def test_a_rate_whose_runs_all_gave_a_count_has_no_count_of_those_that_did_not(t
     assert ended["dollars"] == pytest.approx(0.050) and "no_token_count" not in ended
 
 
+def test_a_rate_prints_what_its_runs_cost_where_prices_are_set(tmp_path: Path) -> None:
+    """In `hunt`'s words, in one row, when the rate ends and when it is shown again; and no row without prices."""
+    p = capped(tmp_path, 5.0, cases(2, tokens=COUNTS))
+    first = measured(p)
+    for ran in (first, rate(p)):
+        assert [line.split() for line in said(ran) if "$" in line] == [["spent", "50", "runs", "($0.050)"]], ran
+    p.write(settings())
+    assert not [line for line in said(rate(p)) if line.split()[0] == "spent"]
+
+
+def test_a_rate_with_runs_that_gave_no_token_count_says_how_many(tmp_path: Path) -> None:
+    p = capped(tmp_path, 5.0, cases(2, tokens=COUNTS))
+    script(p, crashed=[3, 4])
+    line = " ".join(" ".join(said(measured(p))).split())
+    assert "spent 50 runs (at least $0.050: 2 runs gave no token count)" in line, line
+
+
 def test_a_rate_nobody_could_price_has_no_dollars(tmp_path: Path) -> None:
     """Measured with no prices set, then shown with them: no stored run holds a count."""
     p = project(tmp_path)
@@ -140,3 +157,4 @@ def test_a_rate_nobody_could_price_has_no_dollars(tmp_path: Path) -> None:
     p.write(settings(limits={**LIMITS, "dollars": 5.0}))
     shown = json_document(rate(p, "--json"))
     assert (shown["dollars"], shown["no_token_count"]) == (None, 50)
+    assert "spent 50 runs (cost unknown: 50 runs gave no token count)" in " ".join(" ".join(said(rate(p))).split())
