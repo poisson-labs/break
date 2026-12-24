@@ -13,8 +13,12 @@ against a control. What holds is a finding: a named condition you can replay, wi
 behind it, that a fix can later be checked against. Poisson Break is one of the open-source tools
 from [Poisson Labs](https://poissonlabs.ai).
 
+Break needs Python 3.11 or later. Check yours with `python3 --version`: the one macOS ships is
+older. A newer one comes from [python.org](https://www.python.org/downloads/) or with
+`brew install python`, and a new terminal then finds it as `python3`.
+
 ```sh
-python -m venv .venv
+python3 -m venv .venv
 . .venv/bin/activate
 pip install poisson-break
 poisson-break init --example desk

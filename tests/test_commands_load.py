@@ -45,6 +45,7 @@ from typing import Any
 import pytest
 
 from tests.commands_dialogue import Asked, converse
+from tests.commands_lines import same_file_line
 from tests.commands_support import (
     CODES,
     PROG,
@@ -544,11 +545,10 @@ def test_init_s_printed_command_run_as_printed_writes_the_same_file(init_found: 
     """The command `init` prints carries each `at` in its `--tool`; run as printed in another folder holding the same
     project, with no terminal, it writes the same bytes."""
     proj = init_found["project"]
-    printed = [shlex.split(n) for n in nexts(init_found["ran"]) if shlex.split(n)[:2] == [PROG, "init"]]
-    assert len(printed) == 1, nexts(init_found["ran"])
-    assert any("at =" in word for word in printed[0]), printed[0]
+    printed = same_file_line(init_found["ran"])
+    assert any("at =" in word for word in printed), printed
     other = init_project(tmp_path)
-    again = cli(other, *printed[0][1:])
+    again = cli(other, *printed[1:])
     assert again.exit == CODES["done"], again
     assert other.settings.read_bytes() == proj.settings.read_bytes()
 

@@ -123,6 +123,22 @@ def test_the_printed_command_run_again_writes_a_byte_identical_file(tmp_path: Pa
     assert second.settings.read_bytes() == first.settings.read_bytes()
 
 
+@pytest.mark.parametrize("words", [["--yes", *TARGET], ["--yes", *MANY]], ids=["target", "many"])
+def test_what_comes_next_is_doctor_and_the_init_line_says_what_it_is_for(tmp_path: Path, words: list[str]) -> None:
+    """The next command runs as printed: it is not `init` again, which is refused where `break.toml` now is. The line
+    that writes the same file stands under a line of its own saying so."""
+    proj = empty(tmp_path)
+    ran = cli(proj, "init", *words)
+    assert nexts(ran) == [f"{PROG} doctor"]
+    lines = [line.strip() for line in strip(ran.out).splitlines()]
+    (at,) = [n for n, line in enumerate(lines) if line.startswith(f"{PROG} init ")]
+    assert "the same file" in lines[at - 1] and "--force" in lines[at - 1]
+    after = cli(proj, *shlex.split(nexts(ran)[0])[1:])
+    assert after.exit in (CODES["done"], CODES["check"]), after
+    again = cli(proj, *shlex.split(lines[at])[1:], "--force")
+    assert again.exit == CODES["done"], again
+
+
 def test_init_says_break_calls_your_tools_for_real(tmp_path: Path) -> None:
     ran = cli(empty(tmp_path), "init", "--yes", *TARGET)
     assert REAL in strip(ran.out + ran.err)

@@ -121,6 +121,12 @@
   store's own error and the commands called it an unexpected failure (exit 3); it is now a
   `HuntError` in one line and the commands refuse with it (exit 1) before any run. No file is
   written differently.
+- **`init` names `doctor` next.** It named itself: its last line was the `init` command that writes
+  the same file, which is refused where the file now is. That command is still printed, on a line
+  that says what it is for, and under `--json` it moved from `next` to a key of its own, `again`.
+- **The page says the Python it needs before the first command, and that command is `python3`.** With
+  only the Python macOS ships there is no `python`, and its `python3` is older than Break needs.
+- **A `note:` wraps at a terminal's width,** as the lines round it do.
 - **A hunt whose own strategy slipped can be taken up again.** A strategy that proposed something no
   condition is called, a change on a tool with no name say, had it refused and written to
   `proposals.jsonl`, which `hunt --hunt NAME` could then not read, however the strategy was mended.

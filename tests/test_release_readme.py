@@ -13,7 +13,8 @@ Also held:
   reader has with the wheel, so the four run offline with no key.
 - 11A-4: the four commands sit before the README's first `##` heading and within its first 40
   lines, and only the title, prose, and the two lines that make and enter a virtual environment
-  (`python -m venv .venv`, `. .venv/bin/activate`) may come before the install.
+  (`python3 -m venv .venv`, `. .venv/bin/activate`) may come before the install.
+- The Python it needs, the one macOS ships and where a newer one comes from are said before the first command.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from tests.conftest import REPO, run_command
 from tests.release_docs import Command, blocks, break_verb, is_break_install, marked
 
 SCREEN = 40
-BEFORE_THE_INSTALL = ("python -m venv .venv", ". .venv/bin/activate")
+BEFORE_THE_INSTALL = ("python3 -m venv .venv", ". .venv/bin/activate")
 
 
 def _readme_commands() -> list[Command]:
@@ -53,6 +54,16 @@ def _screen() -> list[Command]:
 def test_the_readme_first_four_break_commands_are_install_init_hunt_confirm() -> None:
     ours = [(c.line, _what(c)) for c in _readme_commands() if _what(c) is not None]
     assert [what for _, what in ours[:4]] == ["install", "init", "hunt", "confirm"], ours
+
+
+def test_the_python_it_needs_is_said_before_the_first_command() -> None:
+    import tomllib
+
+    text = (REPO / "README.md").read_text(encoding="utf-8")
+    before = text[:text.index("```sh")]
+    needs = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["requires-python"]
+    assert f"Python {needs.removeprefix('>=')} or later" in before
+    assert "python3 --version" in before and "macOS" in before and "python.org" in before
 
 
 def test_nothing_else_is_run_between_the_install_and_confirm() -> None:

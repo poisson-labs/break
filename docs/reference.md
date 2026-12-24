@@ -6,7 +6,7 @@ The commands, the settings file, how runs are stored, and the library under the 
 
 | Verb | What it does | Spends | Verdict words |
 |---|---|---|---|
-| `init` | asks where the agent is, where the cases are and, for each tool, whether calling it changes anything; chooses every other setting, says what it chose, and writes `break.toml`; ends with the one command that writes the same file. `init --example NAME` asks nothing and writes an example's agent, cases and settings | nothing | `wrote` |
+| `init` | asks where the agent is, where the cases are and, for each tool, whether calling it changes anything; chooses every other setting, says what it chose, and writes `break.toml`; prints the one command that writes the same file, and names `doctor` next. `init --example NAME` asks nothing and writes an example's agent, cases and settings | nothing | `wrote` |
 | `doctor` | reads the settings and the cases, loads the target and lists its tools, finds the first problem; `--run` runs the first case once, asked first, and stores nothing | one run, if asked | `ready`, `not ready` |
 | `hunt` | the control stage, the search and the shrink stage; writes the candidates, best first | yes | `found`, `nothing found`, `stopped` |
 | `confirm` | the confirm stage against one shared control on fresh runs, Trace's test for each candidate, the findings written and their reference runs; `--repeats N` asks again about what was too small to tell | yes | `confirmed`, `nothing confirmed`, `stopped` |
@@ -76,7 +76,7 @@ not), 400 runs and 2 hours a hunt, and no prices. `init` then lists what it chos
 `break.toml` is where to change it. `--yes` takes every default and asks nothing: each tool is
 `read` and no starter file is written. Where the agent is has no default, so `--yes` needs
 `--entry`. Every setting has a flag, listed under `init`'s flags below, which skips its question
-or sets what would otherwise be chosen, and `init` ends with the one command that writes the
+or sets what would otherwise be chosen, and `init` prints the one command that writes the
 same file. It runs as printed with no terminal in a folder that has no `break.toml`; where one
 is already there, add `--force`.
 
@@ -1355,8 +1355,9 @@ next: poisson-break confirm
 **Plain is the contract.** That is the plain rendering: text only, no colour code and no box
 character, written with the standard library alone. It is what a pipe, a file and CI get, and
 what tests and docs pin. Piped, every fact is one line however long. On a terminal a long line
-is wrapped at the terminal's width with a hanging indent and no word is broken. The verdict
-line is never wrapped, and neither is a command printed for you to copy.
+is wrapped at the terminal's width with a hanging indent and no word is broken, a `note:` on
+stderr too. The verdict line is never wrapped, and neither is an `error:` line or a command printed
+for you to copy.
 
 **Pretty carries the same facts in the same order,** drawn with Rich: the verdict word in its
 colour, labels dim, a table under a rule. It runs only when stdout and stderr are both

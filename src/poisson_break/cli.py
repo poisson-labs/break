@@ -2915,15 +2915,21 @@ def _init(call: _Call) -> int:
     install = install_command(kind)
     if install is not None:
         nexts.append(install)
+    nexts.append(_ours(call.prog, "doctor"))
     stated = [equivalent_init_command(settings, prog=call.prog)]
     if turns and not settings.vary.conversation:
         stated += ["--vary-conversation", look.word("[]")]
-    nexts.append(" ".join([*stated, "--yes"]))
+    again = look.command(*stated, "--yes")
     data = {"file": SETTINGS_FILE, "kind": settings.target.kind, "entry": settings.target.entry,
             "cases_file": settings.target.cases,
             "tools": [{"name": tool.name, "class": tool.tool_class} for tool in settings.tools],
-            "install": install}
-    look.show(look.Result("wrote", SETTINGS_FILE, detail=_chosen(settings), nexts=tuple(nexts),
+            "install": install, "again": again}
+    *chosen, where = _chosen(settings)
+    detail = (*chosen,
+              look.Line("This line writes the same file again, in another folder or here with "
+                        "--force:"),
+              look.Line(again), where)
+    look.show(look.Result("wrote", SETTINGS_FILE, detail=detail, nexts=tuple(nexts),
                           schema=_schema("init"), data=data))
     return EXIT_DONE
 

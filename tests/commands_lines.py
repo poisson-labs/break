@@ -13,7 +13,17 @@ import tomllib
 from dataclasses import fields
 from typing import Any
 
-from tests.commands_support import CODES, PROG, cli, files_under, nexts
+from tests.commands_support import CODES, PROG, cli, files_under, nexts, out_lines
+
+
+def same_file_line(ran: Any) -> list[str]:
+    """The one command `init` prints that writes the same file again, as words: on a line of its own under the line
+    that says so, and on no `next:` line."""
+    said = [line.strip() for line in out_lines(ran)]
+    found = [at for at, line in enumerate(said) if line.startswith(f"{PROG} init ")]
+    assert len(found) == 1 and "writes the same file" in said[found[0] - 1], said
+    assert not [line for line in nexts(ran) if shlex.split(line)[:2] == [PROG, "init"]], nexts(ran)
+    return shlex.split(said[found[0]])
 
 
 def classing_nexts(ran: Any, tool: str, commands: list[str] | None = None) -> list[str]:

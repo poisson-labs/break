@@ -48,6 +48,7 @@ from typing import Any
 import pytest
 
 from tests.commands_dialogue import Asked, converse, scripted
+from tests.commands_lines import same_file_line
 from tests.commands_spies import INSTALL_COMMAND, NOTHING_TO_INSTALL, spied, spying
 from tests.commands_support import (
     CODES,
@@ -234,7 +235,7 @@ def test_a_tool_that_changes_things_is_asked_whether_it_is_safe_to_repeat_then_i
 
 def test_init_says_what_it_chose_and_where_to_change_it(plain: tuple[Any, Any, list[Asked]]) -> None:
     """After `wrote`, plain lines: what fails a run, what Break may change, the runs and the prices it chose, and that
-    `break.toml` is where to change any of it; then the one `init` command."""
+    `break.toml` is where to change any of it; then `doctor` as what to run next."""
     out = strip(plain[1].out)
     lines = out.splitlines()
     assert lines[0] == "wrote  break.toml", out
@@ -243,7 +244,7 @@ def test_init_says_what_it_chose_and_where_to_change_it(plain: tuple[Any, Any, l
         assert [line for line in said if line.startswith(label + " ")], (label, out)
     assert said[-1] == ("Break chose what it did not ask. Change any of it in break.toml, and doctor checks the "
                         "file."), out
-    assert lines[-1].startswith(f"next: {PROG} init "), out
+    assert lines[-1] == f"next: {PROG} doctor", out
 
 
 # ---------------------------------------------------------------------------
@@ -611,13 +612,6 @@ def test_with_no_tool_found_and_no_names_given_no_tool_is_asked_of(tmp_path: Pat
 # ---------------------------------------------------------------------------
 
 
-def printed_init(ran: Any) -> list[str]:
-    """The one `init` command among the `next:` lines, as words."""
-    found = [shlex.split(n) for n in nexts(ran) if shlex.split(n)[:2] == [PROG, "init"]]
-    assert len(found) == 1, nexts(ran)
-    return found[0]
-
-
 def taking_every_default(asked: Asked) -> str:
     return ""
 
@@ -638,7 +632,7 @@ def first_init(tmp_path: Path, how: str) -> tuple[Any, list[str]]:
     else:
         ran = cli(proj, "init", "--yes", "--entry", ENTRY)
     assert ran.exit == CODES["done"], ran
-    words = printed_init(ran)
+    words = same_file_line(ran)
     if turns:
         assert "--vary-conversation" in words[:-1] or any(w.startswith("--vary-conversation=") for w in words), words
     return proj, words
@@ -713,8 +707,7 @@ def test_init_asks_only_where_the_agent_and_the_cases_are_and_what_each_tool_cha
     assert any("break.toml" in line and "change" in line.lower() for line in said), out
     assert any(line.startswith("may change") for line in said), out
     assert any(line.startswith("runs") for line in said), out
-    printed = [n for n in nexts(ran) if shlex.split(n)[:2] == [PROG, "init"]]
-    assert len(printed) == 1, nexts(ran)
+    assert same_file_line(ran)
 
 
 def answering_check_policy(where: str) -> Any:
