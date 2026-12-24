@@ -91,6 +91,7 @@ import math
 import os
 import re
 import tomllib
+import unicodedata
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -278,7 +279,9 @@ def _nothing_unknown(table: Mapping[str, Any], known: tuple[str, ...], under: st
 
 
 def _label(name: object, *, given: bool) -> str:
-    """A name that can stand between quotes in a printed sentence, or a refusal."""
+    """A name that can stand between quotes in a printed sentence, or a refusal. A character of
+    Unicode's format class is refused: none is seen, and one that sets direction prints the rest
+    of the rate's line backwards."""
     if not isinstance(name, str):
         why = "is not text"
     elif not name:
@@ -291,6 +294,12 @@ def _label(name: object, *, given: bool) -> str:
         why = 'holds a "'
     elif any(ord(char) < 0x20 or 0x7F <= ord(char) < 0xA0 for char in name):
         why = "holds a control character"
+    elif not name.strip():
+        why = "is blank"
+    elif any(unicodedata.category(char) == "Cf" for char in name):
+        unseen = next(char for char in name if unicodedata.category(char) == "Cf")
+        why = (f"holds U+{ord(unseen):04X}, a character that is not seen and formats the text or "
+               "sets its direction")
     else:
         return name
     raise MixError(f"name {why}" if given else

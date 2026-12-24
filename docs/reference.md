@@ -1018,7 +1018,7 @@ name = "checkout traffic, November"
 | Key | What it is |
 |---|---|
 | `schema` | must be there, as above |
-| `name` | a label for people, one line of 1 to 80 characters with no `"`; with none, the file's name is used |
+| `name` | a label for people, one line of 1 to 80 characters with no `"`, not blank, and with no character that is not seen and formats the text or sets its direction; with none, the file's name is used, and a file whose own name could not be a label asks for a `name` |
 | `[weights]` | 1 to 10,000 conditions, each with its weight: a number above 0, at most 10^15, with at most 12 decimal places |
 | `[source]` | left out of a file you write. It is kept for weights a program counted from traces, and then holds `kind = "traces"`, `tool`, `version`, `document`, `inputs` and `rule = "share_when_called"`, which Break carries into the hunt's file. No program writes one yet |
 
