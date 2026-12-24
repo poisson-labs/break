@@ -324,15 +324,15 @@ def test_a_hunt_that_used_its_runs_taken_up_with_more_goes_on_to_where_a_hunt_ma
 def test_random_taken_up_with_more_runs_goes_on_and_keeps_every_run_it_logged(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runs: int) -> None:
     """`random` draws by its budget, so under more runs it proposes otherwise from its first batch, and its end is not
-    promised to be the end of a hunt made with them. What is: it goes on searching, every proposal its log lists has
-    its runs, no stored run is made again, and the result counts every run stored."""
+    promised to be the end of a hunt made with them. What is, for a hunt that found nothing: it goes on searching, every
+    proposal its log lists has its runs, no stored run is made again, and the result counts every run stored."""
     from poisson_break.changes import name
     from poisson_break.search import read_log
 
-    folder = Folder(tmp_path / "project", "random", monkeypatch)
+    folder = Folder(tmp_path / "project", "random", monkeypatch, weak_to="a fault that is off")
     folder.cap(100.0, runs=runs)
     code, out = folder.new()
-    assert code == 0, out
+    assert code == 0 and json.loads(out)["verdict"] == "nothing found", out
     before = json.loads(out)["search"]["runs"]
 
     folder.cap(100.0, runs=60)
@@ -348,11 +348,11 @@ def test_random_taken_up_with_more_runs_goes_on_and_keeps_every_run_it_logged(
     assert document["search"]["runs"] == len(stored["h-search"]) > before, "it went on searching"
 
 
-def test_a_hunt_whose_candidates_a_confirm_stage_fixed_is_refused_before_a_run_it_does_not_hold(
+def test_a_hunt_whose_candidates_a_confirm_stage_fixed_prints_what_it_found_under_more_runs(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Its candidates cannot be written again, so a hunt with a confirm stage on disk, taken up under settings that would
-    search further, makes no run: it is refused, exit 1, with every file as it was. Taken up as it was, it prints what
-    it found."""
+    search further, makes no run and leaves every file as it was: it prints what it found, as it does taken up as it
+    was."""
     folder = Folder(tmp_path / "project", "screen", monkeypatch, weak_to="timeout")
     folder.cap(100.0, runs=10)
     code, out = folder.new()
@@ -365,8 +365,8 @@ def test_a_hunt_whose_candidates_a_confirm_stage_fixed_is_refused_before_a_run_i
     assert code == 0 and _rounded(json.loads(again))["candidates"] == _rounded(json.loads(out))["candidates"]
 
     folder.cap(100.0, runs=60)
-    code, refused = folder.run("hunt", "--hunt", NAME, "--yes")
-    assert code == 1, refused
+    code, more = folder.again()
+    assert code == 0 and _rounded(json.loads(more)) == _rounded(json.loads(again)), more
     assert folder.made() == made, "nothing was run"
     assert {path: path.read_bytes() for path in folder.hunt.rglob("*") if path.is_file()} == files
 

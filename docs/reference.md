@@ -41,14 +41,13 @@ the findings it confirmed; under `--json`, with the reason and the run it stoppe
 command, run at a terminal, asks before it spends again. `confirm` without `--repeats` on a hunt
 whose latest confirm stage is finished runs nothing and asks nothing: it says the stage is
 already finished, shows its result again and leaves the finding files as they are. `hunt --hunt
-NAME` on a hunt that ended runs nothing, prints the result it ended with (under `--json` too) and
-leaves `candidates.json` as it is. With more runs allowed since, it goes on searching where its
-strategy has more to propose. Under `screen` it ends where a hunt made with that many runs ends.
-`random` draws by its budget, so under more runs it proposes otherwise and its end is not
-promised to be that one: every proposal its log lists keeps its runs, no stored run is made
-again, and it searches on from them. Once a confirm
-stage is on disk, whose design fixed the candidates, a hunt taken up under settings that would
-make a run it does not hold is refused before that run, with nothing run or written. A tool the agent called that the
+NAME` on a hunt that has its candidates runs nothing, prints what it found (under `--json` too)
+and leaves its files as they are, whatever `break.toml` says now of `runs`, the strategy, the
+candidates or `[vary]`: a new hunt searches further. A hunt that ended with `nothing found` goes on
+searching once more runs are allowed, where its strategy has more to propose. Under `screen` it
+ends where a hunt made with that many runs ends. `random` draws by its budget, so under more runs
+it proposes otherwise and its end is not promised to be that one: every proposal its log lists
+keeps its runs, no stored run is made again, and it searches on from them. A tool the agent called that the
 settings do not class stops the stage naming it, and prints first the `init` command that
 writes the settings back as they are with that tool classed `off`, so the hunt can go on, and
 then the command that goes on with it.
@@ -681,8 +680,8 @@ does this: its search starts again from where the search started, with the contr
 the runs the control left, on a generator from `[search] seed`, and reads `proposals.jsonl` back
 as it goes (How Break searches), so a hunt stopped at any run, in its control, its search or its
 shrinking, ends with the same runs, candidates and result as the same hunt left to run.
-`run_search(..., only_stored=True)` reads back only: a pair it does not hold is `NotStored`, a
-`HuntError`, before any run.
+`h.rows("search")` reads back only: the rows the hunt holds of one arm, whatever the settings
+say of their conditions now.
 
 **Your agent, as a plain Prove target.** `RolloutTarget(fn, tools=[...])` drives a function
 `fn(cfg, seed) -> Episode` whose tools are wrapped with `wrap`, and `load_target(settings)` makes

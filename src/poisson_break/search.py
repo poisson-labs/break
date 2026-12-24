@@ -1439,7 +1439,8 @@ class Coverage:
     settings allow and under each fault some tool takes. The rest is what was not looked at, each
     empty or zero when it does not apply: ``never_called``, the tools no case called in the
     control; ``past_limit``, each tool a case not set aside called more often than ``max_call``,
-    with the most calls of it; ``faults_off``, the tool faults the settings leave out;
+    with the most calls of it; ``faults_off``, the tool faults the settings leave out that no
+    run was under;
     ``set_aside``, the cases no search runs on; ``singles_untried`` and ``pairs_untried``, how
     many reachable single changes, and pairs of them one case can hold, have no run."""
 
@@ -1478,6 +1479,8 @@ def coverage(seen: Seen) -> Coverage:
     pairs = space.pairs()
     pairs_tried = sum(pair in tried for pair in pairs)
 
+    ran_under = {change.fault for row in seen.runs for change in row.condition.changes
+                 if change.surface == "tool"}
     aside = set(seen.set_aside)
     most = {tool: max((reach.get(tool, 0) for case, reach in seen.control.items()
                        if case not in aside), default=0) for tool in on.tools}
@@ -1493,7 +1496,7 @@ def coverage(seen: Seen) -> Coverage:
                            if not any(reach.get(tool, 0) for reach in seen.control.values())),
         past_limit=MappingProxyType({tool: top for tool, top in most.items()
                                      if top > on.max_call}),
-        faults_off=on.faults_off,
+        faults_off=tuple(fault for fault in on.faults_off if fault not in ran_under),
         set_aside=tuple(seen.set_aside),
         singles_untried=len(space.singles) - singles_tried,
         pairs_untried=len(pairs) - pairs_tried)

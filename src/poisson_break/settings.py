@@ -1797,21 +1797,22 @@ def plan_hunt(settings: Settings, *, cases: int) -> HuntPlan:
     return _plan_made(settings, cases=cases)
 
 
-def _plan_made(settings: Settings, *, cases: int) -> HuntPlan:
+def _plan_made(settings: Settings, *, cases: int, ended: bool = False) -> HuntPlan:
     """``plan_hunt`` for a hunt that is already made: it is refused only for a control stage
     that does not fit, so that one made before the runs held back were looked at still
-    opens."""
+    opens. One that has ``ended`` has no run left to plan and is refused for nothing."""
     search = _of(settings).search
     cases = _counted(cases, "the number of cases", 1)
     control = cases * search.control_repeats
     smallest = control + search.cases_per_condition
-    if search.runs < smallest:
+    if search.runs < smallest and not ended:
         raise SettingsError(
             f"search.runs is {search.runs}, and the control stage alone takes {control} "
             f"({cases} cases, {search.control_repeats} times each): set runs to {smallest} or "
             f"more, which leaves room for one condition on {search.cases_per_condition} cases, "
             "or lower control_repeats", key="search.runs")
-    return HuntPlan(control_runs=control, search_runs=search.runs - control, runs=search.runs)
+    return HuntPlan(control_runs=control, search_runs=max(search.runs - control, 0),
+                    runs=search.runs)
 
 
 def plan_confirm(settings: Settings, *, cases: int, candidates: int | None = None

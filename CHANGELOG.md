@@ -62,11 +62,16 @@
   version: it runs what the search had not run and prints what the hunt finds. A hunt taken up
   again now makes the same calls in the same order on the same generator, reads its
   `proposals.jsonl` back as it goes and makes only the runs its store lacks, so it ends with the
-  same runs, candidates and result as the same hunt left to run; a finished one runs nothing,
-  prints what it found and leaves `candidates.json` as it is. A hunt with a confirm stage on disk,
-  taken up under settings that would make a run it does not hold, is refused before that run
-  (exit 1). `search_stage` takes up a stage from its log in the same way, and a proposal logged
-  `run` with no stored run behind it is no longer a repeat. `run_search` gains `only_stored`.
+  same runs, candidates and result as the same hunt left to run. `search_stage` takes up a stage
+  from its log in the same way, and a proposal logged `run` with no stored run behind it is no
+  longer a repeat.
+- **A hunt that has its candidates prints them, whatever the settings say now (#108).** With `runs`,
+  `strategy`, `candidates`, `cases_per_condition` or `[vary]` edited since, `hunt --hunt NAME`
+  printed `nothing found` over a hunt that had found something, confirmed or not, and under some
+  edits ran more and wrote after the end of its log. Such a hunt has ended: it now makes no run,
+  leaves its files as they are and prints what it found, and a new hunt searches further. The line
+  that says how many failing conditions were left out says so too. `Hunt` gains `rows`, which reads
+  one arm's stored rows.
 - **A write with `true` is no longer the same as one with `1` (#92).** `duplicate_write` compared
   the arguments of the two calls with Python's `==`, where `True == 1`, so a second call that
   asked for something else, `{"urgent": 1}` after `{"urgent": true}` or `0` after `false`, was
