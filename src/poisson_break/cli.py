@@ -982,6 +982,7 @@ def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int
 def _hunt(call: _Call) -> int:
     from poisson_break.hunt import (
         HuntStopped,
+        check_changes,
         check_control,
         check_counted,
         control,
@@ -1009,6 +1010,9 @@ def _hunt(call: _Call) -> int:
     try:
         # the target's module is imported now, and with it any fault of the user's own
         check_registered(settings.vary.tools)
+        if not resumed and args.dry_run:
+            # a new hunt is refused so when it is opened, and a dry run opens none
+            check_changes(settings, target.capabilities())
         if not resumed and settings.rate.mix is not None:
             # a new hunt keeps the mix the settings name, so a dry run says it cannot be read too
             mix_in_force(settings, target)
@@ -2211,7 +2215,7 @@ def _trace_note() -> tuple[str | None, str | None]:
 
 
 def _doctor(call: _Call) -> int:
-    from poisson_break.hunt import check_loads, check_vary, new_rate, run_once
+    from poisson_break.hunt import check_changes, check_loads, check_vary, new_rate, run_once
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -2246,6 +2250,7 @@ def _doctor(call: _Call) -> int:
         capabilities = target.capabilities()
         check_vary(settings, capabilities, kind=getattr(target, "kind", None))
         check_loads(settings, capabilities)
+        check_changes(settings, capabilities)
     except NeedsAdapter as wrong:
         return problem(_one_line(wrong), _cannot_nexts(call, settings, cases, wrong))
     except _refusals() as wrong:

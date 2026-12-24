@@ -1078,12 +1078,29 @@ def mix_in_force(settings: Settings, target: Target) -> dict[str, Any] | None:
     return _mix_given(settings, target.capabilities())
 
 
+def _anything(on: Allowed) -> bool:
+    return any(on.tools.values()) or any(on.env.values()) or bool(on.inputs)
+
+
+def check_changes(settings: Settings, capabilities: Capabilities) -> None:
+    """Refuse, before any run, settings that let a hunt change nothing, since it would search for
+    nothing: a ``HuntError`` in one line naming ``[vary]``. A rate drawn from a mix of the
+    user's own may need no change, and is not asked."""
+    if _anything(_on(settings, capabilities)):
+        return
+    if settings.vary.tools:
+        raise HuntError("[vary] in break.toml names tool faults alone, and [tools] has no tool "
+                        "Break may change, so a hunt would try nothing: give a tool a class other "
+                        'than "off", or name an input operator in inputs or a value in env')
+    raise HuntError("[vary] in break.toml names nothing to change, so a hunt would try nothing: "
+                    "name a fault in tools, an input operator in inputs or a value in env")
+
+
 def _mix_given(settings: Settings, capabilities: Capabilities) -> dict[str, Any] | None:
     on = _on(settings, capabilities)
     file = settings.rate.mix
     if file is None:
-        anything = any(on.tools.values()) or any(on.env.values()) or bool(on.inputs)
-        return _distribution.default(on) if anything else None
+        return _distribution.default(on) if _anything(on) else None
     try:
         return _distribution.load(file, allowed=on)
     except MixError as wrong:
@@ -1120,9 +1137,10 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     tool the way in lists with no line in ``[tools]``, and a check that
     cannot be loaded or called, are each a ``HuntError``; a ``[vary]`` entry the way in cannot
     make is ``NeedsAdapter``, naming the change; a stand-in a session refuses is
-    ``ToolRefused``; and for a new hunt, a file ``[rate] mix`` names that is missing or bad is a
-    ``MixError``. A new hunt then has its folder and its ``hunt.json``, which holds the
-    commit of the folder this process runs in and, whole, the mix the settings give
+    ``ToolRefused``; and for a new hunt, settings that let it change nothing are a ``HuntError``,
+    and a file ``[rate] mix`` names that is missing or bad is a ``MixError``. A new hunt then has
+    its folder and its ``hunt.json``, which holds the commit of the folder this process runs in
+    and, whole, the mix the settings give
     (``mix_in_force``), so that each run's condition can be looked up in it later; a hunt opened
     again runs no git here, keeps the mix it was made with and does not read the mix file. The
     commit is read before the folder is made, and a hunt whose file could not be written, or whose
@@ -1170,6 +1188,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
 
     commit: dict[str, Any] | None = None
     if not existing:
+        check_changes(settings, capabilities)
         folder, name, commit = _make_hunt(
             root, name, _target_name(settings.target.entry), settings=settings, target=target,
             ids=ids, kind="hunt", mix=_mix_given(settings, capabilities))

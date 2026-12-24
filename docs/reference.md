@@ -581,8 +581,8 @@ how a tool was reached: a tool wrapped at load writes the record a wrapped tool 
 
 **The mix a hunt was made under.** A new hunt's `hunt.json` holds `kind`, which is `hunt`, or
 `rate` for a folder that holds a rate, and `distribution`: the whole mix the settings gave when the
-hunt was made, the file `[rate] mix` names or Break's own stress mix, or `null` where no file is
-named and there is nothing to vary. A hunt runs as it would without it. It is there so that how
+hunt was made, the file `[rate] mix` names or Break's own stress mix, or `null` in a hunt an
+earlier Break made with nothing to vary. A hunt runs as it would without it. It is there so that how
 often a stored run's condition is met can be looked up later (Measuring a rate). A new hunt whose
 mix file is missing or bad is refused before anything is made. A hunt that is there keeps its own
 mix, and no command on it reads the file.
@@ -611,8 +611,8 @@ until then, whose entries hold `at` (the time, UTC) and the same `sha`, `clean` 
 and writes `hunt.json`. Before it makes anything it refuses, in one line each: a control stage
 that leaves no room for one condition, a name that is not allowed or is taken, a tool your agent
 has that `[tools]` does not class, a tool fault in `[vary]` that no module has registered,
-something in `[vary]` your way in cannot do, a check of your
-own that cannot be loaded, and a stand-in that cannot be loaded. A name is letters, digits, `.`,
+something in `[vary]` your way in cannot do, a `[vary]` that lets a hunt change nothing, a check
+of your own that cannot be loaded, and a stand-in that cannot be loaded. A name is letters, digits, `.`,
 `_` and `-`, starting with a letter or a digit, at most 64 characters, and is used as given. With
 none, hunts are numbered from the last part of the target's entry: `refund-agent-1`, then
 `refund-agent-2`. `latest_hunt(settings)` names the hunt made last. `run_once(settings,
