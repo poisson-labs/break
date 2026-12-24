@@ -751,7 +751,8 @@ the entries to run, each with its `condition`, its `cases` and its `selection`, 
 | one of your own | what it likes | what it says | `strategy_own` |
 
 `probability_kind` is the word the search's line in `hunt.json` holds for it, one of
-`poisson_break.distribution.PROBABILITY_KINDS`. Every other arm's line holds one too: `not_drawn`
+`poisson_break.distribution.PROBABILITY_KINDS`, for the strategy the search was begun under; a row
+drawn under another since has that one's word, which `base_probability` gives. Every other arm's line holds one too: `not_drawn`
 for the control, shrinking, a confirm stage, its reference runs and a recheck, which run what they
 are told to, and `each_draw` for a rate. None of a search's probabilities is how often the condition
 is met: that is the mix's to say.
@@ -1168,7 +1169,9 @@ row the hunt stored is answered, by the settings it was made with and each it ra
 record that is not the hunt's is refused with a `ValueError` of one line: one with a part missing;
 one of another hunt, of a case or an arm the hunt does not hold, or of another stage than its arm;
 and one with a change on a tool none of those settings list or that each has `off`, or on a setting
-or a value none of them lists.
+or a value none of them lists. `probability_kind` goes by the strategy the record names, so it is
+right for a row drawn after the hunt's strategy was changed, and `None` in an arm an older Break
+made.
 
 ## Re-applying a condition around one run
 

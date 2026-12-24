@@ -525,7 +525,8 @@ class BaseProbability:
     was nothing to vary. ``weight`` and ``total`` are ``None`` in the last two: neither is a share
     of nought. ``distribution`` is the mix's id and ``kind`` whether it was ``declared`` or is
     Break's ``default``, both ``None`` with ``no_mix``. ``probability_kind`` is the word of
-    ``PROBABILITY_KINDS`` on the run's arm, or ``None`` for an arm an older Break made."""
+    ``PROBABILITY_KINDS`` for the probability the run's record holds, by the strategy that drew the
+    run, or ``None`` for a run in an arm an older Break made."""
 
     state: str
     weight: int | None
@@ -553,7 +554,12 @@ def base_probability(record: Any, hunt: str | os.PathLike[str]) -> BaseProbabili
     with a part missing, one of another hunt, of a case or an arm the hunt does not hold or of
     another stage than its arm, and one with a change on a tool that none of the hunt's settings
     list or that each has ``off``, or on a setting or a value none of them lists. It is never
-    answered as a condition that is not in the mix."""
+    answered as a condition that is not in the mix.
+
+    ``probability_kind`` is that of the strategy that drew the row, whichever the hunt was under
+    when the arm was begun."""
+    from poisson_break.hunt import _probability_kind
+
     held = _hunt_file(hunt)
     told = record if isinstance(record, RunRecord) else RunRecord.from_dict(_unnamed(record))
     name = _quoted(str(held["name"]))
@@ -577,7 +583,9 @@ def base_probability(record: Any, hunt: str | os.PathLike[str]) -> BaseProbabili
             raise ValueError(f"the record has the setting {_quoted(str(change.tool))} at "
                              f"{_quoted(change.fault)}, which the settings of the hunt {name} do "
                              "not vary")
-    word = line.get("probability_kind")
+    # an arm an older Break made holds no word for it, and its rows get none
+    word = (_probability_kind(told.stage, told.selection.strategy)
+            if line.get("probability_kind") is not None else None)
     mix = held.get("distribution")
     if mix is None:
         return BaseProbability(state="no_mix", weight=None, total=None, distribution=None,

@@ -5,7 +5,8 @@
 - every row the hunt stored is answered, one on a tool classed since or under a setting or a value added since among
   them, and one on a tool the settings have dropped since;
 - a row that is not the hunt's is refused in one line: of another case, of a stage its arm is not of, with a change on a
-  tool that was `off` all along, on a setting or a value no settings of the hunt held, or with a part missing.
+  tool that was `off` all along, on a setting or a value no settings of the hunt held, or with a part missing;
+- the word for its probability is that of the strategy that drew the row, whatever strategy the arm was begun under.
 """
 
 from __future__ import annotations
@@ -118,3 +119,20 @@ def test_a_tool_that_was_off_all_along_is_refused(tmp_path: Path) -> None:
     record["condition"]["changes"][0]["tool"] = "check_policy"
     with pytest.raises(ValueError, match="check_policy"):
         module().base_probability(record, p.hunt("desk-1"))
+
+
+def test_the_word_is_that_of_the_strategy_that_drew_the_row(tmp_path: Path) -> None:
+    """The arm keeps the word of the strategy it was begun under; the rows are drawn by three."""
+    from tests.commands_support import prepared
+
+    p = project(tmp_path)
+    prepared(p, [], name="desk-1")
+    _searches(p, ERROR)
+    _searches(p, OTHER, strategy="random", probability=0.25)
+    _searches(p, "tool:lookup_order#1=timeout", strategy="tests.strategies:Fixed", probability=0.5)
+    folder = p.hunt("desk-1")
+    said = {record["selection"]["strategy"]: module().base_probability(record, folder).probability_kind
+            for record in records(p, "desk-1", "search")}
+    assert said == {"screen": "fixed_order", "random": "first_draw_no_repeats", "tests.strategies:Fixed": "strategy_own"}
+    assert {module().base_probability(one, folder).probability_kind
+            for one in records(p, "desk-1", "control")} == {"not_drawn"}
