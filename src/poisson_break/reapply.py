@@ -238,7 +238,7 @@ def _reads(piece: str) -> bool:
     """Whether the catalogue reads ``piece`` as one change."""
     try:
         return len(parse(piece).changes) == 1
-    except ValueError:  # a ChangeError, or a call number too long for Python to read
+    except ChangeError:
         return False
 
 
@@ -309,8 +309,6 @@ def _change_error(name: str) -> ChangeError:
         parse(name)
     except ChangeError as wrong:
         return wrong
-    except ValueError:
-        return ChangeError("a call number in it is too long to read")
     raise AssertionError(f'the catalogue reads "{name}"')
 
 
