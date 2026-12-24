@@ -1555,7 +1555,7 @@ def reference(hunt: Hunt, *,
 
 def _inside(hunt: Hunt, finding: Finding, run: str) -> None:
     """Refuse a finding whose run in the store is not in the hunt's folder."""
-    if records._leads_outside(hunt.folder, hunt.store, run):
+    if records.leads_outside(hunt.folder, hunt.store, run):
         raise ConfirmError(f"finding {finding.number} cannot be run again: the store of the hunt "
                            f'"{hunt.name}" leads outside the hunt\'s folder',
                            reason="unknown finding")

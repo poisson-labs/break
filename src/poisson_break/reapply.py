@@ -93,7 +93,7 @@ from poisson_break.apply import tool_lines as _tool_lines
 from poisson_break.changes import CATALOG, ChangeError, Condition, marker, parse
 from poisson_break.changes import name as _name_of
 from poisson_break.changes import pieces as _pieces
-from poisson_break.records import Applied, Call, _leads_outside
+from poisson_break.records import Applied, Call, leads_outside
 from poisson_break.settings import Settings, SettingsError, ToolLine
 from poisson_break.settings import load as _load_settings
 
@@ -750,7 +750,7 @@ def _arm_rows(path: Path, folder: Path, hunt: str, arm: str) -> list[tuple[str, 
     where = folder / "store"
     if not os.path.lexists(where):
         return []
-    if _leads_outside(folder, where, arm):
+    if leads_outside(folder, where, arm):
         raise _unreadable(path, f"has its hunt beside it, and the store there, {where}, leads "
                                 "outside the hunt's folder, so it is not read")
     try:

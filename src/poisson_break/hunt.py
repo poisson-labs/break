@@ -1174,7 +1174,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
         if not folder.is_dir():
             raise HuntError(f'there is no hunt named "{name}" in "{root}"')
         data = _read_file(folder)
-        if records._leads_outside(folder, folder / "store", ""):
+        if records.leads_outside(folder, folder / "store", ""):
             raise HuntError(f'the store of the hunt "{name}" leads outside the hunt\'s folder')
         _same_hunt(data, settings, ids, name)
         plan = _plan_made(settings, cases=len(held),

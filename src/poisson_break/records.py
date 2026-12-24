@@ -354,7 +354,7 @@ class RunRecord(_Record):
         _text("target_outcome", self.target_outcome, none=True)
 
 
-def _leads_outside(folder: Path, where: Path, arm: str) -> bool:
+def leads_outside(folder: Path, where: Path, arm: str) -> bool:
     """Whether the store, or a part of the arm's run in it, is a link out of the hunt's folder;
     with no arm named, a part of any run in it. A hunt's folder that is itself reached by a link
     is where that link leads."""
