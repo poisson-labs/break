@@ -44,6 +44,7 @@ applied to it by name or ``None``, and whether the real tool ran.
 
 from __future__ import annotations
 
+import errno
 import json
 import math
 import os
@@ -352,6 +353,15 @@ class RunRecord(_Record):
             raise RecordError("calls is not a tuple of Call")
         _one_of("judged_by", self.judged_by, JUDGED_BY)
         _text("target_outcome", self.target_outcome, none=True)
+
+
+def plain_file(path: Path) -> Path:
+    """The path, to be read. What is neither a file nor a folder, such as a pipe, is an
+    ``OSError``, since reading it can wait for ever; a missing path and a folder are left to say
+    so when they are read."""
+    if path.exists() and not path.is_file() and not path.is_dir():
+        raise OSError(errno.EINVAL, "it is not a plain file")
+    return path
 
 
 def leads_outside(folder: Path, where: Path, arm: str) -> bool:

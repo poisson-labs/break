@@ -829,7 +829,7 @@ def _read_file(folder: Path) -> dict[str, Any]:
     """A hunt's file, read and held to its shape."""
     path = folder / _HUNT_FILE
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(records.plain_file(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise HuntError(f'there is no hunt at "{folder}": it holds no {_HUNT_FILE}') from None
     except (OSError, ValueError, RecursionError) as wrong:
@@ -853,7 +853,8 @@ def _made(folder: Path) -> tuple[datetime.datetime, dict[str, Any]] | None:
     """When the hunt in ``folder`` was made and what its file holds, or ``None`` for a folder that
     is no hunt."""
     try:
-        data = json.loads((folder / _HUNT_FILE).read_text(encoding="utf-8"))
+        data = json.loads(records.plain_file(folder / _HUNT_FILE).read_text(
+            encoding="utf-8"))
         made = datetime.datetime.fromisoformat(data["created"])
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return None
@@ -2505,7 +2506,7 @@ def read_rate(settings: Settings, name: str) -> Rate:
 def _rate_file(folder: Path, name: str, data: Mapping[str, Any]) -> dict[str, Any]:
     """A rate's own file, held to its shape and to the ``hunt.json`` beside it."""
     try:
-        text = (folder / _RATE_FILE).read_text(encoding="utf-8")
+        text = records.plain_file(folder / _RATE_FILE).read_text(encoding="utf-8")
         try:
             about = json.loads(text)
         except (ValueError, RecursionError):

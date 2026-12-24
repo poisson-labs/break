@@ -78,7 +78,7 @@ from poisson_break.apply import Session, ToolRefused, _is_async
 from poisson_break.changes import Change, Condition, InstrumentError, NeedsAdapter
 from poisson_break.changes import name as _name_of
 from poisson_break.interfaces import STRATEGY_INTERFACE_VERSION, Capabilities, Strategy
-from poisson_break.records import Selection
+from poisson_break.records import Selection, plain_file
 
 __all__ = [
     "STRATEGY_INTERFACE_VERSION",
@@ -1009,9 +1009,11 @@ def read_log(path: str | os.PathLike[str], *,
     which the name alone cannot tell from the start of its value."""
     where = Path(path)
     try:
-        text = where.read_text(encoding="utf-8")
+        text = plain_file(where).read_text(encoding="utf-8")
     except FileNotFoundError:
         return ()
+    except OSError as wrong:
+        raise SearchError(f"{where.name} could not be read: {wrong.strerror}") from None
     entries: list[LogEntry] = []
     for number, line in enumerate(text.split("\n"), 1):
         if not line.strip():
@@ -1328,7 +1330,7 @@ def _logged_before(path: Path, env: Mapping[str, Sequence[object]]) -> tuple[Log
     """What a stage's log already holds. A last line with no line end is a write cut short: it
     is taken off the file, and the stage writes that entry again if it makes it."""
     try:
-        with open(path, "rb+") as file:
+        with open(plain_file(path), "rb+") as file:
             text = file.read()
             if text and not text.endswith(b"\n"):
                 file.truncate(text.rfind(b"\n") + 1)
@@ -1336,6 +1338,8 @@ def _logged_before(path: Path, env: Mapping[str, Sequence[object]]) -> tuple[Log
                 os.fsync(file.fileno())
     except FileNotFoundError:
         return ()
+    except OSError as wrong:
+        raise SearchError(f"{path.name} could not be read: {wrong.strerror}") from None
     return read_log(path, env=env)
 
 

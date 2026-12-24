@@ -11,14 +11,16 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from tests.commands_hunts import finished
-from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, files_under, prepared, project, refused_once,
+from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, prepared, project, refused_once,
                                     settings_text)
+from tests.distribution_support import mix_text, read, wide
 from tests.rate_support import RATE, measured
 from tests.rate_support import project as rate_project
 from tests.search_support import search
@@ -183,6 +185,16 @@ KINDS = ["one", "two", "three"]
 
 
 @pytest.mark.parametrize("how", KINDS)
+def test_a_log_no_reader_takes_leaves_an_ended_hunt_as_it_is(copied: Project, how: str) -> None:
+    path = copied.hunt("desk-1") / "proposals.jsonl"
+    path.touch()
+    _put_in_its_place(path, how)
+    assert cli(copied, "hunt", "--hunt", "desk-1", "--yes", timeout=30).exit == 0
+    with pytest.raises(search().SearchError, match="proposals.jsonl could not be read"):
+        search().read_log(path)
+
+
+@pytest.mark.parametrize("how", KINDS)
 def test_a_finding_s_file_is_checked_when_it_is_read(copied: Project, how: str) -> None:
     _put_in_its_place(copied.hunt("desk-1") / "findings" / "1.toml", how)
     for words in (("findings",), ("findings", "1"), ("replay", "1"), ("recheck", "--yes")):
@@ -252,3 +264,33 @@ def test_a_rate_s_file_is_checked_when_it_is_read(rate_copied: Project, held: st
         said = refused_once(cli(rate_copied, *words), 1)
         _one_line_of_ours(said)
         assert said.endswith("(ValueError: it is not as Break writes it)"), said
+
+
+READ_BY = {"hunt.json": ("findings", "--hunt", "desk-1"), "candidates.json": ("confirm", "--yes"), "confirm.json": ("confirm", "--yes"),
+           "proposals.jsonl": ("hunt", "--hunt", "desk-1", "--yes"), "break.toml": ("hunt", "--yes"),
+           "cases.jsonl": ("hunt", "--yes")}
+
+
+@pytest.mark.parametrize("name", READ_BY)
+@pytest.mark.parametrize("how", KINDS[:2])
+def test_a_file_break_reads_is_checked_when_it_is_read(copied: Project, name: str, how: str) -> None:
+    path = (copied.hunt("desk-1") if name not in ("break.toml", "cases.jsonl") else copied.folder) / name
+    path.touch()
+    _put_in_its_place(path, how)
+    if name == "proposals.jsonl":  # read by a hunt that has not ended
+        for made in ("candidates.json", "confirm.json"):
+            (copied.hunt("desk-1") / made).unlink()
+    ran = cli(copied, *READ_BY[name], timeout=30)
+    (said,) = errors(ran)
+    _one_line_of_ours(said)
+    assert ran.exit == 1, ran
+    assert name in said or name == "hunt.json" and "is not a plain file" in said, said
+
+
+def test_a_mix_may_be_handed_over_as_it_is_written(tmp_path: Path) -> None:
+    from poisson_break.distribution import load
+
+    path, text = tmp_path / "mix.toml", mix_text({"no change": "0.9", "tool:a#1=error": "0.1"})
+    os.mkfifo(path)
+    threading.Thread(target=path.write_text, args=(text,), daemon=True).start()
+    assert load(path, allowed=wide(), file="mix.toml") == read(text)

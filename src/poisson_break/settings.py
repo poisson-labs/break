@@ -72,6 +72,7 @@ from typing import Any, Final
 
 from poisson_break.changes import CATALOG, SURFACES
 from poisson_break.checks import CHECKS, RETRY_STORM_AFTER, RUN_SECONDS, SIGNALS
+from poisson_break.records import plain_file
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -1435,11 +1436,12 @@ def loads(text: str) -> Settings:
     return _read(text)[0]
 
 
-def _file_text(path: str | os.PathLike[str], what: str) -> tuple[str, str]:
-    """A file's text and its name, or a refusal in one line."""
+def _file_text(path: str | os.PathLike[str], what: str, *, plain: bool = True) -> tuple[str, str]:
+    """A file's text and its name, or a refusal in one line: for what is not a plain file too,
+    unless it may be one."""
     name = Path(path).name or str(path)
     try:
-        raw = Path(path).read_bytes()
+        raw = (plain_file(Path(path)) if plain else Path(path)).read_bytes()
     except FileNotFoundError:
         raise SettingsError(f"there is no {what} at {_quoted(str(path))}") from None
     except OSError as wrong:

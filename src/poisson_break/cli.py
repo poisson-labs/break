@@ -2891,6 +2891,8 @@ class _Dialogue:
         """Whether a case in the file is a conversation. The file is read line by line as JSON,
         not through the case reader, since this is asked before the settings are written and a
         file the reader would refuse still says whether its cases have turns."""
+        if not Path(cases_file).is_file():
+            return False
         try:
             lines = Path(cases_file).read_text(encoding="utf-8").splitlines()
         except (OSError, ValueError):

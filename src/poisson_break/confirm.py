@@ -814,7 +814,7 @@ def write_candidates(hunt: Hunt, conditions: Iterable[Condition | str]) -> None:
 def _candidate_names(hunt: Hunt) -> tuple[str, ...]:
     path = hunt.folder / _CANDIDATES_FILE
     try:
-        text = path.read_text(encoding="utf-8")
+        text = records.plain_file(path).read_text(encoding="utf-8")
     except FileNotFoundError:
         raise ConfirmError(f'the hunt "{hunt.name}" has no candidates to confirm: a hunt writes '
                            f"them to its {_CANDIDATES_FILE}", reason="no candidates") from None
@@ -919,7 +919,7 @@ def _read_stages(hunt: Hunt) -> list[_Stage]:
     """The confirm stages the hunt has on disk, in order; none for a hunt with no file."""
     path = hunt.folder / _CONFIRM_FILE
     try:
-        text = path.read_text(encoding="utf-8")
+        text = records.plain_file(path).read_text(encoding="utf-8")
     except FileNotFoundError:
         return []
     except (OSError, ValueError):
@@ -1000,7 +1000,8 @@ def _need_control(hunt: Hunt, stored: _Stored) -> None:
     hunt's file and its store, with nothing run."""
     run_id = f"{hunt.name}-control"
     try:
-        about = json.loads((hunt.folder / _HUNT_FILE).read_text(encoding="utf-8"))
+        about = json.loads(records.plain_file(hunt.folder / _HUNT_FILE).read_text(
+            encoding="utf-8"))
         line = about["arms"].get(run_id)
         cells = None if line is None else len(line["cases"]) * int(line["repeats"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -1426,9 +1427,7 @@ def write_finding(hunt: Hunt, finding: Finding) -> Path:
 def _read_finding_file(hunt: Hunt, number: int) -> Finding:
     path = _finding_path(hunt, number)
     try:
-        if path.exists() and not path.is_file() and not path.is_dir():
-            raise ValueError("not a plain file")
-        text = path.read_text(encoding="utf-8")
+        text = records.plain_file(path).read_text(encoding="utf-8")
     except FileNotFoundError:
         raise ConfirmError(f'the hunt "{hunt.name}" has no finding {number}',
                            reason="unknown finding") from None
