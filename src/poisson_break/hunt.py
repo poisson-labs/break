@@ -2478,6 +2478,8 @@ def read_rate(settings: Settings, name: str) -> Rate:
     data = _read_file(folder)
     if _kind_held(data) != _RATE:
         raise HuntError(f'"{name}" is a hunt, not a rate')
+    if records.leads_outside(folder, folder / "store", ""):
+        raise HuntError(f'the store of the rate "{name}" leads outside the rate\'s folder')
     about = _rate_file(folder, name, data)
     target = data["settings"]["target"]
     with _store(f'the store of the rate "{name}" could not be read'):

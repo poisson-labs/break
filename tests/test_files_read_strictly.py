@@ -1,7 +1,7 @@
 """A file Break reads that holds something no reader takes is refused in one line, which shows none of the file.
 
-The files here are the settings, the log of proposals, a hunt's candidates, its findings and its store, and the words
-`init` is given.
+The files here are the settings, the cases, the log of proposals, a hunt's own file, its candidates, stages, findings
+and store, a rate's file and store, and the words `init` is given.
 """
 
 from __future__ import annotations
@@ -19,6 +19,8 @@ import pytest
 from tests.commands_hunts import finished
 from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, files_under, prepared, project, refused_once,
                                     settings_text)
+from tests.rate_support import RATE, measured
+from tests.rate_support import project as rate_project
 from tests.search_support import search
 
 DIGITS = "7" * (sys.get_int_max_str_digits() + 700)
@@ -203,3 +205,40 @@ def test_a_finding_kept_elsewhere_is_read_as_ever(copied: Project, tmp_path: Pat
     path.rename(tmp_path / "1.toml")
     path.symlink_to(tmp_path / "1.toml")
     assert cli(copied, "findings", "1").exit == 0
+
+
+@pytest.fixture(scope="module")
+def rated(tmp_path_factory: pytest.TempPathFactory) -> Project:
+    """A finished rate."""
+    proj = rate_project(tmp_path_factory.mktemp("rated"))
+    measured(proj)
+    return proj
+
+
+@pytest.fixture
+def rate_copied(rated: Project, tmp_path: Path) -> Project:
+    shutil.copytree(rated.folder.parent, tmp_path / "copy", symlinks=True)
+    return Project(folder=tmp_path / "copy" / "project", home=rated.home, runs_log=tmp_path / "copy" / "runs.jsonl")
+
+
+RATE_OPENING = [("rate",), ("rate", "--json"), ("rate", "--hunt", RATE)]
+
+
+@pytest.mark.parametrize("part", ["", f"{RATE}-rate"], ids=["whole", "a part"])
+def test_a_rate_s_store_is_checked_when_the_rate_is_opened(rate_copied: Project, tmp_path: Path, part: str) -> None:
+    inside = rate_copied.hunt(RATE) / "store" / part
+    inside.rename(tmp_path / "kept")
+    inside.symlink_to(tmp_path / "kept")
+    for words in RATE_OPENING:
+        said = refused_once(cli(rate_copied, *words), 1)
+        _one_line_of_ours(said)
+        assert f'"{RATE}"' in said and "outside" in said, (words, said)
+
+
+@pytest.mark.parametrize("which", ["the rate's folder", "the runs folder"])
+def test_a_rate_kept_elsewhere_whole_is_opened_as_ever(rate_copied: Project, tmp_path: Path, which: str) -> None:
+    folder = rate_copied.hunt(RATE) if which == "the rate's folder" else rate_copied.hunts
+    folder.rename(tmp_path / "kept")
+    folder.symlink_to(tmp_path / "kept")
+    for words in RATE_OPENING:
+        assert cli(rate_copied, *words).exit == 0, words
