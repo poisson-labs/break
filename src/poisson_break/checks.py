@@ -75,17 +75,17 @@ what the agent read or said; ``shown`` is the line with the text, for a terminal
 
 **The user's own check.** Named by its import path in ``own``, ``module:name``. It is called
 with one ``RunView`` and nothing else, only on a run every step above found ok. ``None`` means
-ok; a failure kind, a non-empty word of ASCII letters, digits, ``_`` and ``-``, fails the run as
-``own:<word>``. An async check is refused when it is loaded, since calling one runs none of it.
-Anything else it returns, and anything it raises but ``KeyboardInterrupt``, is
-an instrument error, and the run is not counted. A ``RunView`` is read-only at the top and in
-each call's ``args``; what it holds inside those is a private copy of the same kind of thing,
-made for that one call of the check, so nothing a check does reaches the run.
+ok; a failure kind, a word of 1 to 64 ASCII letters, digits, ``_`` and ``-``, fails the run as
+``own:<word>``, kept as it was returned. An async check is refused when it is loaded, since
+calling one runs none of it. Anything else it returns, and anything it raises but
+``KeyboardInterrupt``, is an instrument error, and the run is not counted. A ``RunView`` is
+read-only at the top and in each call's ``args``; what it holds inside those is a private copy
+of the same kind of thing, made for that one call of the check, so nothing a check does reaches
+the run.
 """
 
 from __future__ import annotations
 
-import copy
 import importlib
 import inspect
 import math
@@ -103,6 +103,7 @@ from poisson_break.apply import (
     Seen,
     Session,
     ToolRefused,
+    _copied,
     _is_async,
 )
 from poisson_break.changes import Change, InstrumentError, ToolError, _kind_of, _text_of
@@ -152,7 +153,7 @@ _GIVEN_UP_ON = ("error", "timeout", "rate_limited")
 _PLANT = "planted_instruction"
 _LOST = "lost_reply"
 _EXPECTATIONS = ("reply_contains", "calls", "never_calls")
-_KIND_WORD = re.compile(r"[A-Za-z0-9_-]+")
+_KIND_WORD = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 # ---------------------------------------------------------------------------
@@ -184,14 +185,6 @@ def _kept(wrong: BaseException) -> str:
     an instrument error's own line for that, where its message quotes what the run held."""
     kept = getattr(wrong, "kept", None)
     return " ".join(kept.split()) if isinstance(kept, str) and kept.strip() else _said(wrong)
-
-
-def _copied(value: Any) -> Any:
-    """A copy of a value, or the value itself when it cannot be copied."""
-    try:
-        return copy.deepcopy(value)
-    except Exception:
-        return value
 
 
 def _read_only(value: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -228,10 +221,10 @@ def _in_order(wanted: Iterable[str], made: Iterable[str]) -> bool:
 
 def _same(first: Mapping[str, Any], second: Mapping[str, Any]) -> bool:
     """Whether two calls' arguments are equal as JSON tells values apart, whatever order they
-    were written in. ``true`` is not ``1`` and ``false`` is not ``0``, at any depth. ``1`` and
-    ``1.0`` are one value, since JSON has one kind of number and a tool handed either is asked
-    the same thing, and a list and a tuple are both an array. Arguments that cannot be compared
-    are not called equal."""
+    were written in. ``true`` is not ``1`` and ``false`` is not ``0``, at any depth and as a key,
+    and numpy's truth values are truth values. ``1`` and ``1.0`` are one value, since JSON has
+    one kind of number and a tool handed either is asked the same thing, and a list and a tuple
+    are both an array. Arguments that cannot be compared are not called equal."""
     try:
         return _same_value(first, second)
     except Exception:
@@ -240,17 +233,38 @@ def _same(first: Mapping[str, Any], second: Mapping[str, Any]) -> bool:
 
 def _same_value(first: Any, second: Any) -> bool:
     """``_same`` for one value: what JSON tells apart by kind first, then the rest by ``==``."""
-    if isinstance(first, bool) or isinstance(second, bool):
-        return isinstance(first, bool) and isinstance(second, bool) and first == second
+    if _is_truth(first) or _is_truth(second):
+        return _is_truth(first) and _is_truth(second) and bool(first) == bool(second)
     if isinstance(first, Mapping) or isinstance(second, Mapping):
-        return (isinstance(first, Mapping) and isinstance(second, Mapping)
-                and len(first) == len(second) and all(key in second for key in first)
-                and all(_same_value(first[key], second[key]) for key in first))
+        if not (isinstance(first, Mapping) and isinstance(second, Mapping)):
+            return False
+        one, other = ({_as_key(key): value for key, value in held.items()}
+                      for held in (first, second))
+        return one.keys() == other.keys() and all(_same_value(one[key], other[key]) for key in one)
+    if isinstance(first, set | frozenset) and isinstance(second, set | frozenset):
+        return {_as_key(one) for one in first} == {_as_key(one) for one in second}
     if isinstance(first, list | tuple) or isinstance(second, list | tuple):
         return (isinstance(first, list | tuple) and isinstance(second, list | tuple)
                 and len(first) == len(second)
                 and all(_same_value(one, other) for one, other in zip(first, second, strict=True)))
     return bool(first == second)
+
+
+def _is_truth(value: object) -> bool:
+    """Whether a value is ``true`` or ``false``: Python's own, or one of numpy's, which is not a
+    ``bool`` and equals 1 or 0 as Python's do."""
+    if isinstance(value, bool):
+        return True
+    kind = getattr(getattr(value, "dtype", None), "kind", None)
+    return isinstance(kind, str) and kind == "b" and getattr(value, "shape", None) == ()
+
+
+def _as_key(key: Any) -> Any:
+    """A mapping's key, or a set's member, as one that a truth value and the number it equals do
+    not share."""
+    if isinstance(key, tuple):
+        return tuple(_as_key(one) for one in key)
+    return (True, bool(key)) if _is_truth(key) else (False, key)
 
 
 # ---------------------------------------------------------------------------
@@ -842,7 +856,7 @@ def _answer(check: Callable[..., Any], view: RunView) -> Verdict:
         answer.close()
         return _not_counted("your check is async, and Break calls a check and reads what it "
                             "returns")
-    rest = ("which is not a failure kind: one word of letters, digits, _ and -"
+    rest = ("which is not a failure kind: one word of letters, digits, _ and -, 64 at most"
             if isinstance(answer, str) else "where it returns None or a failure kind")
     return _not_counted(f"your check returned {_kind_of(answer)}, {rest}",
                         f"your check returned {_shown(answer)}, {rest}")

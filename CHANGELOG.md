@@ -15,7 +15,8 @@
 - **Every new hunt keeps the mix it was made under.** `hunt.json` gains `kind`, `hunt` or `rate`,
   and `distribution`, the whole mix, and each arm's line gains `probability_kind`. A stored run's
   record gains no key; its `stage` can now be `rate`. `poisson_break.distribution` is new:
-  `base_probability` says how often a stored run's condition is met under its hunt's mix. A new hunt
+  `base_probability` says how often a stored run's condition is met under its hunt's mix, for every
+  run the hunt stored, those made after its settings changed among them. A new hunt
   is refused when the file `[rate] mix` names is missing or bad; without `[rate]`, `hunt`, `confirm`
   and `recheck` run as they did.
 - **What Break 0.3.6 and before makes of it.** They read a hunt made by this version. They refuse a
@@ -65,11 +66,26 @@
   version: it runs what the search had not run and prints what the hunt finds. A hunt taken up
   again now makes the same calls in the same order on the same generator, reads its
   `proposals.jsonl` back as it goes and makes only the runs its store lacks, so it ends with the
-  same runs, candidates and result as the same hunt left to run; a finished one runs nothing,
-  prints what it found and leaves `candidates.json` as it is. A hunt with a confirm stage on disk,
-  taken up under settings that would make a run it does not hold, is refused before that run
-  (exit 1). `search_stage` takes up a stage from its log in the same way, and a proposal logged
-  `run` with no stored run behind it is no longer a repeat. `run_search` gains `only_stored`.
+  same runs, candidates and result as the same hunt left to run. `search_stage` takes up a stage
+  from its log in the same way, and a proposal logged `run` with no stored run behind it is no
+  longer a repeat.
+- **A hunt that has its candidates prints them, whatever the settings say now (#108).** With `runs`,
+  `strategy`, `candidates`, `cases_per_condition` or `[vary]` edited since, `hunt --hunt NAME`
+  printed `nothing found` over a hunt that had found something, confirmed or not, and under some
+  edits ran more and wrote after the end of its log. Such a hunt has ended: it now makes no run,
+  leaves its files as they are and prints what it found, and a new hunt searches further. The line
+  that says how many failing conditions were left out says so too. A hunt that has no candidates
+  yet goes on under the settings there are now, and makes a run its log lists only where they still
+  allow its change. `Hunt` gains `rows`, which reads one arm's stored rows, and `Allowed` in
+  `poisson_break.search` gains `refuses`.
+- **A hunt has the runs to shrink what it found (#109).** Under `random` or a strategy of your own,
+  a hunt held back two runs a case for each candidate it may shrink, and a pair whose changes fail
+  only together takes three, so the hunt could stop for `runs` with no candidate written, and with
+  more `runs` it printed `nothing found`. It now holds back three, `candidates` × 3 ×
+  `cases_per_condition`, and a hunt stopped while it was shrinking and given more `runs` finishes
+  that first. The same settings leave the search fewer runs than before, and a plan with no room
+  for them is refused as above: at the defaults, 61 cases or more. `screen` proposes no pair and
+  works as before.
 - **A hunt killed as a run was being made in its store can be taken up (#112).** Break makes a
   Prove run before the first run of the control, the search, the shrink and each arm of `confirm`
   and `recheck`. A process killed at that moment left the run's folder with no manifest, and
@@ -93,6 +109,12 @@
   asked for something else, `{"urgent": 1}` after `{"urgent": true}` or `0` after `false`, was
   called a duplicate. Arguments are now compared as JSON tells values apart, at any depth. `1`
   and `1.0` stay equal, being one JSON number, and a list now equals a tuple holding the same.
+- **What a write sent is held and compared as it was sent (#111).** A key `true` was the key `1`,
+  numpy's `True` was `1`, and an argument with one part that cannot be copied, a lock or a
+  connection, was not copied at all, so what the agent did to the rest of it after the call
+  changed what Break held as sent. Each could make `duplicate_write` of two different writes, or
+  hide one sent twice. The rest of such an argument is now copied, and so is the rest of a result
+  that a check reads.
 - **A refused write is no longer called a duplicate write.** With `lost_reply` on a call that
   the tool itself refused, by raising, Break called the run `duplicate_write` when the agent
   sent the call again, and `confirm` confirmed it, though the tool acted once. A reply now
@@ -120,9 +142,23 @@
   store's own error and the commands called it an unexpected failure (exit 3); it is now a
   `HuntError` in one line and the commands refuse with it (exit 1) before any run. No file is
   written differently.
-- **Finding files are checked more strictly when read.** `chosen` holds each field it reads to
-  what Break writes there, and refuses a file that holds anything else, `unknown finding`.
-  Every finding file a Break has written reads as before.
+- **`init` names `doctor` next.** It named itself: its last line was the `init` command that writes
+  the same file, which is refused where the file now is. That command is still printed, on a line
+  that says what it is for, and under `--json` it moved from `next` to a key of its own, `again`.
+- **The `init` line for a tool nobody classed runs whatever the tool is called.** When the agent
+  calls a tool that `[tools]` does not class, `hunt`, `confirm`, `recheck`, `rate` and
+  `doctor --run` print the `init` command that classes it `off`. For a name with a dot, a space or
+  an accent in it, such as `crm.look_up`, `init` refused that command. The name is now quoted
+  where the settings file quotes it.
+- **The page says the Python it needs before the first command, and that command is `python3`.** With
+  only the Python macOS ships there is no `python`, and its `python3` is older than Break needs.
+- **A `note:` wraps at a terminal's width,** as the lines round it do.
+- **A hunt whose own strategy slipped can be taken up again.** A strategy that proposed something no
+  condition is called, a change on a tool with no name say, had it refused and written to
+  `proposals.jsonl`, which `hunt --hunt NAME` could then not read, however the strategy was mended.
+  It now reads the line back as a refused proposal and the hunt goes on.
+- **Finding files are checked more strictly when read,** by `chosen` and by `findings`, `replay`
+  and `recheck`. Every finding file a Break has written still reads.
 - **A run's time limit is held to what a timer can hold.** `[fails] run_seconds` above
   100,000,000 was accepted, the timer could not be set, and every run then read as the agent
   crashing; it is now refused when the settings are read. The timer that cuts a run off also
@@ -170,17 +206,35 @@
   stayed on your own disk, in the hunt's `store/`, and the reference said it was not there. The
   store now keeps the type and none of the text: `your check raised ValueError`. The text shows on
   the terminal instead: a hunt that stops because its runs could not be counted now says why the
-  last one was not, and `replay` prints the line in full. A hunt made before this keeps the lines it
-  has; delete its folder to drop them. `Verdict` and `FinishedRun` in `poisson_break.checks` gain
+  last one was not, and `replay` prints the line in full. The failure word a check returns is still
+  kept as written, and is now 64 characters at most: a longer one is not a word, and its run is not
+  counted. When a stand-in or a fault stops a run of `conditioned`, the line it raises names the
+  error by its type too, with the error itself as the cause. A hunt made before this keeps the lines
+  it has; delete its folder to drop them. `Verdict` and `FinishedRun` in `poisson_break.checks` gain
   `shown`, and `InstrumentError` gains `kept`, for a way in of your own.
 - **An error that cannot give its own text no longer ends the hunt.** A check that raised one was
   an unexpected failure inside Break (exit 3); its run is now one that was not counted.
+- **A stage with no counted run is never a result (#116).** Break stops when more than a tenth of a
+  stage's runs could not be counted, and looks for it from ten runs on. Three cases at three repeats
+  are nine, so when none of them counted, because your own check raised for instance, `hunt` printed
+  `nothing found` and `confirm` printed `nothing confirmed`, both exit 0. Such a stage now stops
+  `hunt`, `confirm` and `recheck` where it ends, exit 3, with how many runs could not be counted and
+  why the last one could not. Its runs are all made, and the same hunt does not make them again:
+  with the cause mended, the `next:` line starts a new hunt, or the next recheck. A finding whose
+  reference runs end so stands, and there the `next:` line gives the answer. A stage with even one
+  run counted is judged as before. `HuntStopped` gains `final`, `Hunt` gains `none_counted`, and
+  `poisson_break.hunt` gains `check_counted`.
 - **A stand-in's module that exits is refused (#102).** When the module a `stand_in` names called
   `sys.exit()` as it was imported, `doctor` and `hunt` printed nothing and ended with that
   module's exit code, so with `sys.exit(0)` a CI step on `doctor` passed though nothing was
   checked, and a program that called `conditioned` was ended on the spot. `doctor` now says `not
   ready` (exit 4), `hunt` refuses (exit 1), and `conditioned` raises as it does for any stand-in
   that cannot be loaded.
+- **A stand-in or a fault that exits during a run is not the agent's crash (#110).** One that called
+  `sys.exit()` while a run was made had the run stored as `crashed`, so a hunt could blame the
+  agent on every case, or find a fault of your own as a failure, and a program that called
+  `conditioned` was ended on the spot. Such a run is now not counted, and `conditioned` raises, as
+  for any other error of a stand-in or a fault. Ctrl-C and a run's time limit get through as before.
 - **`doctor` and `hunt` word a check or a stand-in they cannot load in the same way.** `doctor`
   said `could not be loaded (0)` where `hunt` said `could not be loaded (SystemExit: 0)`, and that
   something "is not something that can be called" where `hunt` said what it is. Both now print the

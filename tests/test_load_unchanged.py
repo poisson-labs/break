@@ -130,8 +130,8 @@ def test_every_name_the_module_adds_is_new_and_none_is_taken_away() -> None:
 # what a first-time user sees does not change
 # ---------------------------------------------------------------------------
 
-#: The README's first block of commands, as released in 0.1.1.
-FIRST_SCREEN = """python -m venv .venv
+#: The README's first block of commands, as released in 0.1.1, but for `python3`: macOS has no `python`.
+FIRST_SCREEN = """python3 -m venv .venv
 . .venv/bin/activate
 pip install poisson-break
 poisson-break init --example desk

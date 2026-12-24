@@ -216,14 +216,15 @@ def test_init(tmp_path: Path) -> None:
     proj.write(None, cases(3))
     document = doc(cli(proj, "init", "--yes", "--entry", "tests.commands_targets:desk", "--json"))
     assert document["schema"] == "poisson_break.init-result/1" and document["verdict"] == "wrote"
-    assert data_keys(document) == {"file", "kind", "entry", "cases_file", "tools", "install"}
+    assert data_keys(document) == {"file", "kind", "entry", "cases_file", "tools", "install", "again"}
     written = settings_of(proj)
     assert document["file"] == "break.toml"
     assert (document["kind"], document["entry"]) == ("rollout", "tests.commands_targets:desk")
     assert document["cases_file"] == written.target.cases == "cases.jsonl"
     assert document["tools"] == [{"name": t.name, "class": t.tool_class} for t in written.tools]
     assert document["tools"] and document["install"] is None
-    assert document["next"][-1].startswith(equivalent_init_command(written, prog="poisson-break"))
+    assert document["next"] == ["poisson-break doctor"]
+    assert document["again"].startswith(equivalent_init_command(written, prog="poisson-break"))
 
 
 # ---------------------------------------------------------------------------

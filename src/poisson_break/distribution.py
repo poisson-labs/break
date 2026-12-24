@@ -112,6 +112,7 @@ from poisson_break.changes import (
     pieces,
 )
 from poisson_break.changes import name as _name_of
+from poisson_break.records import RunRecord
 from poisson_break.search import Allowed, _outside
 from poisson_break.settings import (
     SettingsError,
@@ -612,7 +613,8 @@ class BaseProbability:
     was nothing to vary. ``weight`` and ``total`` are ``None`` in the last two: neither is a share
     of nought. ``distribution`` is the mix's id and ``kind`` whether it was ``declared`` or is
     Break's ``default``, both ``None`` with ``no_mix``. ``probability_kind`` is the word of
-    ``PROBABILITY_KINDS`` on the run's arm, or ``None`` for an arm an older Break made."""
+    ``PROBABILITY_KINDS`` for the probability the run's record holds, by the strategy that drew the
+    run, or ``None`` for a run in an arm an older Break made."""
 
     state: str
     weight: int | None
@@ -634,36 +636,77 @@ def base_probability(record: Any, hunt: str | os.PathLike[str]) -> BaseProbabili
     record, as the mapping its row holds under ``poisson_break`` or as a ``RunRecord``, and ``hunt``
     the hunt's folder.
 
-    The condition is found by what it changes (``changes_digest``) and never by its name. A record
-    that is not this hunt's is refused with a ``ValueError`` of one line: one of another hunt, one
-    of an arm the hunt does not hold, and one with a change on a tool the hunt's settings do not
-    list, whose names were replaced or which is another hunt's. It is never answered as a condition
-    that is not in the mix."""
+    The condition is found by what it changes (``changes_digest``) and never by its name. The
+    hunt's settings are those it was made with and each it ran under since, so every row it stored
+    is answered. A record that is not this hunt's is refused with a ``ValueError`` of one line: one
+    with a part missing, one of another hunt, of a case or an arm the hunt does not hold or of
+    another stage than its arm, and one with a change on a tool that none of the hunt's settings
+    list or that each has ``off``, or on a setting or a value none of them lists. It is never
+    answered as a condition that is not in the mix.
+
+    ``probability_kind`` is that of the strategy that drew the row, whichever the hunt was under
+    when the arm was begun."""
+    from poisson_break.hunt import _probability_kind
+
     held = _hunt_file(hunt)
-    told = record if isinstance(record, Mapping) else record.to_dict()
-    name, arm, changes = told["hunt"], told["arm"], told["condition"]["changes"]
-    if name != held["name"]:
-        raise ValueError(f"the record is of the hunt {_quoted(str(name))}, and this folder holds "
-                         f"{_quoted(str(held['name']))}")
-    line = held["arms"].get(arm)
+    told = record if isinstance(record, RunRecord) else RunRecord.from_dict(_unnamed(record))
+    name = _quoted(str(held["name"]))
+    if told.hunt != held["name"]:
+        raise ValueError(f"the record is of the hunt {_quoted(told.hunt)}, and this folder holds "
+                         f"{name}")
+    line = held["arms"].get(told.arm)
     if line is None:
-        raise ValueError(f"the hunt {_quoted(held['name'])} holds no arm {_quoted(str(arm))}")
-    listed = held["settings"].get("tools", {})
-    for change in changes:
-        if change["surface"] == "tool" and change["tool"] not in listed:
-            raise ValueError(f"the record changes the tool {_quoted(str(change['tool']))}, which "
-                             f"the settings of the hunt {_quoted(held['name'])} do not list")
-    word = line.get("probability_kind")
+        raise ValueError(f"the hunt {name} holds no arm {_quoted(told.arm)}")
+    if told.stage != line["stage"]:
+        raise ValueError(f"the record is of the stage {_quoted(told.stage)}, and the arm "
+                         f"{_quoted(told.arm)} is of {_quoted(str(line['stage']))}")
+    if told.case not in held["cases"]:
+        raise ValueError(f"the hunt {name} holds no case {_quoted(told.case)}")
+    tools, env = _ran_under(held)
+    for change in told.condition.changes:
+        if change.surface == "tool" and change.tool not in tools:
+            raise ValueError(f"the record changes the tool {_quoted(str(change.tool))}, which "
+                             f"the settings of the hunt {name} do not list, or have off")
+        if change.surface == "env" and change.fault not in env.get(str(change.tool), ()):
+            raise ValueError(f"the record has the setting {_quoted(str(change.tool))} at "
+                             f"{_quoted(change.fault)}, which the settings of the hunt {name} do "
+                             "not vary")
+    # an arm an older Break made holds no word for it, and its rows get none
+    word = (_probability_kind(told.stage, told.selection.strategy)
+            if line.get("probability_kind") is not None else None)
     mix = held.get("distribution")
     if mix is None:
         return BaseProbability(state="no_mix", weight=None, total=None, distribution=None,
                                kind=None, probability_kind=word)
-    digest = changes_digest(changes)
+    digest = changes_digest([change.to_dict() for change in told.condition.changes])
     entry = next((one for one in mix["entries"] if one["changes"] == digest), None)
     return BaseProbability(state="not_in_mix" if entry is None else "in_mix",
                            weight=None if entry is None else int(entry["weight"]),
                            total=None if entry is None else int(mix["total"]),
                            distribution=mix["id"], kind=mix["kind"], probability_kind=word)
+
+
+def _unnamed(record: Any) -> Any:
+    """A run's record as a mapping, with a stand-in for the name of its condition, which may have
+    been blanked and is not read: the condition is its changes."""
+    condition = record.get("condition") if isinstance(record, Mapping) else None
+    if not isinstance(condition, Mapping) or "name" not in condition:
+        return record
+    return {**record, "condition": {**condition, "name": "-" if condition.get("changes") else ""}}
+
+
+def _ran_under(held: Mapping[str, Any]) -> tuple[set[str], dict[str, set[str]]]:
+    """What a hunt's file says it was made or later run under: the tools some settings of it had
+    in a class that is changed, and the values some settings of it varied each setting over, as a
+    condition writes them."""
+    tools: set[str] = set()
+    env: dict[str, set[str]] = {}
+    later = held.get("later_settings", ())
+    for settings in (held["settings"], *(one["settings"] for one in later)):
+        tools.update(tool for tool, kind in settings.get("tools", {}).items() if kind != "off")
+        for setting, values in settings.get("vary", {}).get("env", {}).items():
+            env.setdefault(setting, set()).update(str(value) for value in values)
+    return tools, env
 
 
 def _hunt_file(hunt: str | os.PathLike[str]) -> dict[str, Any]:

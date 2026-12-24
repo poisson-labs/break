@@ -35,7 +35,8 @@ correction``, or ``nothing to compare`` when no case is left with an outcome in 
 ``confirm(hunt, repeats=N)`` asks again about the candidates the latest stage called *too small
 to tell*: a new stage with its own control arm, on new seeds, read on its own.
 ``finished_stage`` gives the latest stage's answer when nothing of it is left to run or write,
-and runs nothing.
+and runs nothing. An arm that ends with none of its runs counted stops ``confirm`` and
+``recheck`` there (``check_counted`` of the runs module), since nothing can be read from it.
 
 **A finding** is a confirmed candidate, numbered within the hunt from 1 in the order confirmed,
 written to ``findings/<n>.toml`` and read back equal (``write_finding``, ``read_finding``). Each
@@ -96,10 +97,12 @@ from poisson_break.hunt import (
     Target,
     _run_unstored,
     _store,
+    check_counted,
     control,
     open_hunt,
     run_arm,
 )
+from poisson_break.reapply import _RUN_NAME, _leads_outside
 from poisson_break.settings import Settings, _key_text, _quoted, plan_confirm
 
 __all__ = [
@@ -268,7 +271,8 @@ class Finding:
     seen in its arm and ``signals`` the three signals over it; ``judged_by`` is ``your check``
     when a failed run of its arm was judged by the user's own check, and ``break`` otherwise.
     ``flagged`` and ``left_out`` are Trace's. ``reference`` names its reference arm, ``replay``
-    is the command that replays it, and ``trace`` the Trace command for its full report."""
+    is the command that replays it, and ``trace`` the Trace command for its full report, or ``""``
+    where the hunt no longer holds the stage it was confirmed in."""
 
     number: int
     hunt: str
@@ -935,7 +939,7 @@ def _read_stages(hunt: Hunt) -> list[_Stage]:
             if stage.number != number or stage.repeats < 1 or not stage.cases or len(arms) < 2:
                 raise ValueError(number)
             stages.append(stage)
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
         raise HuntError(f'the confirm stages of the hunt "{hunt.name}" could not be read from '
                         f"its {_CONFIRM_FILE}") from None
     return stages
@@ -1112,6 +1116,37 @@ def _judge(hunt: Hunt, stage: _Stage, stored: _Stored) -> tuple[Tested, ...]:
     return tuple(tested)
 
 
+def _answer(hunt: Hunt, stage: _Stage, stored: _Stored) -> tuple[Tested, ...]:
+    """``_judge`` for a stage whose arms are full. A stage an earlier version finished can have an
+    arm with none of its runs counted: it keeps what it confirmed, and with nothing confirmed it
+    has no answer, and stops at that arm."""
+    tested = _judge(hunt, stage, stored)
+    if all(one.verdict != "confirmed" for one in tested):
+        for word, _ in stage.arms:
+            check_counted(hunt, word)
+    return tested
+
+
+def _replay_command(hunt: Hunt, number: int) -> str:
+    return shlex.join(["poisson-break", "replay", str(number), "--hunt", hunt.name])
+
+
+def _trace_command(hunt: Hunt, finding: Finding) -> str:
+    """Trace's command for a finding's full report: its two arms, in the hunt's store, at the
+    ``max_difference`` its confirm stage was judged under. ``""`` where the hunt's stages cannot
+    be read or hold no such stage."""
+    try:
+        stages = _read_stages(hunt)
+    except HuntError:
+        return ""
+    for stage in stages:
+        control_run, *arms = (f"{hunt.name}-{word}" for word, _ in stage.arms)
+        if (stage.number == finding.stage and finding.control_arm == control_run
+                and finding.arm in arms):
+            return _shown_command(control_run, finding.arm, hunt.store, stage.max_difference)
+    return ""
+
+
 def _new_finding(hunt: Hunt, stage: _Stage, tested: Tested, number: int,
                  stored: _Stored) -> Finding:
     """A confirmed candidate as a finding: the tested candidate's numbers, and what its arm's
@@ -1136,7 +1171,7 @@ def _new_finding(hunt: Hunt, stage: _Stage, tested: Tested, number: int,
         q=stage.q, kinds=_read_only(kinds), signals=_read_only(counted),
         judged_by=judged_by, flagged=tested.flagged, left_out=tested.left_out,
         reference=f"{hunt.name}-reference-{number}",
-        replay=shlex.join(["poisson-break", "replay", str(number), "--hunt", hunt.name]),
+        replay=_replay_command(hunt, number),
         trace=_shown_command(control_run, tested.arm, hunt.store, stage.max_difference))
 
 
@@ -1162,14 +1197,18 @@ def _findings_of(hunt: Hunt, stage: _Stage, tested: Sequence[Tested],
 def _run_stage(hunt: Hunt, stage: _Stage, stored: _Stored,
                on_progress: Callable[[int, int], None] | None) -> Confirmation:
     """Run what is missing of a stage's arms, put them to Trace, write the findings, and run
-    what is missing of every written finding's reference arm."""
+    what is missing of every written finding's reference arm. It stops at an arm that has ended
+    with none of its runs counted."""
     per_run = control(hunt).dollars_per_run
     progress = _Progress(on_progress)
     progress.total = len(stage.arms) * stage.cells
+    finished = _finished(hunt, stage, stored)
     for word, name in stage.arms:
         run_arm(hunt, word, stage.cases, name, repeats=stage.repeats,
                 on_progress=progress.arm(stage.cells))
-    tested = _judge(hunt, stage, stored)
+        if not finished:
+            check_counted(hunt, word)
+    tested = _answer(hunt, stage, stored)
     findings = _findings_of(hunt, stage, tested, stored)
     _run_references(hunt, stored, progress)
     return Confirmation(stage=stage.number, design=_counts(hunt.settings, stage, per_run),
@@ -1199,7 +1238,11 @@ def confirm(hunt: Hunt, *, repeats: int | None = None,
     ``trace missing``, ``trace version`` and ``trace schema``; and, with ``repeats``,
     ``unfinished`` while the latest stage has runs missing and ``nothing to ask again`` when it
     called no candidate *too small to tell*, or when there is no stage yet. ``trace answer``
-    comes after the arms ran, which are kept."""
+    comes after the arms ran, which are kept.
+
+    It stops, with ``HuntStopped``, where one of the stage's arms ends with none of its runs
+    counted, and again each time it is asked: that arm is not made again. A finding's reference
+    arm that ends so stops it once, and the stage's answer stands."""
     hunt = _of(hunt)
     _check_progress(on_progress)
     if repeats is not None and (isinstance(repeats, bool) or not isinstance(repeats, int)
@@ -1259,7 +1302,8 @@ def finished_stage(hunt: Hunt) -> Confirmation | None:
     confirms with no finding file yet, as after a stage stopped once its last run was stored.
     Runs nothing and writes nothing; Trace is asked only of a stage whose arms are full. Refused
     as ``confirm`` refuses Trace (``trace missing``, ``trace version``, ``trace schema``,
-    ``trace answer``)."""
+    ``trace answer``), and stopped as it stops where the stage confirmed nothing and none of an
+    arm's runs was counted."""
     hunt = _of(hunt)
     stages = _read_stages(hunt)
     if not stages:
@@ -1276,7 +1320,7 @@ def finished_stage(hunt: Hunt) -> Confirmation | None:
     except ConfirmError:
         return None
     _check_trace(hunt)
-    tested = _judge(hunt, stage, stored)
+    tested = _answer(hunt, stage, stored)
     by_arm = {finding.arm: finding for finding in written}
     confirmed = [one.arm for one in tested if one.verdict == "confirmed"]
     if not all(arm in by_arm for arm in confirmed):
@@ -1295,7 +1339,28 @@ _SHARES = ("rate", "control_rate", "difference", "lo", "hi", "p", "adjusted_p")
 _TEXTS = ("hunt", "condition", "arm", "control_arm", "judged_by", "reference", "replay",
           "trace")
 _WHOLE = ("number", "repeats", "stage")
+_SIGNED = ("difference", "lo", "hi")
+_LONGEST = 2**63 - 1  # TOML's own whole numbers are of 64 bits
 _LISTS = ("cases", "flagged")
+
+
+def _share(name: str, value: object) -> float:
+    """A finding's share, held to its range: ``q`` above 0 and below 1 as the settings hold it,
+    a difference and the ends of its interval from -1 to 1, and any other from 0 to 1."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(name)
+    within = 0 < value < 1 if name == "q" else (-1 if name in _SIGNED else 0) <= value <= 1
+    if not within:
+        raise ValueError(name)
+    return float(value)
+
+
+def _whole(name: str, value: object, least: int) -> int:
+    """A finding's whole number, from ``least`` up."""
+    if (isinstance(value, bool) or not isinstance(value, int)
+            or not least <= value <= _LONGEST):
+        raise ValueError(name)
+    return value
 
 
 def _finding_path(hunt: Hunt, number: int) -> Path:
@@ -1324,7 +1389,8 @@ def _own(hunt: Hunt, finding: Finding) -> None:
         raise ConfirmError("a finding is numbered from 1", reason="unknown finding")
     prefix = f"{hunt.name}-"
     if finding.hunt != hunt.name or not all(
-            isinstance(run, str) and run.startswith(prefix)
+            isinstance(run, str) and run.startswith(prefix) and run != prefix
+            and _RUN_NAME.fullmatch(run)
             for run in (finding.arm, finding.control_arm, finding.reference)):
         raise ConfirmError(f'finding {finding.number} is not one of the hunt "{hunt.name}"',
                            reason="unknown finding")
@@ -1373,38 +1439,35 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
         for field in fields(Finding):
             name = field.name
             if name in _SHARES:
-                values[name] = None if name not in held else float(held.pop(name))
+                values[name] = None if name not in held else _share(name, held.pop(name))
             elif name == "q":
-                values[name] = float(held.pop(name))
+                values[name] = _share(name, held.pop(name))
             elif name in _WHOLE:
-                values[name] = held.pop(name)
-                if isinstance(values[name], bool) or not isinstance(values[name], int):
-                    raise ValueError(name)
+                values[name] = _whole(name, held.pop(name), 1)
             elif name in _TEXTS:
                 values[name] = held.pop(name)
                 if not isinstance(values[name], str):
                     raise ValueError(name)
             elif name in _LISTS:
                 values[name] = tuple(held.pop(name))
-                if not all(isinstance(item, str) for item in values[name]):
+                if not all(isinstance(item, str) for item in values[name]) \
+                        or (name == "cases" and not values[name]):
                     raise ValueError(name)
             else:
-                counts = held.pop(name)
-                if not all(isinstance(count, int) and not isinstance(count, bool)
-                           for count in counts.values()):
-                    raise ValueError(name)
-                values[name] = _read_only(counts)
+                values[name] = _read_only({word: _whole(name, count, 0)
+                                           for word, count in held.pop(name).items()})
         # A key this version does not know is passed over: a later Break may write more.
         if values["number"] != number:
             raise ValueError("fields")
         values["condition"] = _canonical(hunt, values["condition"])
         finding = Finding(**values)
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         # tomllib's own error and the catalogue's are both ValueErrors.
         raise ConfirmError(f'finding {number} of the hunt "{hunt.name}" could not be read from '
                            f"{path.name}", reason="unknown finding") from None
     _own(hunt, finding)
-    return finding
+    return replace(finding, replay=_replay_command(hunt, number),
+                   trace=_trace_command(hunt, finding))
 
 
 def read_finding(hunt: Hunt, number: int) -> Finding:
@@ -1463,6 +1526,8 @@ def _run_references(hunt: Hunt, stored: _Stored, progress: _Progress) -> tuple[s
                 if finding.number in missing else None)
         run_arm(hunt, _word(hunt, finding.reference), finding.cases, finding.condition,
                 repeats=finding.repeats, on_progress=tell)
+        if finding.number in missing:
+            check_counted(hunt, _word(hunt, finding.reference))
     return tuple(finding.reference for finding in findings)
 
 
@@ -1482,6 +1547,14 @@ def reference(hunt: Hunt, *,
 # ---------------------------------------------------------------------------
 # replay
 # ---------------------------------------------------------------------------
+
+
+def _inside(hunt: Hunt, finding: Finding, run: str) -> None:
+    """Refuse a finding whose run in the store is not in the hunt's folder."""
+    if _leads_outside(hunt.folder, hunt.store, run):
+        raise ConfirmError(f"finding {finding.number} cannot be run again: the store of the hunt "
+                           f'"{hunt.name}" leads outside the hunt\'s folder',
+                           reason="unknown finding")
 
 
 def _given(hunt: Hunt, finding: int | Finding) -> Finding:
@@ -1505,6 +1578,7 @@ def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Re
     call in order with the change applied to it."""
     hunt = _of(hunt)
     found = _given(hunt, finding)
+    _inside(hunt, found, found.arm)
     by_case: dict[str, list[_Row]] = {ident: [] for ident in found.cases}
     for row in _Stored(hunt).rows(found.arm):
         by_case.setdefault(row.case, []).append(row)
@@ -1555,7 +1629,9 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     Each finding's condition is run over the cases and repeats of its reference arm, in the arm
     ``recheck-<n>-<finding>``, where ``n`` is one above the highest recheck stored; a recheck
     that stopped short is finished first instead, and no new one is begun; a finding confirmed
-    after a recheck began is not part of it, and does not make it unfinished. Trace is then asked
+    after a recheck began is not part of it, and does not make it unfinished. A recheck stops,
+    with ``HuntStopped``, where an arm ends with none of its runs counted, and is over: the next
+    one is new, since that arm is not made again. Trace is then asked
     once for each finding, the reference arm against the new one, and its p-values are adjusted
     across the findings with Prove's ``bh``. The phrase is read from Trace's verdict and
     direction: *different* at an adjusted p-value at or under ``q`` is ``fails less`` or
@@ -1579,6 +1655,8 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     findings = _written(hunt)
     if not findings:
         return []
+    for finding in findings:
+        _inside(hunt, finding, finding.reference)
     sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
 
     held = _rechecks(hunt, stored)
@@ -1594,11 +1672,11 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
                 default=None)
     its_own = [one for one in findings
                if began is not None and (stored.made(one.reference) or began) <= began]
-    unfinished = number > 0 and not all(
-        stored.holds(f"{hunt.name}-{words[one.number]}", sizes[one.number])
-        and (not begun_with_old
-             or stored.holds(f"{hunt.name}-{words[one.number]}-old", sizes[one.number]))
-        for one in its_own)
+    its_arms = [(f"{words[one.number]}{side}", sizes[one.number]) for one in its_own
+                for side in (("-old", "") if begun_with_old else ("",))]
+    full = [word for word, cells in its_arms if stored.holds(f"{hunt.name}-{word}", cells)]
+    # A recheck that stopped at an arm with none of its runs counted is over: that arm is full.
+    unfinished = len(full) < len(its_arms) and not any(hunt.none_counted(word) for word in full)
     if unfinished and begun_with_old != side_by_side:
         raise ConfirmError(
             f'recheck {number} of the hunt "{hunt.name}" stopped short, and was begun '
@@ -1624,12 +1702,13 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     progress = _Progress(on_progress)
     progress.total = sum(sizes.values()) * (2 if side_by_side else 1)
     for finding in findings:
-        cells = sizes[finding.number]
+        sides = [(hunt, words[finding.number])]
         if old_hunt is not None:
-            run_arm(old_hunt, f"{words[finding.number]}-old", finding.cases, finding.condition,
-                    repeats=finding.repeats, on_progress=progress.arm(cells))
-        run_arm(hunt, words[finding.number], finding.cases, finding.condition,
-                repeats=finding.repeats, on_progress=progress.arm(cells))
+            sides.insert(0, (old_hunt, f"{words[finding.number]}-old"))
+        for side, word in sides:
+            run_arm(side, word, finding.cases, finding.condition, repeats=finding.repeats,
+                    on_progress=progress.arm(sizes[finding.number]))
+            check_counted(side, word)
 
     settings = hunt.settings.confirm
     asked: list[tuple[Finding, str, str, Mapping[str, Any]]] = []

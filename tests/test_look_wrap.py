@@ -120,6 +120,21 @@ def test_piped_a_table_row_stays_on_one_line_however_wide() -> None:
     assert any("first" in text and cell in text for text in ran.out.splitlines()), ran.out
 
 
+@pytest.mark.parametrize("words", [[], ["--plain"]], ids=["pretty", "plain"])
+def test_a_note_wraps_like_the_lines_round_it(words: list[str]) -> None:
+    """Break's longest note is wider than most terminals. It wraps at the width with a hanging indent and loses no
+    word, and through a pipe it is one line."""
+    from poisson_break.cli import REAL
+
+    said = f"note: {REAL}"
+    ran = run_body(f"look.note({REAL!r})", words, streams=narrow(60))
+    rows = strip(ran.err).splitlines()
+    assert len(rows) > 1 and all(len(row) <= 60 for row in rows), rows
+    assert rows[0].startswith("note: Break") and all(row.startswith("      ") and row[6] != " " for row in rows[1:]), rows
+    assert " ".join(row.strip() for row in rows) == said
+    assert strip(run_body(f"look.note({REAL!r})", words).err) == said + "\n"
+
+
 def test_a_columns_setting_does_not_wrap_a_pipe() -> None:
     ran = run_body(_rows_body(), env=pretty_env(COLUMNS="40"))
     assert len(ran.out.splitlines()) == 2, ran.out

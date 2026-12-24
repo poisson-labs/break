@@ -159,7 +159,7 @@ class Check(Protocol):
     tokens in and out where known, the run's seconds, and the kinds Break's own checks would
     give. A field a way in cannot fill is ``None``, never absent. The check runs once per run,
     after the run, only on a run Break's own checks found ok, and cannot change it. A failure
-    kind is a non-empty word of ASCII letters, digits, ``_`` and ``-``. A check that raises, or
+    kind is a word of 1 to 64 ASCII letters, digits, ``_`` and ``-``. A check that raises, or
     returns anything but ``None`` or a failure kind, is an instrument error. A check may call a
     model; findings that rest on it carry the mark "judged by your check".
     """

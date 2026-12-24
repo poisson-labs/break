@@ -182,20 +182,23 @@ def test_a_check_that_can_fail_two_ways_writes_two_kinds(fresh_checks: ModuleTyp
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("word", ["a", "no_refund", "no-refund", "NoRefund", "refund2", "2", "_", "-", "crashed", "gave_up"])
+@pytest.mark.parametrize("word", ["a", "no_refund", "no-refund", "NoRefund", "refund2", "2", "_", "-", "crashed", "gave_up",
+                                  "w" * 64])
 def test_a_word_is_a_kind(word: str, fresh_checks: ModuleType) -> None:
     """A word of Break's own among them: under `own:` it reads as the user's, and cannot be taken for Break's."""
     fresh_checks.RETURNS = word
     assert verdict(way_in(fails=asked()).run) == failed(f"own:{word}")
 
 
-@pytest.mark.parametrize("text", ["", " ", "two words", " padded", "padded ", "own:x", "a.b", "line\nbreak", "tab\there", "why?", "a/b", "ending\n",
+@pytest.mark.parametrize("text", ["w" * 65, "I-am-sorry-but-I-cannot-refund-order-48217733-to-the-card-ending-in-4242",
+                                  "", " ", "two words", " padded", "padded ", "own:x", "a.b", "line\nbreak", "tab\there", "why?", "a/b", "ending\n",
                                   "d\u00e9cision", "\u30a8\u30e9\u30fc", "\u0661\u0662", "\uff41\uff42"],
-                         ids=["empty", "space", "two-words", "leading", "trailing", "prefixed", "dotted", "newline", "tab", "question", "slash", "trailing-newline",
+                         ids=["too-long", "a-reply-as-a-word", "empty", "space", "two-words", "leading", "trailing", "prefixed", "dotted", "newline", "tab", "question", "slash", "trailing-newline",
                               "accented", "kana", "arabic-digits", "fullwidth"])
 def test_any_other_string_is_an_error_in_break(text: str, fresh_checks: ModuleType) -> None:
     """A message returned as the kind would make every message its own kind, and a stage could not count them. The
-    letters are ASCII: two spellings that look alike must not be two kinds, in a record or an allowlist."""
+    letters are ASCII: two spellings that look alike must not be two kinds, in a record or an allowlist. The word is
+    kept in the store as it is returned, and 64 characters hold a word and not a reply written as one."""
     fresh_checks.RETURNS = text
     assert verdict(way_in(fails=asked()).run) == NOT_COUNTED
 

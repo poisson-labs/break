@@ -662,6 +662,10 @@ def _drawn(stream: Any) -> ModuleType | None:
 def _problem(label: str, sentence: str, nexts: Sequence[str]) -> None:
     stream = sys.stderr
     sentence = _shown(sentence)
+    if label == "note:" and _is_terminal(stream):
+        head = len(label) + 1
+        rows = _wrap(f"{label} {sentence}", _width(stream), head)
+        sentence = "\n".join(rows)[head:]
     commands = [_shown(line) for line in nexts]
     pretty = _drawn(stream)
     if pretty is not None:
@@ -684,7 +688,8 @@ def error(sentence: str, nexts: Sequence[str] = ()) -> None:
 
 
 def note(sentence: str) -> None:
-    """``note: <sentence>`` on stderr, as one line: a warning."""
+    """``note: <sentence>`` on stderr: a warning. One line, which a terminal has wrapped at its
+    width under the sentence's first word, as a result's lines are."""
     _problem("note:", sentence, ())
 
 

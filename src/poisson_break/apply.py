@@ -440,7 +440,39 @@ def _generator(seed: int, tool: str, call: int, change: str) -> random.Random:
 
 
 def _copied(value: Any) -> Any:
-    """A copy of a result, or the result itself when it cannot be copied."""
+    """A copy of a value, to its depth. Where a part of it cannot be copied, the mappings, lists,
+    tuples and sets round that part still are, and hold the part itself. Anything else that
+    cannot be copied is handed back as it is."""
+    try:
+        return copy.deepcopy(value)
+    except Exception:
+        pass
+    try:
+        return _copied_round(value, {})
+    except Exception:
+        return value
+
+
+def _copied_round(value: Any, made: dict[int, Any]) -> Any:
+    """``_copied`` for a value that a part keeps from being copied whole. ``made`` holds the copy
+    of each mapping and list so far, for a value that holds itself."""
+    if id(value) in made:
+        return made[id(value)]
+    held: Any
+    if isinstance(value, Mapping):
+        held = made[id(value)] = copy.copy(value) if isinstance(value, dict) else dict(value)
+        for key, item in list(held.items()):
+            held[key] = _copied_round(item, made)
+        return held
+    if isinstance(value, list):
+        held = made[id(value)] = copy.copy(value)
+        held[:] = [_copied_round(one, made) for one in held]
+        return held
+    if isinstance(value, tuple):
+        parts = [_copied_round(one, made) for one in value]
+        return type(value)(*parts) if hasattr(value, "_fields") else tuple(parts)
+    if isinstance(value, set | frozenset):
+        return copy.copy(value)
     try:
         return copy.deepcopy(value)
     except Exception:
@@ -448,9 +480,9 @@ def _copied(value: Any) -> Any:
 
 
 def _arguments(args: Mapping[str, Any]) -> Mapping[str, Any]:
-    """A call's arguments as they are now, held read-only: each value a copy, or the value itself
-    when it cannot be copied. A target may fill one mapping in again for its next call. A mapping
-    that cannot be read through is held as it is."""
+    """A call's arguments as they are now, held read-only: each value a copy, but for the parts
+    of it that cannot be copied. A target may fill one mapping in again for its next call. A
+    mapping that cannot be read through is held as it is."""
     try:
         return MappingProxyType({key: _copied(value) for key, value in args.items()})
     except Exception:
@@ -507,7 +539,11 @@ class _Real:
         if self._stand_in is not None:
             try:
                 value = self._stand_in(**self._args)
-            except Exception as wrong:
+            except (KeyboardInterrupt, RunOutOfTime):
+                raise
+            except BaseException as wrong:
+                # A stand-in that exits has failed as one that raises has: it is not the agent
+                # that ended, and it must not end the program that makes the run.
                 raised = f'the stand-in for "{self._tool}" raised '
                 raise InstrumentError(f"{raised}{_one_line(wrong)}",
                                       kept=f"{raised}{type(wrong).__name__}") from wrong

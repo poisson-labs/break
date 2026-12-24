@@ -67,7 +67,7 @@ import os
 import random
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -280,7 +280,8 @@ class LogEntry:
 
     An entry that is not ``refused`` holds a condition, a reason of one line and a probability
     above 0 and at most 1. A ``refused`` entry holds what the strategy handed back, whatever that
-    was, and ``None`` for a condition that was none. ``selection`` is the strategy and the
+    was, and ``None`` for a condition that was none, or, read back from the log, that was called
+    what no condition is. ``selection`` is the strategy and the
     probability as a stored run's record carries them."""
 
     strategy: str
@@ -359,6 +360,12 @@ class Allowed:
                               "more")
         object.__setattr__(self, "max_call", most)
         object.__setattr__(self, "faults_off", _words(self.faults_off, "faults_off"))
+
+    def refuses(self, condition: Condition) -> str | None:
+        """Why the settings do not allow a condition, in one line that names its first change
+        they rule out; ``None`` for one they allow."""
+        trouble = _outside(condition, self)
+        return None if trouble is None else f"{trouble[0]}: {trouble[1]}"
 
 
 def _words(value: object, what: str) -> tuple[str, ...]:
@@ -656,8 +663,10 @@ class _Space:
 
 def _proposed(space: _Space, seen: Seen) -> set[tuple[int, ...]]:
     """What a built-in strategy leaves out as proposed already: everything in ``seen.proposals``
-    but an entry logged ``not run``, which had no run to pay for it and may be tried again."""
-    slots = {space.slot(entry.condition) for entry in seen.proposals if entry.state != "not run"}
+    but an entry logged ``not run``, which had no run to pay for it, and one logged ``refused``,
+    whose batch never ran. Both may be tried again."""
+    slots = {space.slot(entry.condition) for entry in seen.proposals
+             if entry.state not in ("not run", "refused")}
     return {slot for slot in slots if slot is not None}
 
 
@@ -950,6 +959,16 @@ def _condition_named(text: str, env: Mapping[str, Sequence[object]] | None = Non
     return condition
 
 
+def _read_back(text: str,
+               env: Mapping[str, Sequence[object]] | None = None) -> Condition | None:
+    """The condition of a refused entry's name, or ``None`` for a name no condition has. ``env``
+    is the settings' ``[vary.env]`` table, as ``read_log`` takes it."""
+    try:
+        return _condition_named(text, env)
+    except SearchError:
+        return None
+
+
 def _no_constant(word: str) -> Any:
     raise ValueError(f"{word} is not JSON")
 
@@ -958,7 +977,9 @@ def read_log(path: str | os.PathLike[str], *,
              env: Mapping[str, Sequence[object]] | None = None) -> tuple[LogEntry, ...]:
     """The proposals a log file holds, in order, as the entries the stage logged. A file that is
     not there yet holds none. A line that is not an entry is refused, named by its number: one
-    that lacks a key or holds a wrong value. A key the reader does not know is passed over.
+    that lacks a key or holds a wrong value. A key the reader does not know is passed over. A
+    ``refused`` entry may name what no condition is called, since the log keeps what the strategy
+    handed back: its condition is then ``None``.
 
     A condition is read from its name by its form. ``env`` is the settings' ``[vary.env]`` table,
     each setting with its values: it is needed only where a setting's own name holds ``=``,
@@ -987,7 +1008,9 @@ def read_log(path: str | os.PathLike[str], *,
                 raise ValueError("its cases are not a list")
             entries.append(LogEntry(
                 strategy=held["strategy"],
-                condition=None if condition is None else _condition_named(condition, env),
+                condition=(None if condition is None
+                           else _read_back(condition, env) if held["state"] == "refused"
+                           else _condition_named(condition, env)),
                 reason=held["reason"], probability=held["probability"], state=held["state"],
                 cases=tuple(held["cases"])))
         except ValueError as wrong:
@@ -1086,9 +1109,13 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     a proposal logged before its runs were made has them, and each entry is among the proposals a
     strategy is shown. The batch that differed is then judged against them, and the stage goes on
     as a stage does, writing after the last line the log holds; that batch ends the stage for
-    holding nothing new only if the strategy, asked again, still proposes nothing new. A last
-    line cut short, which a process killed while writing leaves, is taken away first. ``log`` on
-    the stage it returns is every entry of the stage, those read back from the file among them."""
+    holding nothing new only if the strategy, asked again, still proposes nothing new. Where the
+    settings have changed since, ``run`` may hand back fewer rows than a logged entry asks for:
+    those it holds, and none it would have to make under a change the settings now rule out, or
+    past the runs there are. An entry the settings allow that comes back short ends the stage. A
+    last line cut short, which a process killed while writing leaves, is taken away first. ``log``
+    on the stage it returns is every entry of the stage, those read back from the file among
+    them."""
     if not isinstance(name, str) or not name or name.splitlines() != [name]:
         raise SearchError(f"a strategy's name is one line of text, not {_shown(name)}")
     if not isinstance(seen, Seen):
@@ -1099,6 +1126,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     path = None if log is None else Path(log)
     before = () if path is None else _logged_before(path, seen.catalogue.env)
     taken = 0  # how many of the entries logged before have been made again or taken as made
+    did_not_run = {_line(entry) for entry in before if entry.state != "run"}
 
     runs = list(seen.runs)
     proposals = list(seen.proposals)
@@ -1108,6 +1136,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     known = {""} | {_key(row.condition) for row in runs}
     spent = 0
     quiet = 0
+    gone = False  # whether the stage has gone another way than the log it reads back
     out_of_runs = False
     stopped: Exception | None = None
 
@@ -1132,19 +1161,27 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
         runs.extend(rows)
         return rows
 
-    def take_the_rest() -> int:
+    def take_the_rest() -> tuple[int, bool]:
         """Take every logged entry the stage has not made as made, and hand ``run`` the ones
-        logged ``run``. How many rows came back."""
+        logged ``run``. How many rows came back, and whether any that the settings allow is
+        short of rows, which is for want of runs."""
         nonlocal taken
         rest = before[taken:]
         taken = len(before)
         if not rest:
-            return 0
+            return 0, False
         to_run = [entry for entry in rest if entry.state == "run"]
-        known.update(_key(entry.condition) for entry in to_run if entry.condition is not None)
+        # What no case can take is known too: it was tried on the same control and comes again.
+        known.update(_key(entry.condition) for entry in rest if entry.condition is not None
+                     and (entry.state == "run" or entry.state == "not run"
+                          and not _fitting(seen, entry.condition)))
         entries.extend(rest)
         proposals.extend(rest)
-        return len(handed(to_run))
+        rows = handed(to_run)
+        owed = sum(len(entry.cases) for entry in to_run if entry.condition is not None
+                   and _outside(entry.condition, seen.catalogue) is None)
+        came = sum(_outside(row.condition, seen.catalogue) is None for row in rows)
+        return len(rows), came < owed
 
     def judged(read: Sequence[tuple[Condition, str, float]], shown: Seen,
                left: int) -> tuple[list[LogEntry], set[str], bool, bool, int]:
@@ -1199,7 +1236,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
             refused = [_refused(item, name) for item in batch]
             written = _made_again(refused, before, taken)
             if written is None:
-                spent += take_the_rest()
+                spent += take_the_rest()[0]
                 written = 0
             taken += written
             keep(refused, written=written)
@@ -1214,15 +1251,26 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
         if again is None:
             # The stage has gone another way than the log: what the log holds is taken as made,
             # and this batch is judged again against it, from the draws it was first judged on.
+            # With no run left after what the log holds, the strategy had nothing to be asked for.
             rng.setstate(mark)
-            spent += take_the_rest()
+            came, short = take_the_rest()
+            spent += came
             left = seen.budget - held_back - spent
+            if short or left <= 0:
+                out_of_runs = True
+                break
             logged, adding, new, cannot_pay, left = judged(read, view(left), left)
         else:
             written = again
         taken += written
         known.update(adding)
-        keep(logged, written=written)
+        # Once the stage has gone another way than its log, a line the log already holds of
+        # something that did not run is not written after it again: it would be added each time
+        # the hunt is taken up.
+        gone = gone or departed
+        keep([entry for entry in logged
+              if not gone or entry.state == "run" or _line(entry) not in did_not_run],
+             written=written)
 
         to_run = [entry for entry in logged if entry.state == "run"]
         owed = sum(len(entry.cases) for entry in to_run)
@@ -1243,9 +1291,10 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
 
     # A stage that ends before it has made all the log holds, because the strategy now proposes
     # less or the runs left are fewer, still has every proposal the log says was run.
-    spent += take_the_rest()
+    came, short = take_the_rest()
+    spent += came
     return Stage(seen=view(max(0, seen.budget - spent)), log=tuple(entries), stopped=stopped,
-                 out_of_runs=out_of_runs)
+                 out_of_runs=out_of_runs or short)
 
 
 def _logged_before(path: Path, env: Mapping[str, Sequence[object]]) -> tuple[LogEntry, ...]:
@@ -1266,9 +1315,12 @@ def _logged_before(path: Path, env: Mapping[str, Sequence[object]]) -> tuple[Log
 def _made_again(batch: Sequence[LogEntry], before: Sequence[LogEntry], taken: int) -> int | None:
     """How many entries of a batch the log already holds, made again as they were logged from
     ``taken`` on: all of them, or the ones up to the log's end. ``None`` when the batch differs
-    from the log."""
+    from the log. A refused entry is compared as the log gives it back."""
     rest = before[taken:taken + len(batch)]
-    if [_line(entry) for entry in batch[:len(rest)]] != [_line(entry) for entry in rest]:
+    made = [entry if entry.state != "refused" or entry.condition is None
+            else replace(entry, condition=_read_back(_name_of(entry.condition)))
+            for entry in batch[:len(rest)]]
+    if [_line(entry) for entry in made] != [_line(entry) for entry in rest]:
         return None
     return len(rest)
 
@@ -1463,7 +1515,8 @@ class Coverage:
     settings allow and under each fault some tool takes. The rest is what was not looked at, each
     empty or zero when it does not apply: ``never_called``, the tools no case called in the
     control; ``past_limit``, each tool a case not set aside called more often than ``max_call``,
-    with the most calls of it; ``faults_off``, the tool faults the settings leave out;
+    with the most calls of it; ``faults_off``, the tool faults the settings leave out that no
+    run was under;
     ``set_aside``, the cases no search runs on; ``singles_untried`` and ``pairs_untried``, how
     many reachable single changes, and pairs of them one case can hold, have no run."""
 
@@ -1502,6 +1555,8 @@ def coverage(seen: Seen) -> Coverage:
     pairs = space.pairs()
     pairs_tried = sum(pair in tried for pair in pairs)
 
+    ran_under = {change.fault for row in seen.runs for change in row.condition.changes
+                 if change.surface == "tool"}
     aside = set(seen.set_aside)
     most = {tool: max((reach.get(tool, 0) for case, reach in seen.control.items()
                        if case not in aside), default=0) for tool in on.tools}
@@ -1517,7 +1572,7 @@ def coverage(seen: Seen) -> Coverage:
                            if not any(reach.get(tool, 0) for reach in seen.control.values())),
         past_limit=MappingProxyType({tool: top for tool, top in most.items()
                                      if top > on.max_call}),
-        faults_off=on.faults_off,
+        faults_off=tuple(fault for fault in on.faults_off if fault not in ran_under),
         set_aside=tuple(seen.set_aside),
         singles_untried=len(space.singles) - singles_tried,
         pairs_untried=len(pairs) - pairs_tried)

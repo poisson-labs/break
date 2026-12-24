@@ -848,15 +848,15 @@ def crowded(tmp_path_factory: pytest.TempPathFactory) -> tuple[Project, Any, Any
 def test_a_hunt_says_how_many_failing_conditions_it_left_out_and_the_setting_that_keeps_more(
         crowded: tuple[Project, Any, Any]) -> None:
     """Of three conditions that failed more than the control, `[confirm] candidates = 1` keeps the best; the result
-    says the other two were left out, why, and which setting raises the limit."""
+    says the other two were left out, why, and which setting raises the limit of a new hunt: this one has ended."""
     proj, ran, _ = crowded
     assert ran.exit == CODES["done"], ran
     (name, _) = hunt_names(proj)
     assert len(candidates(proj, name)) == 1
     lines = [line for line in detail(result_of(ran, "found")) if "left out" in line]
     assert len(lines) == 1, ran.out
-    assert lines[0].strip() == ("2 more conditions failed and were left out: a hunt keeps at most 1 candidate, and "
-                                "candidates under [confirm] in break.toml raises that limit"), lines
+    assert lines[0].strip() == ("2 more conditions failed and were left out: this hunt kept 1 candidate, and a new hunt "
+                                "keeps more with candidates raised under [confirm] in break.toml"), lines
 
 
 def test_under_json_a_hunt_lists_the_failing_conditions_it_left_out(crowded: tuple[Project, Any, Any]) -> None:

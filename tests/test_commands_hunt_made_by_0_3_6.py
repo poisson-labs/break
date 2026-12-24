@@ -20,6 +20,9 @@ Held here: this version gives the same exit codes, the same stored rows on the s
 proposals and finding files, and the same printed documents. Of a recheck's document the numbers Trace computes are
 left to Trace's own tests; what Break decides is compared.
 
+A finding's Trace command names the hunt's store in full, and the hunts here are copies, in another folder than the one
+they were made in: the folder is not compared.
+
 Two ends of 0.3.6 were wrong, and this version is held to the right one instead. Taken up again, a hunt printed
 `nothing found` with no search run: the stopped hunt made no run for the four proposals its log lists and its store
 lacks, and the finished one printed no candidate, though it had one. Here the stopped hunt, taken up, ends where 0.3.6's
@@ -40,6 +43,9 @@ from tests.conftest import REPO
 
 MADE = REPO / "tests" / "made_by_0_3_6"
 EXPECTED: dict[str, Any] = json.loads((MADE / "expected.json").read_text(encoding="utf-8"))
+
+#: The folder the archive's two were made in.
+MADE_IN = "/private/tmp/break-fixture/out"
 
 #: The keys of one finding in a recheck's document that Trace computes; the rest are Break's.
 TRACES_OWN = ("lo", "hi", "p", "adjusted_p", "repeats_needed", "gap_days")
@@ -204,7 +210,7 @@ def test_reading_and_taking_up_a_hunt_0_3_6_finished_prints_what_0_3_6_prints(fi
                                                                               key: str) -> None:
     _proj, ran = finished
     assert ran[key].exit == EXPECTED[f"finished_{key}_exit"] == 0, ran[key]
-    was = rounded(json.loads(EXPECTED[f"finished_{key}_out"]))
+    was = rounded(json.loads(EXPECTED[f"finished_{key}_out"].replace(MADE_IN, "<folder>")))
     assert rounded(json.loads(printed(ran[key], ran["folder"]))) == {**was, **SINCE.get(key, {})}
 
 

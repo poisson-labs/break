@@ -1,6 +1,6 @@
 """A hunt that has no runs left to search with says so, and never `nothing found` (#99).
 
-Under every strategy but `screen` a hunt holds runs back for shrinking, `candidates` x 2 x `cases_per_condition`. When the
+Under every strategy but `screen` a hunt holds runs back for shrinking, `candidates` x 3 x `cases_per_condition`. When the
 control and those leave less than one condition takes, the strategy is never asked, or is asked for what cannot be paid.
 Held here:
 
@@ -48,19 +48,19 @@ def plan(strategy: str, count: int, lines: str = "", confirm: str = "") -> Any:
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
-def test_the_defaults_have_room_for_66_cases_and_not_for_67(strategy: str) -> None:
-    """66 cases x 5 is 330, and 64 held back leaves 6; 67 leaves 1, and a condition takes 4."""
-    assert (plan(strategy, 66).control_runs, plan(strategy, 66).search_runs) == (330, 70)
+def test_the_defaults_have_room_for_60_cases_and_not_for_61(strategy: str) -> None:
+    """60 cases x 5 is 300, and 96 held back leaves 4, which is what a condition takes; 61 leaves none."""
+    assert (plan(strategy, 60).control_runs, plan(strategy, 60).search_runs) == (300, 100)
     with pytest.raises(settings().SettingsError) as caught:
-        plan(strategy, 67)
+        plan(strategy, 61)
     said = str(caught.value)
     assert caught.value.key == "search.runs" and "\n" not in said
-    assert all(name in said for name in ("runs", "candidates", "cases_per_condition", "control_repeats", "403")), said
+    assert all(name in said for name in ("runs", "candidates", "cases_per_condition", "control_repeats", "405")), said
 
 
 @pytest.mark.parametrize(("count", "lines", "confirm", "smallest"), [
-    (67, "", "", 403), (100, "", "", 568), (3, "control_repeats = 2\ncases_per_condition = 2", "candidates = 1", 12),
-    (3, "control_repeats = 2\ncases_per_condition = 2", "candidates = 8", 40)])
+    (67, "", "", 435), (100, "", "", 600), (3, "control_repeats = 2\ncases_per_condition = 2", "candidates = 1", 14),
+    (3, "control_repeats = 2\ncases_per_condition = 2", "candidates = 8", 56)])
 def test_the_number_it_names_is_the_smallest_that_works(count: int, lines: str, confirm: str, smallest: int) -> None:
     for runs in (1, smallest - 1):
         with pytest.raises(settings().SettingsError, match=rf"\b{smallest}\b"):
@@ -94,7 +94,7 @@ def test_67_cases_at_the_defaults_are_refused_by_doctor_and_by_hunt_before_any_r
     ran = cli(proj, "hunt", "--yes")
     assert ran.exit == CODES["refused"], ran
     said = next(line for line in str(ran.err).splitlines() if line.startswith("error: "))[len("error: "):]
-    assert "set runs to 403 or more" in said
+    assert "set runs to 435 or more" in said
     dry = cli(proj, "hunt", "--dry-run")
     assert dry.exit == CODES["refused"] and said in str(dry.err)
 
@@ -118,7 +118,7 @@ def test_doctor_says_a_control_that_does_not_fit_as_hunt_does(tmp_path: Path) ->
 
 
 def made_with_no_room(folder: Path, strategy: str, runs: int) -> Project:
-    """A hunt whose control ran, 3 cases twice, under settings that then leave the search `runs` - 6 - 8: made with room
+    """A hunt whose control ran, 3 cases twice, under settings that then leave the search `runs` - 6 - 12: made with room
     for it and the cap lowered after, which leaves the same folder as a version that did not look."""
     proj = desk(folder, 3, strategy, runs=60, control_repeats=2, cases_per_condition=2)
     write(proj, strategy, 60)
@@ -138,10 +138,10 @@ def write(proj: Project, strategy: str, runs: int) -> None:
         confirm={"candidates": 2}), encoding="utf-8")
 
 
-@pytest.mark.parametrize("runs", [10, 14, 15])
+@pytest.mark.parametrize("runs", [10, 18, 19])
 @pytest.mark.parametrize("strategy", ["random", "tests.strategies:FollowsFailures"])
 def test_a_hunt_whose_search_had_no_runs_ends_stopped_for_runs(tmp_path: Path, strategy: str, runs: int) -> None:
-    """With 10 and 14 the strategy is not asked at all; with 15 it is, and its one run left pays for no condition."""
+    """With 10 and 18 the strategy is not asked at all; with 19 it is, and its one run left pays for no condition."""
     proj = made_with_no_room(tmp_path, strategy, runs)
     ran = cli(proj, "hunt", "--hunt", "desk-1", "--yes", "--json")
     document = json.loads(str(ran.out))
@@ -152,15 +152,36 @@ def test_a_hunt_whose_search_had_no_runs_ends_stopped_for_runs(tmp_path: Path, s
     assert not (proj.hunt("desk-1") / "candidates.json").exists()
 
     smallest = int(re.findall(r"set runs to (\d+) or more", document["sentence"])[0])
-    assert smallest == 6 + 8 + 2
+    assert smallest == 6 + 12 + 2
     write(proj, strategy, 60)
     ran = cli(proj, "hunt", "--hunt", "desk-1", "--yes")
     assert ran.exit == CODES["done"] and str(ran.out).count("\nfound ") + str(ran.out).startswith("found ") == 1, ran
 
 
+def test_a_hunt_an_older_break_made_keeps_what_it_held_back(tmp_path: Path) -> None:
+    """`random` proposes by the runs left to it. Break 0.3.6, whose `hunt.json` has no `kind`, held back two runs a case
+    for each candidate, so a hunt it made and stopped is taken up on two and proposes what it proposed."""
+    from poisson_break.hunt import load_target, open_hunt
+    from poisson_break.settings import load, read_cases
+
+    proj = made_with_no_room(tmp_path, "random", 60)
+
+    def reserve() -> int:
+        with contextlib.chdir(proj.folder):
+            held = load(proj.settings)
+            return open_hunt(held, target=load_target(held), cases=read_cases(Path(held.target.cases)), name="desk-1",
+                             existing=True).reserve
+
+    assert reserve() == 2 * 3 * 2
+    file = proj.hunt("desk-1") / "hunt.json"
+    file.write_text(json.dumps({key: value for key, value in json.loads(file.read_text(encoding="utf-8")).items()
+                                if key not in ("kind", "distribution")}), encoding="utf-8")
+    assert reserve() == 2 * 2 * 2
+
+
 def test_the_number_the_stop_names_lets_the_search_run(tmp_path: Path) -> None:
-    proj = made_with_no_room(tmp_path, "random", 15)
-    write(proj, "random", 16)
+    proj = made_with_no_room(tmp_path, "random", 19)
+    write(proj, "random", 20)
     ran = cli(proj, "hunt", "--hunt", "desk-1", "--yes")
     assert ran.exit == CODES["done"] and re.search(r"^  search .*\b2 runs", str(ran.out), re.MULTILINE), ran
 

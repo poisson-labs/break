@@ -27,7 +27,7 @@ generator Break seeds, so the same run gives the same outcome every time it is r
 
 Break checks two rules on every call. `apply` calls `real` exactly as often as `real_runs`
 says: once or not at all. And `apply` returns a `Result` or a `ToolError` and nothing else. A
-fault that breaks either rule, or raises an error of its own, stops the run as Break's own
+fault that breaks either rule, raises an error of its own or exits, stops the run as Break's own
 failure: the run is not counted, and the agent is never blamed for it. The stored run names the
 error by its type and keeps none of its text. An error the real tool
 raises inside `real()` is not the fault's, and it passes to the agent as it is. A third rule is

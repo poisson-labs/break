@@ -33,6 +33,8 @@ cannot be held because no run gives a token count (``no token count``), the time
 classed (``refused``), or a tool the control saw that the way in did not list (``tools``).
 The tenth is judged over the runs this opening of the hunt has stored in the arm, once it has
 stored ten, so a hunt opened again after the cause is mended goes on from where it stopped.
+An arm of fewer can end first: ``check_counted`` stops at one that has ended with none of its
+runs counted, for whoever reads a result from it.
 Ctrl-C passes through as it is. ``HuntError`` is this module's own refusal, before any run.
 
 **What a run costs.** Its tokens in and out at the settings' two prices. A side priced at 0
@@ -151,7 +153,6 @@ __all__ = [
     "HuntStopped",
     "HuntError",
     "NotAsMade",
-    "NotStored",
     "HoldsARate",
     "MixError",
     "mix_in_force",
@@ -175,6 +176,7 @@ __all__ = [
     "check_vary",
     "check_loads",
     "check_control",
+    "check_counted",
     "load_target",
     "Limits",
     "ToolInfo",
@@ -221,7 +223,11 @@ _GIT_ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"
 _COMMIT_ID = re.compile(rb"([0-9a-f]{40}|[0-9a-f]{64})\n?")
 
 _BUDGETED = ("control", "search", "shrink")
+# The stages whose arms a hunt has one of, for good. A recheck is numbered on, and a finding
+# stands without its reference arm.
+_NOT_NUMBERED_ON = ("control", "confirm")
 _HUNT_FILE = "hunt.json"
+_CANDIDATES_FILE = "candidates.json"
 _RATE_FILE = "rate.json"
 # The one stage of a rate, which is also its one arm's word and the word its numbers follow.
 _RATE = "rate"
@@ -266,33 +272,22 @@ class NotAsMade(HuntError):
     a new hunt is started; the same call is refused again."""
 
 
-class NotStored(HuntError):
-    """A run asked for of a stage that may only hand back what it holds, and does not hold it:
-    refused before the run is made. ``stage``, ``condition`` and ``case`` name the run."""
-
-    def __init__(self, *, hunt: str, stage: str, condition: str, case: str) -> None:
-        super().__init__(f'the {stage} stage of the hunt "{hunt}" holds no run of '
-                         f'"{condition or "no change"}" on the case "{case}", and only the runs '
-                         "it holds were asked for")
-        self.stage = stage
-        self.condition = condition
-        self.case = case
-
-
 class HuntStopped(Exception):
     """A stage that stopped short after work started, with every finished run stored.
 
     ``reason`` is one of ``REASONS``. ``arm`` is the Prove run the stage was writing,
     ``<hunt>-<arm>``, and ``kept`` the rows that run holds. ``count`` is, for the reason
-    ``not counted``, how many of the rows this opening of the hunt stored in that run were not
-    counted: all of the run's, in a hunt opened once. ``cause`` is the refusal itself, for the
-    reason ``refused``. ``tools`` names the tools the control saw called that the way in did
-    not list, for the reason ``tools``. A rate stops for the reasons ``dollars``, ``no token
+    ``not counted``, how many rows were not counted: of those this opening of the hunt stored in
+    that run, or of all it holds where it ended with none counted. ``cause`` is the refusal
+    itself, for the reason ``refused``. ``tools`` names the tools the control saw called that the
+    way in did not list, for the reason ``tools``. ``final`` is whether the same hunt, opened
+    again, would stop there again with nothing run: an arm that is run once in a hunt is full,
+    and none of its runs was counted. A rate stops for the reasons ``dollars``, ``no token
     count``, ``hours`` and ``refused``."""
 
     def __init__(self, message: str, *, reason: str, arm: str, kept: int,
                  count: int | None = None, cause: BaseException | None = None,
-                 tools: Sequence[str] = ()) -> None:
+                 tools: Sequence[str] = (), final: bool = False) -> None:
         super().__init__(" ".join(str(message).split()))
         self.reason = reason
         self.arm = arm
@@ -300,6 +295,7 @@ class HuntStopped(Exception):
         self.count = count
         self.cause = cause
         self.tools = tuple(tools)
+        self.final = final
 
 
 class HoldsARate(HuntError):
@@ -606,9 +602,11 @@ class Hunt:
     ``settings``, ``cases`` and ``target`` are what it was opened with, and ``plan`` the run
     counts ``plan_hunt`` gives for these cases. ``reserve`` is how many runs a search leaves
     unspent so that shrinking has some: none under ``screen``, and for any other strategy the
-    settings' candidates, times two, times the cases a condition runs on. ``budget()`` reads
-    what the hunt has spent, and ``stored()`` the rows its store holds of each arm. ``kind`` is
-    ``hunt``, or ``rate`` for one that holds a rate. Nothing here can be assigned."""
+    settings' candidates, times three, times the cases a condition runs on; times two for a hunt
+    Break 0.3.6 or before made, which planned its search on that. ``budget()`` reads what the hunt
+    has spent, ``stored()`` how many rows its store holds of each arm, and ``rows()`` the rows of
+    one. ``kind`` is ``hunt``, or ``rate`` for one that holds a rate. Nothing here can be
+    assigned."""
 
     __slots__ = ("name", "kind", "folder", "store", "proposals", "settings", "cases", "target",
                  "plan", "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
@@ -704,6 +702,24 @@ class Hunt:
             store = Store(self.store)
             return MappingProxyType({run_id[len(prefix):]: int(store.count(run_id))
                                      for run_id in store.runs() if run_id.startswith(prefix)})
+
+    def rows(self, arm: str) -> tuple[RunRow, ...]:
+        """The rows the hunt's store holds of one arm, by its word, in the store's own order,
+        which is not the order they were made in; none for an arm that is not there. It runs
+        nothing and writes nothing, and it reads a row whatever the settings say of its condition
+        now. A store that cannot be read is a ``HuntError``."""
+        if not self.store.is_dir():
+            return ()
+        with _store(f'the store of the hunt "{self.name}" could not be read'):
+            store = Store(self.store)
+        return tuple(kept.row(kept.condition)
+                     for kept in _rows_of(self, store, f"{self.name}-{arm}"))
+
+    def none_counted(self, arm: str) -> bool:
+        """Whether the hunt's store holds runs of one arm, by its word, and none of them was
+        counted. It runs nothing and writes nothing."""
+        rows = self.rows(arm)
+        return bool(rows) and all(row.outcome == _NOT_COUNTED for row in rows)
 
 
 def _fails_table(settings: Settings) -> Mapping[str, Any]:
@@ -815,7 +831,7 @@ def _read_file(folder: Path) -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise HuntError(f'there is no hunt at "{folder}": it holds no {_HUNT_FILE}') from None
-    except (OSError, ValueError) as wrong:
+    except (OSError, ValueError, RecursionError) as wrong:
         raise HuntError(f'the hunt at "{folder}" could not be read '
                         f"({_one_line(wrong)})") from None
     if not isinstance(data, dict) or data.get("schema") != HUNT_SCHEMA:
@@ -838,7 +854,7 @@ def _made(folder: Path) -> tuple[datetime.datetime, dict[str, Any]] | None:
     try:
         data = json.loads((folder / _HUNT_FILE).read_text(encoding="utf-8"))
         made = datetime.datetime.fromisoformat(data["created"])
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return None
     if not isinstance(data, dict) or data.get("schema") != HUNT_SCHEMA:
         return None
@@ -1099,7 +1115,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     hunt is numbered from the target's name, one above the highest number there.
 
     Before anything is made: ``plan_hunt`` refuses a plan with no room to search
-    (``SettingsError``), and for a hunt that is there only a control stage that does not fit; a
+    (``SettingsError``), and for a hunt that is there only a control stage that does not fit, or
+    nothing where its candidates are written, since it has no run left to make; a
     tool the way in lists with no line in ``[tools]``, and a check that
     cannot be loaded or called, are each a ``HuntError``; a ``[vary]`` entry the way in cannot
     make is ``NeedsAdapter``, naming the change; a stand-in a session refuses is
@@ -1123,7 +1140,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
         refuse_a_rate(settings, name)
     held = tuple(cases)
     ids = _case_ids(held)
-    plan = (_plan_made if existing else plan_hunt)(settings, cases=len(held))
+    if not existing:
+        plan = plan_hunt(settings, cases=len(held))
     root = _output_folder(settings)
 
     if existing:
@@ -1134,6 +1152,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
             raise HuntError(f'there is no hunt named "{name}" in "{root}"')
         data = _read_file(folder)
         _same_hunt(data, settings, ids, name)
+        plan = _plan_made(settings, cases=len(held),
+                          ended=(folder / _CANDIDATES_FILE).is_file())
         # The hunt's own order, whatever order the cases came in: an arm is made on its cases
         # in order, and a search draws from them in order.
         by_id = dict(zip(ids, held, strict=True))
@@ -1161,6 +1181,11 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
         opened._commit.append(commit)
     if existing:
         object.__setattr__(opened, "_env", _env_known(settings, data))
+        if "kind" not in data:
+            # Break 0.3.6 and before, whose hunt.json has no kind, held back two asks for each
+            # candidate. The search proposes by what is left to it, so a hunt planned on that is
+            # taken up on it, and proposes what it proposed.
+            object.__setattr__(opened, "reserve", _held_back(settings, asks=2))
     return opened
 
 
@@ -1304,6 +1329,7 @@ class _Kept:
     """One stored row, as far as this module reads it back."""
 
     key: tuple[str, int]
+    condition: Condition
     case: str
     seed: int
     outcome: str | None
@@ -1357,6 +1383,9 @@ def _kept_rows(store: Store, run_id: str) -> list[_Kept]:
                                   and kind not in ("crashed", "hung"))
             kept.append(_Kept(
                 key=(str(row["config_hash"]), int(row["replicate_index"])),
+                condition=Condition(changes=tuple(
+                    Change(surface=one.surface, tool=one.tool, fault=one.fault, call=one.call)
+                    for one in record.condition.changes)),
                 case=record.case,
                 seed=int(row["seed"]),
                 outcome=outcome,
@@ -1711,7 +1740,8 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
             episode, run_id=run_id, config=cell.config, seed=seed, replicate_index=cell.repeat,
             wall_time=finished.seconds, backend_meta=backend)
     return _Ran(record=row, kept=_Kept(
-        key=key, case=cell.case, seed=seed, outcome=verdict.outcome, kind=verdict.kind,
+        key=key, condition=cell.condition, case=cell.case, seed=seed, outcome=verdict.outcome,
+        kind=verdict.kind,
         seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls),
         why_not=None if verdict.outcome is not None else verdict.shown or row.error)
 
@@ -1767,7 +1797,7 @@ def _salt(hunt: Hunt, word: str) -> str:
 
 def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None = None,
           judged: int | None = None, cause: BaseException | None = None,
-          tools: Sequence[str] = (), silent: str = "") -> HuntStopped:
+          tools: Sequence[str] = (), silent: str = "", final: bool = False) -> HuntStopped:
     settings = hunt.settings
     if hunt.kind == _RATE:
         return _rate_stop(hunt, reason, run_id, kept, cause=cause)
@@ -1789,7 +1819,7 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
                "(limits.hours)")
     elif reason == _NOT_COUNTED and judged == kept:
         why = f"{count} of the {_plural(kept, 'run')} of {run_id} could not be counted{last}"
-        held = "they are kept"
+        held = "it is kept" if kept == 1 else "they are kept"
     elif reason == _NOT_COUNTED:
         why = (f"{count} of the {judged} runs stored in {run_id} since the hunt was opened "
                f"could not be counted{last}")
@@ -1800,7 +1830,7 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
         why = (f"the agent called {_listed([_shown(tool) for tool in tools])}, which its way in "
                "did not list")
     return HuntStopped(f"{why}: {held}", reason=reason, arm=run_id, kept=kept, count=count,
-                       cause=cause, tools=tools)
+                       cause=cause, tools=tools, final=final)
 
 
 def _rate_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *,
@@ -1836,10 +1866,10 @@ def _past_a_tenth(lost: int, draws: int) -> bool:
 
 def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats: int,
            about: Mapping[str, Any], on_progress: Callable[[int, int], None] | None,
-           only_stored: bool = False, draws: int | None = None) -> list[RunRow]:
+           draws: int | None = None) -> list[RunRow]:
     """Run what is missing of the cells asked for, in the order asked, storing each run as it
     finishes, and hand back one row for each cell: the stored row for a cell the run already
-    holds. With ``only_stored``, a cell it does not hold is ``NotStored`` before any run.
+    holds.
 
     ``draws`` is how many draws a rate plans, for a rate alone. Its runs not counted are judged
     against that number, over every time it was opened, and it ends, with no stop, at the run that
@@ -1866,12 +1896,6 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
     counts = stage in _BUDGETED
     runs_spent = budget.runs_spent
     seconds_spent = budget.seconds_spent
-    if only_stored:
-        missing = next((cell for cell in cells
-                        if (config_hash(cell.config), cell.repeat) not in held), None)
-        if missing is not None:
-            raise NotStored(hunt=hunt.name, stage=stage, condition=missing.text,
-                            case=missing.case)
     every = [row for rows in spent.arms.values() for row in rows]
     cap = settings.limits.dollars
     money = _Money(settings, every) if cap is not None and _has_prices(settings) else None
@@ -1934,7 +1958,9 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
         if on_progress is not None:
             on_progress(done, total)
         if draws is None and since[0] >= 10 and since[1] * 10 > since[0]:
-            raise _stop(hunt, _NOT_COUNTED, run_id, stored, count=since[1], judged=since[0])
+            raise _stop(hunt, _NOT_COUNTED, run_id, stored, count=since[1], judged=since[0],
+                        final=stage in _NOT_NUMBERED_ON and done == total
+                        and lost == stored)
     return out
 
 
@@ -2111,6 +2137,18 @@ def check_control(hunt: Hunt) -> None:
     _hold_as_made(hunt, "control", _control_about(hunt))
 
 
+def check_counted(hunt: Hunt, arm: str) -> None:
+    """Stop at an arm, by its word, that has ended with runs stored and none of them counted:
+    ``HuntStopped`` for ``not counted``, in the line a stage stops with once more than a tenth
+    were not. Nothing can be read from such an arm, and a run it holds is not made again. An arm
+    with a run that counted passes, and so does one with no run. Nothing is run."""
+    hunt = _of(hunt)
+    if hunt.none_counted(arm):
+        kept = len(hunt.rows(arm))
+        raise _stop(hunt, _NOT_COUNTED, f"{hunt.name}-{arm}", kept, count=kept, judged=kept,
+                    final=arm.split("-", 1)[0] in (*_NOT_NUMBERED_ON, *SEARCH_STAGES))
+
+
 def _control_about(hunt: Hunt) -> dict[str, Any]:
     return {"stage": "control", "condition": "",
             "cases": [str(case.get("id")) for case in hunt.cases],
@@ -2180,8 +2218,7 @@ def _finish(hunt: Hunt, run_id: str, cells: int) -> None:
 
 
 def run_search(hunt: Hunt, entries: Iterable[Any], *, stage: str = "search",
-               on_progress: Callable[[int, int], None] | None = None,
-               only_stored: bool = False) -> list[RunRow]:
+               on_progress: Callable[[int, int], None] | None = None) -> list[RunRow]:
     """Run what a search hands over: each entry's condition once on each of its cases, in the
     entries' order and each entry's cases' order, stored in the one Prove run of the stage,
     ``<hunt>-search`` or, for ``stage="shrink"``, ``<hunt>-shrink``. Hands back one row per run.
@@ -2190,9 +2227,7 @@ def run_search(hunt: Hunt, entries: Iterable[Any], *, stage: str = "search",
     (the ids of the cases to run it on) and ``selection`` (a ``records.Selection``: the
     strategy and the probability it gave the condition), which each of its rows' records
     carries. A shrink row carries the entry's strategy at probability 1, since no strategy
-    proposed it. A pair of case and condition the run already holds is not run again. With
-    ``only_stored``, the call only reads back: if any pair it is asked for is not held, it is
-    ``NotStored``, a ``HuntError``, and nothing is run."""
+    proposed it. A pair of case and condition the run already holds is not run again."""
     hunt = _of(hunt)
     _check_progress(on_progress)
     if stage not in SEARCH_STAGES:
@@ -2223,7 +2258,7 @@ def run_search(hunt: Hunt, entries: Iterable[Any], *, stage: str = "search",
     _asked(hunt, conditions)
     about = {"stage": stage, "condition": None, "cases": None, "repeats": 1}
     return _stage(hunt, word=stage, stage=stage, cells=cells, repeats=1, about=about,
-                  on_progress=on_progress, only_stored=only_stored)
+                  on_progress=on_progress)
 
 
 def control(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = None

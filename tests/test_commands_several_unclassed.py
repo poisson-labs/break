@@ -11,6 +11,9 @@ ran with both classed; then both lose their lines in `[tools]`, so the finished 
 again: by `hunt --hunt NAME`, taking the hunt up again, and by `confirm`, reading the control it confirms against. A
 stage that runs meets such a tool as the applier's own refusal, at the first call, one tool at a time, which
 `tests/test_commands_printed.py` holds.
+
+The line names a tool as the settings file does, so a name that a file writes in quotes, such as one with a dot in it,
+runs as printed too.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.commands_lines import classing_nexts
+from tests.commands_lines import classing_nexts, the_next_writes_the_tool_in_as_off
 from tests.commands_support import (
     CODES,
     MIXED,
@@ -119,3 +122,42 @@ def test_a_stop_naming_several_tools_nobody_classed_prints_one_init_line_classin
     (name,) = hunt_names(proj)
     assert shlex.split(lines[1]) == [PROG, verb, "--hunt", name], lines
     the_next_writes_the_tools_in_as_off(proj, lines[0], tuple(order))
+
+
+#: Names that a settings file writes in quotes.
+IN_QUOTES = pytest.mark.parametrize(
+    "name", ["crm.look_up", "look up", "précis", 'look = "read" #', "look\nup", "look\u202eup"],
+    ids=["a dot", "a space", "an accent", "signs of the file's own", "a line break", "a mark"])
+
+
+@IN_QUOTES
+def test_the_init_line_names_a_tool_as_the_settings_file_does(tmp_path: Path, name: str) -> None:
+    """Stopped at the tool's first call. The first `next:` is one `init` line that, run as printed, classes that tool
+    `off` and changes nothing else, and the hunt then goes on to its end."""
+    proj = project(tmp_path, entry="tests.named_tool_targets:desk", tools={"check_policy": "read"})
+    proj.env["BREAK_TEST_TOOL_NAME"] = name
+    ran = cli(proj, "hunt", "--yes", "--name", "desk-1")
+    assert ran.exit == CODES["stopped"], ran
+    line, resume = nexts(ran)
+    assert classing_nexts(ran, name, [line]) == [line], line
+    the_next_writes_the_tool_in_as_off(proj, line, name)
+    ended = cli(proj, *shlex.split(resume)[1:], "--yes")
+    assert ended.exit == CODES["done"], ended
+
+
+@IN_QUOTES
+def test_the_init_line_names_a_tool_read_back_from_a_hunt_the_same(tmp_path: Path, name: str) -> None:
+    """The control ran with the tool classed, and its line is gone when the hunt is taken up again."""
+    proj = project(tmp_path, entry="tests.named_tool_targets:desk", tools={"check_policy": "read", name: "read"},
+                   vary={"tools": [], "inputs": ["typos"]})
+    proj.env["BREAK_TEST_TOOL_NAME"] = name
+    ran = cli(proj, "hunt", "--yes", "--name", "desk-1")
+    assert ran.exit == CODES["done"], ran
+    text, gone = proj.settings.read_text(encoding="utf-8"), f'{json.dumps(name)} = "read"\n'
+    assert text.count(gone) == 1
+    proj.settings.write_text(text.replace(gone, ""), encoding="utf-8")
+    again = cli(proj, "hunt", "--hunt", "desk-1", "--yes")
+    assert again.exit == CODES["stopped"], again
+    line, _resume = nexts(again)
+    assert classing_nexts(again, name, [line]) == [line], line
+    the_next_writes_the_tool_in_as_off(proj, line, name)

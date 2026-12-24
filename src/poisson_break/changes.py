@@ -948,7 +948,7 @@ class _Counted:
         self.calls += 1
         try:
             return self.real()
-        except Exception as wrong:
+        except BaseException as wrong:
             self.raised = wrong
             raise
 
@@ -957,12 +957,17 @@ def run_fault(fault: Fault, call: CallContext, *, real: Callable[[], Any],
               params: Mapping[str, object], rng: random.Random) -> Result | ToolError:
     """Run one fault on one call and return its outcome. The real tool is counted: a fault that
     calls it other than exactly as many times as its ``real_runs`` declares (one or none), that
-    returns anything but a ``Result`` or a ``ToolError``, or that raises, is an
-    ``InstrumentError``. The real tool's own exception passes through untouched."""
+    returns anything but a ``Result`` or a ``ToolError``, or that raises, ``SystemExit`` among
+    it, is an ``InstrumentError``. The real tool's own exception passes through untouched, and so
+    do ``KeyboardInterrupt`` and the run's running out of time."""
+    from poisson_break.apply import RunOutOfTime  # the applier is built on this module
+
     counted = _Counted(real)
     try:
         outcome = fault.apply(call, real=counted, params=params, rng=rng)
-    except Exception as wrong:
+    except (KeyboardInterrupt, RunOutOfTime):
+        raise
+    except BaseException as wrong:
         if counted.raised is not None and wrong is counted.raised:
             raise
         raised = f'the fault "{fault.name}" raised {type(wrong).__name__}'

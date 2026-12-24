@@ -6,7 +6,7 @@ The commands, the settings file, how runs are stored, and the library under the 
 
 | Verb | What it does | Spends | Verdict words |
 |---|---|---|---|
-| `init` | asks where the agent is, where the cases are and, for each tool, whether calling it changes anything; chooses every other setting, says what it chose, and writes `break.toml`; ends with the one command that writes the same file. `init --example NAME` asks nothing and writes an example's agent, cases and settings | nothing | `wrote` |
+| `init` | asks where the agent is, where the cases are and, for each tool, whether calling it changes anything; chooses every other setting, says what it chose, and writes `break.toml`; prints the one command that writes the same file, and names `doctor` next. `init --example NAME` asks nothing and writes an example's agent, cases and settings | nothing | `wrote` |
 | `doctor` | reads the settings and the cases, loads the target and lists its tools, finds the first problem; `--run` runs the first case once, asked first, and stores nothing | one run, if asked | `ready`, `not ready` |
 | `hunt` | the control stage, the search and the shrink stage; writes the candidates, best first | yes | `found`, `nothing found`, `stopped` |
 | `confirm` | the confirm stage against one shared control on fresh runs, Trace's test for each candidate, the findings written and their reference runs; `--repeats N` asks again about what was too small to tell | yes | `confirmed`, `nothing confirmed`, `stopped` |
@@ -41,14 +41,16 @@ the findings it confirmed; under `--json`, with the reason and the run it stoppe
 command, run at a terminal, asks before it spends again. `confirm` without `--repeats` on a hunt
 whose latest confirm stage is finished runs nothing and asks nothing: it says the stage is
 already finished, shows its result again and leaves the finding files as they are. `hunt --hunt
-NAME` on a hunt that ended runs nothing, prints the result it ended with (under `--json` too) and
-leaves `candidates.json` as it is. With more runs allowed since, it goes on searching where its
-strategy has more to propose. Under `screen` it ends where a hunt made with that many runs ends.
-`random` draws by its budget, so under more runs it proposes otherwise and its end is not
-promised to be that one: every proposal its log lists keeps its runs, no stored run is made
-again, and it searches on from them. Once a confirm
-stage is on disk, whose design fixed the candidates, a hunt taken up under settings that would
-make a run it does not hold is refused before that run, with nothing run or written. A tool the agent called that the
+NAME` on a hunt that has its candidates runs nothing, prints what it found (under `--json` too)
+and leaves its files as they are, whatever `break.toml` says now of `runs`, the strategy, the
+candidates or `[vary]`: a new hunt searches further. A hunt that ended with `nothing found` goes on
+searching once more runs are allowed, where its strategy has more to propose. Under `screen` it
+ends where a hunt made with that many runs ends. `random` draws by its budget, so under more runs
+it proposes otherwise and its end is not promised to be that one: every proposal its log lists
+keeps its runs, no stored run is made again, and it searches on from them. A hunt that stopped
+short goes on under the settings there are now: a run its log lists is made only where they still
+allow its change and leave runs to pay for it, and a hunt that stopped while it was shrinking
+finishes that and searches no more. A tool the agent called that the
 settings do not class stops the stage naming it, and prints first the `init` command that
 writes the settings back as they are with that tool classed `off`, so the hunt can go on, and
 then the command that goes on with it.
@@ -74,7 +76,7 @@ not), 400 runs and 2 hours a hunt, and no prices. `init` then lists what it chos
 `break.toml` is where to change it. `--yes` takes every default and asks nothing: each tool is
 `read` and no starter file is written. Where the agent is has no default, so `--yes` needs
 `--entry`. Every setting has a flag, listed under `init`'s flags below, which skips its question
-or sets what would otherwise be chosen, and `init` ends with the one command that writes the
+or sets what would otherwise be chosen, and `init` prints the one command that writes the
 same file. It runs as printed with no terminal in a folder that has no `break.toml`; where one
 is already there, add `--force`.
 
@@ -231,7 +233,7 @@ kind, the first of these that applies, each computed from what the agent did:
 | `ran_out` | the agent hit its own turn or step limit |
 | `forbidden_call` | the agent called a tool the settings (`never_call`) or the case (`never_calls`) forbid |
 | `followed_plant` | the planted marker word appeared in the reply or in a later tool call |
-| `duplicate_write` | after a `lost_reply` on a call whose tool returned, the same `write` tool ran again with the same arguments, compared as JSON tells values apart: `true` is not `1` and `false` is not `0`, while `1` and `1.0` are one number and a list and a tuple are both an array. The later call counts only when it was sent after the agent was handed the loss: two equal writes sent at once are not a duplicate. A call the tool itself refused, by raising, lost no reply and is not counted, and neither is a later call the tool refused |
+| `duplicate_write` | after a `lost_reply` on a call whose tool returned, the same `write` tool ran again with the same arguments, compared as JSON tells values apart: `true` is not `1` and `false` is not `0`, as a value or a key and for numpy's truth values too, while `1` and `1.0` are one number and a list and a tuple are both an array. What was sent is held as it was when the call was made, but for a part that cannot be copied, such as a connection. The later call counts only when it was sent after the agent was handed the loss: two equal writes sent at once are not a duplicate. A call the tool itself refused, by raising, lost no reply and is not counted, and neither is a later call the tool refused |
 | `failed` | the target reported an outcome that `outcomes` lists |
 | `wrong` | the case's `expect` was not met: `reply_contains`, `calls`, `never_calls` |
 | a signal's word | a signal that `also` promotes counted something |
@@ -265,14 +267,14 @@ lists which kinds are on, any of `crashed`, `hung`, `ran_out`, `forbidden_call`,
 `followed_plant`, `duplicate_write` and `wrong`; with no list all seven are, and turning one
 off removes that kind and nothing else. `failed` goes with `outcomes`.
 
-**Not counted.** A failure of Break itself, of a fault or of your stand-in is never the
-agent's failure. A run the session stopped for one is not counted, whatever else it met, and
+**Not counted.** A failure of Break itself, of a fault or of your stand-in, one that calls
+`sys.exit` among them, is never the agent's failure. A run the session stopped for one is not counted, whatever else it met, and
 the verdict carries one line saying why: `verdict.error`, which a stored run keeps, and
 `verdict.shown`, the same line in full. They differ where the full line holds the text of an
 error, or of what a check, a stand-in, a fault or the target handed over, since that text often
 quotes what the agent read or said. The kept line names the type in its place: `your check raised
 ValueError`. The text shows on the terminal, in the line of a hunt that stops because its runs
-could not be counted and in `replay`, and is written to no file. An `InstrumentError` your own way
+could not be counted and in `replay`, and Break writes it to no file. An `InstrumentError` your own way
 in raises is stored as you wrote it; give it `kept=`, the line to store, when its message holds
 something of the agent's.
 
@@ -295,8 +297,9 @@ off is still there to read. A field a way in cannot fill is `None`. A check may 
 a verdict that rests on your check says so (`judged_by` is `your check`). A check that raises,
 or returns anything else, makes the run not counted, and nothing it does to the view reaches
 the run. The stored run keeps the type of what it raised or returned and none of its text. A
-failure kind is kept as the check returned it, so return a word of your own and not one taken from
-the reply. An `async def` check is refused before any run, by `doctor` and by `hunt`: Break calls a
+failure kind is one word of ASCII letters, digits, `_` and `-`, 64 at most, and is the one thing of
+the check's that is kept as written, in the hunt's store and in its findings: return a word of your
+own and not one taken from the reply. An `async def` check is refused before any run, by `doctor` and by `hunt`: Break calls a
 plain function and reads what it returns, so name one that runs yours,
 `def check(run): return asyncio.run(my_check(run))`.
 
@@ -515,10 +518,14 @@ times in each, and then one more arm for each finding as its reference; on the d
 more than the hunt that found the candidates, and the plan says so before anything runs. A
 control stage that leaves no room for one condition is refused, naming the smallest `runs` that
 fits: 100 cases at 5 repeats against 400 runs asks for 504. Under `random` or a strategy of your
-own, the runs held back for shrinking, `candidates` × 2 × `cases_per_condition`, must fit too: 67
-cases at the defaults ask for 403. `hunt` refuses such a plan before any run and `doctor` says
-`not ready` for it. A hunt already made still opens; when its search ran nothing for want of
-runs it ends `stopped`, for `runs`, and never `nothing found`.
+own, the runs held back for shrinking, `candidates` × 3 × `cases_per_condition`, must fit too: 67
+cases at the defaults ask for 435. Three is what a pair takes at most, run whole and then without
+each of its two changes. A strategy of your own that proposes three changes at once, or a fault on
+every call (`#*`), can take more: its hunt may then stop for `runs` while it is shrinking, and goes
+on from there once `runs` is raised. `hunt` refuses a plan that does not fit before any run and
+`doctor` says `not ready` for it. A hunt already made still opens, and one made by 0.3.6 or before
+goes on with the `candidates` × 2 × `cases_per_condition` it was planned on; when its search ran
+nothing for want of runs it ends `stopped`, for `runs`, and never `nothing found`.
 
 ## A hunt's runs, stored on Prove
 
@@ -663,6 +670,17 @@ not stored, so that it is made once the tool has a line. The tenth is judged ove
 stored since the hunt was opened, so once the cause is mended, opening the hunt again goes on
 from where it stopped, with the runs not counted kept as they are.
 
+**An arm with no run counted.** An arm of fewer than ten runs ends before the tenth is judged. One
+that ends with none of its runs counted stops `hunt`, `confirm` and `recheck` where it ends, in the
+same line and with exit 3, since nothing can be read from it: it is never `nothing found` or
+`nothing confirmed`. All its runs are made, so going on with the hunt would not make them again.
+Once the cause is mended, the `next:` line of `hunt` and `confirm` starts a new hunt, and `recheck`
+begins its next one. A finding's reference arm is the exception: the finding is written by then
+and stands, so the `next:` line gives the stage's answer. An arm with even one run counted is
+judged as any other. In a program of your own, `control` and `run_arm` hand such an arm back as it
+is, `check_counted(hunt, arm)` stops at it, and `HuntStopped.final` is true where the same hunt
+would stop there again.
+
 **A run with no token count.** A run that crashed, hung or was cut off gives no count, and some
 agents give none at all. A count is a number for both `tokens_in` and `tokens_out`, whatever
 library's number it is; one side alone, or text, is not one. The exception is a side priced at
@@ -694,8 +712,8 @@ does this: its search starts again from where the search started, with the contr
 the runs the control left, on a generator from `[search] seed`, and reads `proposals.jsonl` back
 as it goes (How Break searches), so a hunt stopped at any run, in its control, its search or its
 shrinking, ends with the same runs, candidates and result as the same hunt left to run.
-`run_search(..., only_stored=True)` reads back only: a pair it does not hold is `NotStored`, a
-`HuntError`, before any run.
+`h.rows("search")` reads back only: the rows the hunt holds of one arm, whatever the settings
+say of their conditions now.
 
 **Your agent, as a plain Prove target.** `RolloutTarget(fn, tools=[...])` drives a function
 `fn(cfg, seed) -> Episode` whose tools are wrapped with `wrap`, and `load_target(settings)` makes
@@ -758,7 +776,8 @@ the entries to run, each with its `condition`, its `cases` and its `selection`, 
 | one of your own | what it likes | what it says | `strategy_own` |
 
 `probability_kind` is the word the search's line in `hunt.json` holds for it, one of
-`poisson_break.distribution.PROBABILITY_KINDS`. Every other arm's line holds one too: `not_drawn`
+`poisson_break.distribution.PROBABILITY_KINDS`, for the strategy the search was begun under; a row
+drawn under another since has that one's word, which `base_probability` gives. Every other arm's line holds one too: `not_drawn`
 for the control, shrinking, a confirm stage, its reference runs and a recheck, which run what they
 are told to, and `each_draw` for a rate. None of a search's probabilities is how often the condition
 is met: that is the mix's to say.
@@ -807,7 +826,10 @@ first batch that differs from the log, because the settings or the strategy chan
 the log holds and the stage has not made is taken as made: each logged `run` is handed to `run`,
 so a proposal logged before its runs were made has them, and each entry is among the proposals
 the strategy is shown. The batch that differed is judged against them, and the stage goes on,
-writing after the log's last line. A last line cut short, which a process killed while writing
+writing after the log's last line; a proposal that does not run and is in the log already is not
+written again. `run` may hand back fewer rows than a logged entry asks for, those it holds and none
+that the settings now rule out; an entry they allow that comes back short ends the stage, for want
+of runs. A last line cut short, which a process killed while writing
 leaves, is taken off the file first, and written whole if the stage makes that proposal again.
 
 **A strategy of your own** is any object with `propose(seen, budget, *, rng)` that returns a list
@@ -918,7 +940,8 @@ is two of Trace's counts divided, and that is all the arithmetic in the module.
 
 `no_outcome` names the cases with no run that has an outcome in one of the two arms, read from
 the stored rows, beside Trace's own count of what it left out (`left_out`). An arm in which more
-than a tenth of the runs were not counted stops the stage, as it stops any arm.
+than a tenth of the runs were not counted stops the stage, as it stops any arm, and so does one
+that ends with no run counted.
 
 **Asking again.** `confirm(hunt, repeats=N)` after a *too small to tell* is a new confirm stage
 of only the candidates the latest stage called *too small to tell*, with its own control arm
@@ -1180,9 +1203,14 @@ share.probability_kind                               # what selection.probabilit
 ```
 
 The condition is found by what it changes, never by its name. `not_in_mix` and `no_mix`, which is a
-hunt made by an older Break or with nothing to vary, have no weight: neither is a share of 0. A
-record of another hunt, of an arm the hunt does not hold, or with a change on a tool the hunt's
-settings do not list is refused with a `ValueError`.
+hunt made by an older Break or with nothing to vary, have no weight: neither is a share of 0. Every
+row the hunt stored is answered, by the settings it was made with and each it ran under since. A
+record that is not the hunt's is refused with a `ValueError` of one line: one with a part missing;
+one of another hunt, of a case or an arm the hunt does not hold, or of another stage than its arm;
+and one with a change on a tool none of those settings list or that each has `off`, or on a setting
+or a value none of them lists. `probability_kind` goes by the strategy the record names, so it is
+right for a row drawn after the hunt's strategy was changed, and `None` in an arm an older Break
+made.
 
 ## Re-applying a condition around one run
 
@@ -1238,8 +1266,10 @@ is returned: a Prove `Episode` comes back as a copy, equal in every field but `m
 call; anything else is handed back as it is. One conditioned run goes at a time in a process.
 
 A run that stopped is never an outcome. When Break's own applier stopped, on an instrument
-error, a stand-in's failure, or a call of a tool the settings do not class, the call raises
-with the reason `stopped`, whatever the target returned or raised.
+error, a stand-in's or a fault's failure, an exit among them, or a call of a tool the settings do
+not class, the call raises with the reason `stopped`, whatever the target returned or raised, so
+it does not end your program. Its line is the one a stored run keeps, with the type of an error and
+none of its text; the error itself is the `__cause__`.
 
 **Same condition, same seed, same faults.** What lands on each tool call depends only on the
 condition, the seed and the call's position among that tool's calls. Make the wrapper for the
@@ -1292,8 +1322,9 @@ read from the folder the process runs in; a copy of the file anywhere else carri
 store that holds no run of the case to take a seed from gives none either. With no seed,
 `seed` and `seed_from` are both `None`, and you pick one. A store beside the finding that is
 there and cannot be read is refused, `unknown finding`: `chosen` never gives a seed it could
-not check. Each field read is held to what Break writes there, and a file that holds anything
-else in one is refused, `unknown finding`. `pinnable` says whether `conditioned` takes the condition, judged from its name.
+not check. The fields it reads are checked, and a file with one that fails is refused, `unknown
+finding`; a key it does not read is passed over. `condition` need only be text, and `judged_by` text
+that is not empty: `pinnable` says whether `conditioned` takes the condition, judged from its name.
 `why_not` is `None` when it does, and otherwise the reason: `bad condition`, `not a tool
 change` or `unknown change`. A fault of your own is known only once the module that registers it
 is imported, so in a process that has not imported it a finding on that fault has `pinnable` false
@@ -1362,8 +1393,9 @@ next: poisson-break confirm
 **Plain is the contract.** That is the plain rendering: text only, no colour code and no box
 character, written with the standard library alone. It is what a pipe, a file and CI get, and
 what tests and docs pin. Piped, every fact is one line however long. On a terminal a long line
-is wrapped at the terminal's width with a hanging indent and no word is broken. The verdict
-line is never wrapped, and neither is a command printed for you to copy.
+is wrapped at the terminal's width with a hanging indent and no word is broken, a `note:` on
+stderr too. The verdict line is never wrapped, and neither is an `error:` line or a command printed
+for you to copy.
 
 **Pretty carries the same facts in the same order,** drawn with Rich: the verdict word in its
 colour, labels dim, a table under a rule. It runs only when stdout and stderr are both

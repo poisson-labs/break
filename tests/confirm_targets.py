@@ -10,7 +10,8 @@ may carry keys only this desk reads:
 - `rate`: the share of runs that fail when no fault in `weak_to` landed (0 if not given): a fixed failure rate;
 - `weak` and `weak_to`: the share of runs that fail when a fault named in `weak_to` landed: the planted weakness. A
   fault not named makes no difference, so a condition of only such faults is a condition with no effect;
-- `dead_to`: when a fault named here landed, the way in fails and the run is not counted: no outcome;
+- `dead_to`: when a fault named here landed, or with `None` here when none did, the way in fails and the run is not
+  counted: no outcome;
 - `dead`: every run of the case is not counted;
 - `tokens`: the tokens in and out every run of the case reports, for a hunt with prices.
 
@@ -79,7 +80,7 @@ class Coin:
             pass
         fault = _landed(session)
         CALLS.append((ident, seed, fault))
-        if case.get("dead") or (fault is not None and fault in case.get("dead_to", ())):
+        if case.get("dead") or fault in case.get("dead_to", ()):
             raise InstrumentError("the way in could not reach this case")
         rate = float(case.get("rate", 0.0))
         share = rate

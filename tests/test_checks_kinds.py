@@ -21,8 +21,11 @@ import importlib
 import json
 import threading
 import time
+from collections import OrderedDict
+from types import MappingProxyType
 from typing import Any
 
+import numpy as np
 import pytest
 
 from tests.apply_support import CASE, LONG, MAPPING, Tool, apply, wrap_all
@@ -554,6 +557,14 @@ def test_equal_arguments_in_another_order_are_equal() -> None:
     ({"order": {"rush": False}}, {"order": {"rush": 0}}),
     ({"urgent": None}, {"urgent": False}),
     ({"urgent": "1"}, {"urgent": 1}),
+    ({"urgent": np.bool_(True)}, {"urgent": 1}),
+    ({"urgent": 0}, {"urgent": np.bool_(False)}),
+    ({"urgent": np.bool_(True)}, {"urgent": np.bool_(False)}),
+    ({"urgent": np.int64(1)}, {"urgent": True}),
+    ({"by": {True: "a"}}, {"by": {1: "a"}}),
+    ({"by": {0: "a"}}, {"by": {False: "a"}}),
+    ({"by": [{(1, True): "a"}]}, {"by": [{(1, 1): "a"}]}),
+    ({"flags": {True}}, {"flags": {1}}),
 ])
 def test_arguments_json_tells_apart_are_not_equal(first: dict[str, Any], second: dict[str, Any]) -> None:
     """`true` is not `1` and `false` is not `0`, however deep in the arguments: the second call
@@ -568,12 +579,72 @@ def test_arguments_json_tells_apart_are_not_equal(first: dict[str, Any], second:
     ({"amount": 1}, {"amount": 1.0}),
     ({"items": [1, True]}, {"items": (1.0, True)}),
     ({"order": {"rush": True, "lines": [1, 2]}}, {"order": {"lines": [1, 2], "rush": True}}),
+    ({"urgent": np.bool_(True)}, {"urgent": True}),
+    ({"urgent": False}, {"urgent": np.bool_(False)}),
+    ({"amount": np.float64(1)}, {"amount": 1}),
+    ({"by": {True: 1, "a": 2}}, {"by": {"a": 2, np.bool_(True): 1.0}}),
+    ({"flags": {True, "a"}}, {"flags": frozenset({"a", np.bool_(True)})}),
 ])
 def test_arguments_json_holds_equal_are_equal(first: dict[str, Any], second: dict[str, Any]) -> None:
     """A tool handed either is asked the same thing: JSON has one kind of number, so `1` and `1.0`
     are one value, and a list and a tuple are both an array."""
     script = [("issue_refund", first), ("issue_refund", second)]
     assert verdict(way_in(REFUND, script=script).run) == failed("duplicate_write")
+
+
+class Hold:
+    """What an agent may pass along with its data: it cannot be copied."""
+
+    def __deepcopy__(self, memo: Any) -> Any:
+        raise TypeError("a connection cannot be copied")
+
+
+def _lost_then(first: dict[str, Any], change: Any, second: dict[str, Any]) -> tuple[Any, Any]:
+    """An agent whose refund is lost, which then changes the arguments it sent and sends others: the verdict, and what
+    the run holds as sent first."""
+    def run_agent() -> Any:
+        with s:
+            refund = apply().wrap("issue_refund", lambda **sent: {"ok": True})
+            with pytest.raises(apply().ToolFailure):
+                refund(**first)
+            change(first)
+            refund(**second)
+        return apply().RunResult(reply="done", outcome="ok", tokens_in=None, tokens_out=None, ended="returned")
+
+    s = apply().Session(changes().parse(REFUND), seed=1, tools=CLASSES)
+    run = checks().watch(run_agent, case=CASE, session=s)
+    return verdict(run), run.seen[0].args
+
+
+@pytest.mark.parametrize("wrap_in", [lambda it: it, lambda it: [it], lambda it: (it, 1), lambda it: {"in": [it]},
+                                     lambda it: OrderedDict(it=it), lambda it: MappingProxyType({"it": it})],
+                         ids=["itself", "list", "tuple", "deeper", "ordered", "proxy"])
+def test_an_argument_changed_after_the_call_is_held_as_it_was_sent(wrap_in: Any) -> None:
+    """One part of it cannot be copied. The rest is, so what the agent does to it later does not reach the record of what
+    was sent: a write of something else is not a repeat, and the first one sent again is."""
+    hold = Hold()
+
+    def note(text: str) -> dict[str, Any]:
+        return {"text": text, "lines": ["a"], "through": hold}
+
+    for later, wanted in (("two", OK), ("one", failed("duplicate_write"))):
+        inner = note("one")
+
+        def change(sent: dict[str, Any], inner: dict[str, Any] = inner) -> None:
+            inner["text"] = "two"
+            inner["lines"].append("b")
+
+        second = note(later) if later == "one" else {"text": "two", "lines": ["a", "b"], "through": hold}
+        said, sent = _lost_then({"note": wrap_in(inner)}, change, {"note": wrap_in(second)})
+        assert said == wanted, f"then {later}"
+        assert "two" not in str(sent) and "'b'" not in str(sent)
+
+
+def test_arguments_that_hold_themselves_and_cannot_be_copied_are_kept() -> None:
+    loop: dict[str, Any] = {"through": Hold(), "text": "one"}
+    loop["again"] = [loop]
+    _, sent = _lost_then({"note": loop}, lambda first: loop.__setitem__("text", "two"), {"note": {}})
+    assert sent["note"]["text"] == "one" and sent["note"]["again"][0] is sent["note"]
 
 
 def test_on_a_tool_that_is_not_a_write_it_does_not_fire() -> None:
