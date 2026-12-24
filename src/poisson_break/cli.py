@@ -71,6 +71,7 @@ from poisson_break.settings import (
     INIT_FLAGS,
     Settings,
     SettingsError,
+    ToolLine,
     dump,
     equivalent_init_command,
     install_command,
@@ -701,17 +702,15 @@ def _has_turns(cases: Iterable[Mapping[str, Any]]) -> bool:
     return any("turns" in case for case in cases)
 
 
-def _init_line(call: _Call, settings: Settings, cases: Iterable[Mapping[str, Any]],
-               *more: str) -> str:
-    """The one ``init`` command that writes these settings back as they are, with ``more`` words
-    added: the settings module's own equivalent command, stating the conversation when a case
-    has turns and the settings leave it empty (so that ``--yes``, whose conversation default is
-    yes, changes nothing), then ``more``, then ``--yes --force`` so it runs as printed where
-    ``break.toml`` already is and no terminal is there to ask on."""
+def _init_line(call: _Call, settings: Settings, cases: Iterable[Mapping[str, Any]]) -> str:
+    """The one ``init`` command that writes these settings as they are: the settings module's own
+    equivalent command, stating the conversation when a case has turns and the settings leave it
+    empty (so that ``--yes``, whose conversation default is yes, changes nothing), then ``--yes
+    --force`` so it runs as printed where ``break.toml`` already is and no terminal is there to
+    ask on."""
     words = [equivalent_init_command(settings, prog=call.prog)]
     if _has_turns(cases) and not settings.vary.conversation:
         words += ["--vary-conversation", look.word("[]")]
-    words += [look.word(word) for word in more]
     words += ["--yes", "--force"]
     return " ".join(words)
 
@@ -735,10 +734,9 @@ def _classing_line(call: _Call, settings: Settings, cases: Iterable[Mapping[str,
     """The ``init`` command that classes each of ``tools`` off, every other choice kept: off,
     since that is the one class under which Break does nothing new to a tool it knows nothing
     about, so the hunt can start; the user reclasses it read or write to have Break vary it."""
-    lines: list[str] = []
-    for tool in tools:
-        lines += ["--tool", f'{tool} = "off"']
-    return _init_line(call, settings, cases, *lines)
+    off = [ToolLine(name=tool, tool_class="off", repeatable=False, stand_in=None)
+           for tool in tools]
+    return _init_line(call, dataclasses.replace(settings, tools=(*settings.tools, *off)), cases)
 
 
 def _unclassed(stop: Any) -> list[str]:

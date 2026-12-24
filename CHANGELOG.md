@@ -145,6 +145,11 @@
 - **`init` names `doctor` next.** It named itself: its last line was the `init` command that writes
   the same file, which is refused where the file now is. That command is still printed, on a line
   that says what it is for, and under `--json` it moved from `next` to a key of its own, `again`.
+- **The `init` line for a tool nobody classed runs whatever the tool is called.** When the agent
+  calls a tool that `[tools]` does not class, `hunt`, `confirm`, `recheck`, `rate` and
+  `doctor --run` print the `init` command that classes it `off`. For a name with a dot, a space or
+  an accent in it, such as `crm.look_up`, `init` refused that command. The name is now quoted
+  where the settings file quotes it.
 - **The page says the Python it needs before the first command, and that command is `python3`.** With
   only the Python macOS ships there is no `python`, and its `python3` is older than Break needs.
 - **A `note:` wraps at a terminal's width,** as the lines round it do.
