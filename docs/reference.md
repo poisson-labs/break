@@ -1284,9 +1284,9 @@ read from the folder the process runs in; a copy of the file anywhere else carri
 store that holds no run of the case to take a seed from gives none either. With no seed,
 `seed` and `seed_from` are both `None`, and you pick one. A store beside the finding that is
 there and cannot be read is refused, `unknown finding`: `chosen` never gives a seed it could
-not check. The fields it reads are checked, and a file with one that no finding can hold is
-refused, `unknown finding`; a key it does not read is passed over. `condition` is the one it
-judges and does not refuse: `pinnable` says whether `conditioned` takes it, judged from its name.
+not check. The fields it reads are checked, and a file with one that fails is refused, `unknown
+finding`; a key it does not read is passed over. `condition` need only be text, and `judged_by` text
+that is not empty: `pinnable` says whether `conditioned` takes the condition, judged from its name.
 `why_not` is `None` when it does, and otherwise the reason: `bad condition`, `not a tool
 change` or `unknown change`. A fault of your own is known only once the module that registers it
 is imported, so in a process that has not imported it a finding on that fault has `pinnable` false

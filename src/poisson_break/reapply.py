@@ -799,8 +799,8 @@ def chosen(finding: str | os.PathLike[str], *, case: str | None = None) -> Chose
     ``None`` and the caller picks one.
 
     Refused, each a ``ReapplyError``: a file that is missing, is not TOML, has another schema,
-    or lacks or mistypes a field read here, or holds in one a value Break does not write
-    there, and a hunt's store that cannot be read (``unknown finding``); a ``case`` that is
+    or lacks or mistypes a field read here, or holds in one a value that fails its check, and
+    a hunt's store that cannot be read (``unknown finding``); a ``case`` that is
     not one of the finding's (``unknown case``). A key the file holds that is not read here is
     passed over. Nothing is run, no agent and no settings file is loaded, and nothing is
     written."""
