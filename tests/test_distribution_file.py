@@ -150,8 +150,8 @@ def test_bd2_two_by_rate_changes_on_one_tool_in_one_condition_are_refused() -> N
     assert "search" in said and "rate" in said
 
 
-def test_bd2_by_rate_changes_on_two_tools_or_beside_a_call_are_read() -> None:
-    names = ["tool:a~0.2=timeout + tool:search~0.03=error", "tool:search#1=timeout + tool:search~0.03=error"]
+def test_bd2_by_rate_changes_on_two_tools_or_beside_a_call_of_another_are_read() -> None:
+    names = ["tool:a#1=timeout + tool:search~0.03=error", "tool:a~0.2=timeout + tool:search~0.03=error"]
     assert [one["condition"] for one in document(dict.fromkeys(names, "1"))["entries"]] == names
 
 

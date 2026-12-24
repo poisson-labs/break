@@ -1016,9 +1016,18 @@ class Stage:
     out_of_runs: bool = False
 
 
-def _outside(condition: Condition, on: Allowed) -> tuple[str, str] | None:
+def _last_call(position: str | None) -> int:
+    """The last call of a tool a change written as a range lands on; for any other change, its
+    first."""
+    if position is not None and position.startswith("#") and "-" in position:
+        return int(position.split("-", 1)[1])
+    return _first_call(position)
+
+
+def _outside(condition: Condition, on: Allowed, *, whole: bool = False) -> tuple[str, str] | None:
     """The first change of a condition that is outside what the settings allow, by its whole
-    name, and why; ``None`` when every change is within them."""
+    name, and why; ``None`` when every change is within them. With ``whole``, a range of calls is
+    held to ``max_call`` by its last call as well as its first."""
     for change in condition.changes:
         text = _name_of(change)
         if change.surface == "tool":
@@ -1032,6 +1041,9 @@ def _outside(condition: Condition, on: Allowed) -> tuple[str, str] | None:
             first = _first_call(change.call)
             if first > on.max_call:
                 return text, (f"call {first} is past the settings' max_call of {on.max_call}")
+            last = _last_call(change.call) if whole else first
+            if last > on.max_call:
+                return text, (f"call {last} is past the settings' max_call of {on.max_call}")
         elif change.surface == "input":
             if change.fault not in on.inputs:
                 return text, f"{change.fault} is turned off in the settings"

@@ -2517,7 +2517,7 @@ def cannot_go_on(rate: Rate, settings: Settings, *, target: Target,
     for entry in rate.mix["entries"]:
         name = entry["condition"]
         try:
-            outside = _outside(parse(name, env=env), on)
+            outside = _outside(parse(name, env=env), on, whole=True)
         except ChangeError as wrong:
             return f'its mix holds "{name}", which this Break cannot read: {_one_line(wrong)}'
         if outside is not None:

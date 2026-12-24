@@ -101,7 +101,15 @@ from typing import Any, Final
 
 from poisson_prove.stats import wilson
 
-from poisson_break.changes import Change, ChangeError, Condition, _parse_one, parse, pieces
+from poisson_break.changes import (
+    _JOIN,
+    Change,
+    ChangeError,
+    Condition,
+    _parse_one,
+    parse,
+    pieces,
+)
 from poisson_break.changes import name as _name_of
 from poisson_break.search import Allowed, _outside
 from poisson_break.settings import (
@@ -333,11 +341,56 @@ def _weights(held: object, on: Allowed, *, counted: bool) -> list[tuple[Conditio
             if by_rate.count(tool) > 1:
                 raise MixError(f'{_said(key)} holds two by-rate changes on the tool "{tool}": one '
                                "draw would decide both, so they would never be independent")
+        _can_hold_together(key, condition)
         if by_rate and counted:
             raise MixError(f"{_said(key)} is by rate, which source.rule does not cover: how much "
                            "of the time a tool is flaky is not a count of calls")
         read.append((condition, _weight(key, written)))
     return read
+
+
+def _can_hold_together(key: str, condition: Condition) -> None:
+    """Refuse a condition two of whose changes cannot both hold in one run: two that can fall on
+    the same call of one tool, where only the first would land, and two values of one setting,
+    where the request is handed the last."""
+    on_tools = [change for change in condition.changes if change.surface == "tool"]
+    for at, one in enumerate(on_tools):
+        for other in on_tools[at + 1:]:
+            if one.tool == other.tool and _meet(one.call, other.call):
+                raise MixError(f"{_said(key)} holds two changes that can fall on the same call of "
+                               f"the tool {_quoted(one.tool or '')}: only the first would land "
+                               "there")
+    settings = [change.tool or "" for change in condition.changes if change.surface == "env"]
+    for setting in settings:
+        if settings.count(setting) > 1:
+            raise MixError(f"{_said(key)} holds two values of the setting {_quoted(setting)}: a "
+                           "request is handed one")
+
+
+def _meet(one: str | None, other: str | None) -> bool:
+    """Whether two changes on one tool, written at these positions, can fall on the same call. A
+    change on every call and a by-rate change can fall on any."""
+    (first, last), (start, end) = _calls(one), _calls(other)
+    return (end is None or first <= end) and (last is None or start <= last)
+
+
+def _calls(position: str | None) -> tuple[int, int | None]:
+    """The first and the last call a position can reach; no last for every call or a rate."""
+    if position is None or position == "#*" or position.startswith("~"):
+        return 1, None
+    first, _, last = position[1:].partition("-")
+    return int(first), int(last or first)
+
+
+def _written_twice(key: str, on: Allowed) -> str | None:
+    """The first change a key writes twice, by its name: reading the key keeps one of them, so the
+    file would say two changes where a run has one."""
+    try:
+        written = [_parse_one(piece, on.env) for piece in pieces(key)]
+    except ChangeError:
+        written = [_parse_one(piece, on.env) for piece in key.split(_JOIN)]
+    names = [_name_of(change) for change in written]
+    return next((name for at, name in enumerate(names) if name in names[:at]), None)
 
 
 def _condition(key: str, on: Allowed) -> Condition:
@@ -349,12 +402,16 @@ def _condition(key: str, on: Allowed) -> Condition:
             for piece in pieces(key):
                 _parse_one(piece, on.env)
         condition = parse(key, env=on.env)
+        twice = _written_twice(key, on) if _JOIN in key else None
     except ChangeError as wrong:
         why = str(wrong) if len(key) <= _LONG else "the catalogue cannot read it"
         raise MixError(why if key in why else f"{_said(key)}: {why}") from None
     except ValueError:  # a call or a turn of more digits than Python reads
         raise MixError(f"{_said(key)} holds a number of too many digits to be read") from None
-    trouble = _outside(condition, on)
+    if twice is not None:
+        raise MixError(f"{_said(key)} holds {_said(twice)} twice: write a change once in a "
+                       "condition")
+    trouble = _outside(condition, on, whole=True)
     if trouble is None:
         return condition
     change, why = trouble

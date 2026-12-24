@@ -1027,8 +1027,12 @@ A condition is named as anywhere in Break, and must be one the settings allow: a
 is a request with nothing wrong. Leave it out and every run has something wrong, which the plan and
 the result say. A condition may hold several changes, `"input:typos + tool:lookup_order#1=timeout"`,
 may be a by-rate change, `"tool:search~0.03=error"`, and may be on every call,
-`"tool:issue_refund#*=error"`. Two by-rate changes on one tool in one condition are refused, since
-they would not be independent. Unknown keys, a weight of 0 and one condition written twice are
+`"tool:issue_refund#*=error"`. A range of calls, `#1-3`, is held to `max_call` by its last call.
+Two by-rate changes on one tool in one condition are refused, since they would not be independent.
+So are two changes that can fall on the same call of one tool, such as
+`"tool:search#1=error + tool:search#1=timeout"` or a change on every call beside any other on that
+tool, since only the first would land there; two values of one `[vary.env]` setting; and one change
+written twice in a key. Unknown keys, a weight of 0 and one condition written twice are
 refused in one line: by `rate` and `hunt` with exit 1, by `doctor` as `not ready`.
 
 ### What a weight is
