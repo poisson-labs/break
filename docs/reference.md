@@ -803,7 +803,7 @@ can hold.
 - A bad proposal refuses its whole batch before any of it runs: no probability or one outside
   (0, 1], a reason that is not one line of text, a return that is not a list, a condition the
   catalogue could not have written, or a change outside what the settings allow, which the
-  refusal names. The batch is logged `refused` and the stage stops with what it had, in
+  refusal names. A range of calls is held to `max_call` by its last call too. The batch is logged `refused` and the stage stops with what it had, in
   `stage.stopped`.
 - A strategy that raises stops the stage with what it had. Ctrl-C passes through, and so does
   anything `run` raises.
