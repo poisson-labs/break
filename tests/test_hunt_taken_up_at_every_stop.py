@@ -7,6 +7,8 @@ can stop, stopped at each of its runs in turn and taken up with `hunt --hunt NAM
 - **Ctrl-C** as a run starts: the run is not made, and the opening exits 130;
 - **a killed process** after a run was made and before it was stored: nothing past that point runs, and the run is
   made again when the hunt is taken up, since it was never stored;
+- **a killed process** as a run is being made in the store, before any run of it: its folder is left with no manifest,
+  and the hunt, `confirm` and `recheck` each clear it and go on;
 - **the dollar cap**, raised by one run's price at each opening, so the hunt stops at every run in turn, each stop
   taken up in a new opening: one stop after another.
 
@@ -250,6 +252,82 @@ def test_killed_after_its_last_run_before_its_candidates_were_written_it_writes_
     code, out = folder.again()
     _same_end(folder, whole, code, out, "killed before the candidates were written")
     assert folder.made() == whole.runs
+
+
+#: What a kill leaves of a run that was being made in the store: its folder, or that and a manifest half written.
+LEFT = {"its folder alone": (), "its folder and a manifest half written": ("manifest.json.tmp",)}
+
+
+@contextlib.contextmanager
+def _killed_making(monkeypatch: pytest.MonkeyPatch, folder: Folder, run_id: str, also: tuple[str, ...]) -> Iterator[None]:
+    """The store makes a run's folder and then writes its manifest. The process is killed between the two as this run
+    is made: its folder is there, with no row and no manifest."""
+    from poisson_prove.store import Store
+
+    make = Store.create_run
+
+    def killed(self: Any, manifest: Any, **more: Any) -> None:
+        make(self, manifest, **more)
+        if manifest.run_id == run_id:
+            left = folder.hunt / "store" / run_id
+            (left / "manifest.json").unlink()
+            for name in also:
+                (left / name).write_text('{"run_id": "h-', encoding="utf-8")
+            raise Killed
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Store, "create_run", killed)
+        yield
+
+
+@pytest.mark.parametrize("also", LEFT.values(), ids=LEFT.keys())
+@pytest.mark.parametrize("strategy", ["screen", "random"])
+def test_killed_as_any_of_its_runs_was_being_made_in_the_store_it_ends_as_the_hunt_left_to_run(
+        wholes: dict[str, Whole], strategy: str, also: tuple[str, ...], tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    whole = wholes[strategy]
+    assert {"h-control", "h-search"} <= set(whole.stored)
+    for run_id in whole.stored:
+        folder = Folder(tmp_path / run_id, strategy, monkeypatch)
+        with _killed_making(monkeypatch, folder, run_id, also), pytest.raises(Killed):
+            folder.new()
+        assert run_id not in folder.stored()
+
+        code, out = folder.again()
+        _same_end(folder, whole, code, out, f"killed as {run_id} was made")
+        assert folder.made() == whole.runs, f"killed as {run_id} was made: a stored run was made again"
+
+
+@pytest.mark.parametrize("also", LEFT.values(), ids=LEFT.keys())
+def test_confirm_and_recheck_killed_as_a_run_was_being_made_in_the_store_go_on_to_the_same_end(
+        also: tuple[str, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stages after the hunt make their runs the same way. Each of them, killed as any run of its own was made and
+    asked again, ends with the rows, the document and the exit code of the stage left to run, and makes no run twice."""
+    def stage(folder: Folder, word: str) -> tuple[int, Any]:
+        code, out = folder.run(word, "--yes", "--json")
+        for root in (folder.root.resolve(), folder.root):  # a document names its store by its path
+            out = out.replace(str(root), "ROOT")
+        return code, _rounded(json.loads(out))
+
+    whole = Folder(tmp_path / "whole", "screen", monkeypatch)
+    assert whole.new()[0] == 0
+    ends, makes = {}, {}
+    for word in ("confirm", "recheck"):
+        before = set(whole.stored())
+        ends[word] = (*stage(whole, word), whole.stored(), whole.made())
+        makes[word] = sorted(set(whole.stored()) - before)
+    assert len(makes["confirm"]) >= 2 and makes["recheck"], makes
+
+    for word in ("confirm", "recheck"):
+        for run_id in makes[word]:
+            folder = Folder(tmp_path / f"{word}-{run_id}", "screen", monkeypatch)
+            assert folder.new()[0] == 0
+            if word == "recheck":
+                assert stage(folder, "confirm") == ends["confirm"][:2]
+            with _killed_making(monkeypatch, folder, run_id, also), pytest.raises(Killed):
+                folder.run(word, "--yes", "--json")
+            assert run_id not in folder.stored()
+            assert (*stage(folder, word), folder.stored(), folder.made()) == ends[word], f"{word}, killed as {run_id} was made"
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)

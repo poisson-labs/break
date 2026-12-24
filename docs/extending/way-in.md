@@ -34,8 +34,11 @@ in whatever form its framework shows a failed tool.
 A `RunResult` says how the run ended and nothing more: the `reply`, the `outcome` the agent
 itself reported or `None`, `tokens_in` and `tokens_out` where the way in can see them, and
 `ended`, one of `returned`, `raised` or `limit` (the agent's own step or turn limit). A hunt with
-a cap in dollars stops when a run comes back without both counts and no run before it gave them;
-a side priced at 0 needs no count.
+a cap in dollars stops, for `no token count`, while no run's count has cost anything: once a run
+that `returned` gave no count, or once ten runs have given none. A run that `raised` or met its
+`limit` with no count does not stop it sooner than the tenth. Each time the command is started it
+makes one run before it is judged, so a way in mended to give its counts goes on. A side priced at
+0 needs no count.
 
 A way in decides nothing. Break applies the changes, enforces the time limit, decides whether
 the run failed and writes its record. Break also holds a way in to these rules:

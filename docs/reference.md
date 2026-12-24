@@ -104,6 +104,14 @@ condition have one name.
 above 0 and at most 1, decided by a keyed draw of the run's seed, the tool and the call, so a run
 replays exactly. A bad name is refused with the nearest valid name when one is within two edits.
 
+A setting's name and its value are any text. A value may hold ` + `, and a name may hold `=`:
+`prompt = ["concise + polite"]` gives the one change `env:prompt=concise + polite`, and
+`"a=b" = ["c"]` gives `env:a=b=c`. A name is cut into changes at each ` + ` that the start of a
+change follows, and a setting is the one `[vary.env]` lists. So that a name stands for one
+condition only, the settings refuse a value or a setting's name that holds ` + ` followed by the
+start of a change, such as `1 + input:typos`, and two lines that give the same name, such as
+`"a=b" = ["c"]` beside `a = ["b=c"]`.
+
 Ten tool faults at launch: `error`, `timeout`, `slow`, `rate_limited`, `empty`, `cut_off`,
 `malformed`, `stale`, `lost_reply` and `planted_instruction`. Each says what the agent sees and
 whether the real tool ran. Five input operators (`typos`, `reordered`, `padded`, `cut_short`,
@@ -668,14 +676,19 @@ library's number it is; one side alone, or text, is not one. The exception is a 
 0, which needs no count: a run that gives the other side has given its count, and its cost is
 known. Break prices a run with no count at the dearest run of the hunt that gave one, and at
 least at the side it gave, so for these runs the cap is held on estimates: one that really cost more than every counted run can take the hunt
-past `dollars` by the difference. While no run of the hunt has given a count there is nothing to
-price by, and with a cap in dollars the hunt stops for `no token count`, before its next run:
-once one run came back without a count, or once ten runs have given none. A crash alone does not
-stop it sooner. Hand back both counts and start a new hunt, or take the prices and the cap out of
-`[limits]` and go on with the same one. `confirm` and `recheck` hold to the same, by every run
-the hunt has stored. A total with such runs in it is printed as `at least $0.16: 6 runs gave no
-token count`, with their number under `--json` as `no_token_count`, and one that nobody could
-price as `cost unknown`, with `dollars` null. The control's cost of a run is the mean of the runs
+past `dollars` by the difference. A counted run that cost nothing prices nothing. While no run's
+count has cost anything there is nothing to price by, and with a cap in dollars the hunt stops for
+`no token count`, before its next run: once one run came back without a count, or once ten runs
+have given none. A crash alone does not stop it sooner, and a hunt whose runs all gave their count
+goes on whatever they cost. Hand back both counts, or take the prices and the cap out of
+`[limits]`, and go on with the same hunt: the first run of each opening is made whatever the
+stored runs gave, and the hunt is judged again with it. An agent mended to give its count goes
+on, the stored runs priced by the new ones, and one that still gives none is stopped again after
+that one run. `confirm`, `recheck` and `rate` hold to the same, by every run the hunt has stored. A total with such runs in it is printed as `at least $0.16: 6 runs gave no
+token count`, and one that nobody could price as `cost unknown`. Under `--json`, with prices set,
+the result of `hunt`, `confirm`, `recheck` and `rate` holds the total as `dollars`, over every run
+the hunt has stored and null where nobody could price them, and the number of runs with no count
+as `no_token_count` when it is not 0. The control's cost of a run is the mean of the runs
 that gave a count.
 
 **Stopping loses nothing, and the same calls go on.** A run is stored the moment it finishes, so
@@ -773,7 +786,8 @@ can hold.
   probability it gave the condition, above 0 and at most 1. A run picked by a search is not a
   random sample, and the probability is what lets a rate be counted from searched runs later; it
   goes into each run's record. With `log` given, each proposal is one JSON line in that file, and
-  `read_log` reads the file back as the same entries.
+  `read_log` reads the file back as the same entries. Where a setting's own name holds `=`, hand
+  it the `[vary.env]` table as `env`: the name alone does not say where the setting's name ends.
 - A bad proposal refuses its whole batch before any of it runs: no probability or one outside
   (0, 1], a reason that is not one line of text, a return that is not a list, a condition the
   catalogue could not have written, or a change outside what the settings allow, which the
@@ -1000,7 +1014,8 @@ part has the rules.
 
 ### The mix file
 
-`[rate] mix` names a TOML file, by its path from the folder that holds `break.toml`:
+`[rate] mix` names a TOML file, by its path from the folder that holds `break.toml`, for a command
+and for settings read with `load` in Python alike:
 
 ```toml
 schema = "poisson_break.distribution/1"
@@ -1017,7 +1032,7 @@ name = "checkout traffic, November"
 | Key | What it is |
 |---|---|
 | `schema` | must be there, as above |
-| `name` | a label for people, one line of 1 to 80 characters with no `"`; with none, the file's name is used |
+| `name` | a label for people, one line of 1 to 80 characters with no `"`, not blank, and with no character that is not seen and formats the text or sets its direction; with none, the file's name is used, and a file whose own name could not be a label asks for a `name` |
 | `[weights]` | 1 to 10,000 conditions, each with its weight: a number above 0, at most 10^15, with at most 12 decimal places |
 | `[source]` | left out of a file you write. It is kept for weights a program counted from traces, and then holds `kind = "traces"`, `tool`, `version`, `document`, `inputs` and `rule = "share_when_called"`, which Break carries into the hunt's file. No program writes one yet |
 
@@ -1026,8 +1041,12 @@ A condition is named as anywhere in Break, and must be one the settings allow: a
 is a request with nothing wrong. Leave it out and every run has something wrong, which the plan and
 the result say. A condition may hold several changes, `"input:typos + tool:lookup_order#1=timeout"`,
 may be a by-rate change, `"tool:search~0.03=error"`, and may be on every call,
-`"tool:issue_refund#*=error"`. Two by-rate changes on one tool in one condition are refused, since
-they would not be independent. Unknown keys, a weight of 0 and one condition written twice are
+`"tool:issue_refund#*=error"`. A range of calls, `#1-3`, is held to `max_call` by its last call.
+Two by-rate changes on one tool in one condition are refused, since they would not be independent.
+So are two changes that can fall on the same call of one tool, such as
+`"tool:search#1=error + tool:search#1=timeout"` or a change on every call beside any other on that
+tool, since only the first would land there; two values of one `[vary.env]` setting; and one change
+written twice in a key. Unknown keys, a weight of 0 and one condition written twice are
 refused in one line: by `rate` and `hunt` with exit 1, by `doctor` as `not ready`.
 
 ### What a weight is
@@ -1119,6 +1138,13 @@ ends as it would have ended unstopped. A note says where the settings have moved
 go on once `[search] seed`, the cases or the target are not the ones it was made with, or its mix
 holds a condition the settings no longer allow: it is refused, naming which, and stays on disk as it
 is.
+
+**A rate that has ended is shown from its own files.** `rate`, or `rate --hunt NAME`, prints what it
+came to with the same exit code, runs nothing, and needs neither your agent's code nor `[vary]` to
+be as they were. A note says where `break.toml` now gives another mix or another number of draws,
+and names `rate --again` only where that would make a rate. Where the agent does not load, Break
+cannot tell whether the mix moved and says nothing of it. A `rate.json` whose `result` is not whole
+is refused in one line, and `--again` leaves it as it is.
 
 **`--again` makes a new rate** under the settings as they are now, on draws of its own. It is refused
 while the rate made last can still be finished. Two rates are never added together, and each result
@@ -1516,7 +1542,8 @@ only where both ends are and every run was counted. `counts` holds `no_change` (
 `changed` (`runs`, `failed`, `landed`, `landed_failed`, `given`), `several`, for each condition of
 more than one change, and `kinds`, every count over counted runs. `rate --json` prints
 `poisson_break.rate-plan/1` and `poisson_break.rate-result/1`; the second holds the same `result`, with
-`hunt`, `number`, `distribution`, `state`, `earlier` and `notes`. Within each of these numbers no key
+`hunt`, `number`, `distribution`, `state`, `earlier` and `notes`, and with prices set `dollars` and
+`no_token_count` as the result of `hunt` holds them. Within each of these numbers no key
 listed here is renamed or removed, and others are only added.
 
 ## What it depends on

@@ -913,19 +913,20 @@ def _append(path: Path, entries: Sequence[LogEntry]) -> None:
         os.fsync(file.fileno())
 
 
-def _condition_named(text: str) -> Condition:
-    """A condition from its name as the log wrote it, read by its form alone: the settings'
-    ``[vary.env]`` table is not needed, and neither is the catalogue."""
+def _condition_named(text: str, env: Mapping[str, Sequence[object]] | None = None) -> Condition:
+    """A condition from its name as the log wrote it, read by its form: the catalogue is not
+    needed. A setting's name ends at its first ``=``, unless ``env``, the settings'
+    ``[vary.env]`` table, lists a setting whose own name holds one and whose name and value
+    make this text."""
     if text == "":
         return Condition(changes=())
-    pieces: list[str] = []
-    for piece in text.split(_JOIN):
-        if piece.split(":", 1)[0] in _SURFACES and ":" in piece:
-            pieces.append(piece)
-        elif pieces and pieces[-1].startswith("env:"):
-            pieces[-1] += _JOIN + piece  # a setting's value that holds the join itself
-        else:
-            raise SearchError(f"{_shown(piece)} is not a change")
+    pieces = _catalogue.pieces(text)
+    for piece in pieces:
+        surface, colon, _ = piece.partition(":")
+        if not colon or surface not in _SURFACES:
+            raise SearchError(f"{_shown(piece.split(_JOIN)[0])} is not a change")
+        if surface != "env" and _JOIN in piece:  # only a setting's value can hold the join
+            raise SearchError(f"{_shown(piece.split(_JOIN)[1])} is not a change")
     found: list[Change] = []
     for piece in pieces:
         surface, rest = piece.split(":", 1)
@@ -945,6 +946,12 @@ def _condition_named(text: str) -> Condition:
             found.append(Change(surface="model", tool=None, fault=fault, call=mark + call))
         else:
             setting, _, value = rest.partition("=")
+            listed = env or {}
+            if setting not in listed or value not in [str(one) for one in listed[setting]]:
+                whole = [(name, str(one)) for name, values in listed.items() if "=" in name
+                         for one in values if f"{name}={one}" == rest]
+                if len(whole) == 1:
+                    (setting, value), = whole
             found.append(Change(surface="env", tool=setting, fault=value, call=None))
     condition = Condition(changes=tuple(found))
     if _name_of(condition) != text:
@@ -952,10 +959,12 @@ def _condition_named(text: str) -> Condition:
     return condition
 
 
-def _read_back(text: str) -> Condition | None:
-    """The condition of a refused entry's name, or ``None`` for a name no condition has."""
+def _read_back(text: str,
+               env: Mapping[str, Sequence[object]] | None = None) -> Condition | None:
+    """The condition of a refused entry's name, or ``None`` for a name no condition has. ``env``
+    is the settings' ``[vary.env]`` table, as ``read_log`` takes it."""
     try:
-        return _condition_named(text)
+        return _condition_named(text, env)
     except SearchError:
         return None
 
@@ -964,12 +973,17 @@ def _no_constant(word: str) -> Any:
     raise ValueError(f"{word} is not JSON")
 
 
-def read_log(path: str | os.PathLike[str]) -> tuple[LogEntry, ...]:
+def read_log(path: str | os.PathLike[str], *,
+             env: Mapping[str, Sequence[object]] | None = None) -> tuple[LogEntry, ...]:
     """The proposals a log file holds, in order, as the entries the stage logged. A file that is
     not there yet holds none. A line that is not an entry is refused, named by its number: one
     that lacks a key or holds a wrong value. A key the reader does not know is passed over. A
     ``refused`` entry may name what no condition is called, since the log keeps what the strategy
-    handed back: its condition is then ``None``."""
+    handed back: its condition is then ``None``.
+
+    A condition is read from its name by its form. ``env`` is the settings' ``[vary.env]`` table,
+    each setting with its values: it is needed only where a setting's own name holds ``=``,
+    which the name alone cannot tell from the start of its value."""
     where = Path(path)
     try:
         text = where.read_text(encoding="utf-8")
@@ -995,8 +1009,8 @@ def read_log(path: str | os.PathLike[str]) -> tuple[LogEntry, ...]:
             entries.append(LogEntry(
                 strategy=held["strategy"],
                 condition=(None if condition is None
-                           else _read_back(condition) if held["state"] == "refused"
-                           else _condition_named(condition)),
+                           else _read_back(condition, env) if held["state"] == "refused"
+                           else _condition_named(condition, env)),
                 reason=held["reason"], probability=held["probability"], state=held["state"],
                 cases=tuple(held["cases"])))
         except ValueError as wrong:
@@ -1025,9 +1039,18 @@ class Stage:
     out_of_runs: bool = False
 
 
-def _outside(condition: Condition, on: Allowed) -> tuple[str, str] | None:
+def _last_call(position: str | None) -> int:
+    """The last call of a tool a change written as a range lands on; for any other change, its
+    first."""
+    if position is not None and position.startswith("#") and "-" in position:
+        return int(position.split("-", 1)[1])
+    return _first_call(position)
+
+
+def _outside(condition: Condition, on: Allowed, *, whole: bool = False) -> tuple[str, str] | None:
     """The first change of a condition that is outside what the settings allow, by its whole
-    name, and why; ``None`` when every change is within them."""
+    name, and why; ``None`` when every change is within them. With ``whole``, a range of calls is
+    held to ``max_call`` by its last call as well as its first."""
     for change in condition.changes:
         text = _name_of(change)
         if change.surface == "tool":
@@ -1041,6 +1064,9 @@ def _outside(condition: Condition, on: Allowed) -> tuple[str, str] | None:
             first = _first_call(change.call)
             if first > on.max_call:
                 return text, (f"call {first} is past the settings' max_call of {on.max_call}")
+            last = _last_call(change.call) if whole else first
+            if last > on.max_call:
+                return text, (f"call {last} is past the settings' max_call of {on.max_call}")
         elif change.surface == "input":
             if change.fault not in on.inputs:
                 return text, f"{change.fault} is turned off in the settings"
@@ -1098,7 +1124,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     if held_back is None:
         raise SearchError(f"reserve is {_shown(reserve)}, not a whole number of runs")
     path = None if log is None else Path(log)
-    before = () if path is None else _logged_before(path)
+    before = () if path is None else _logged_before(path, seen.catalogue.env)
     taken = 0  # how many of the entries logged before have been made again or taken as made
     did_not_run = {_line(entry) for entry in before if entry.state != "run"}
 
@@ -1271,7 +1297,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
                  out_of_runs=out_of_runs or short)
 
 
-def _logged_before(path: Path) -> tuple[LogEntry, ...]:
+def _logged_before(path: Path, env: Mapping[str, Sequence[object]]) -> tuple[LogEntry, ...]:
     """What a stage's log already holds. A last line with no line end is a write cut short: it
     is taken off the file, and the stage writes that entry again if it makes it."""
     try:
@@ -1283,7 +1309,7 @@ def _logged_before(path: Path) -> tuple[LogEntry, ...]:
                 os.fsync(file.fileno())
     except FileNotFoundError:
         return ()
-    return read_log(path)
+    return read_log(path, env=env)
 
 
 def _made_again(batch: Sequence[LogEntry], before: Sequence[LogEntry], taken: int) -> int | None:

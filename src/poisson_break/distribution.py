@@ -91,6 +91,7 @@ import math
 import os
 import re
 import tomllib
+import unicodedata
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -101,7 +102,15 @@ from typing import Any, Final
 
 from poisson_prove.stats import wilson
 
-from poisson_break.changes import Change, ChangeError, Condition, _parse_one, parse
+from poisson_break.changes import (
+    _JOIN,
+    Change,
+    ChangeError,
+    Condition,
+    _parse_one,
+    parse,
+    pieces,
+)
 from poisson_break.changes import name as _name_of
 from poisson_break.records import RunRecord
 from poisson_break.search import Allowed, _outside
@@ -168,6 +177,10 @@ looked for: that takes time by the square of the length, and minutes for a very 
 
 _LATER_SCHEMA = re.compile(re.escape(SCHEMA.rpartition("/")[0]) + r"/[1-9][0-9]*")
 _LONG_NUMBER = re.compile(r"\s*=\s*[+-]?[0-9][0-9_]{99,}")
+
+_LINES_TRIED = 16
+"""How many lines that read alone as a key with a number too long are tried as the one that
+stopped the file's reading. Each try reads the file down to that line."""
 
 
 class MixError(ValueError):
@@ -250,16 +263,34 @@ def _toml(text: str) -> dict[str, Any]:
 
 def _too_long(text: str) -> str:
     """The key whose whole number has more digits than Python reads, which its TOML reader raises
-    as a plain ``ValueError`` that says nothing of where."""
-    for number, line in enumerate(text.splitlines(), 1):
+    as a plain ``ValueError`` that says nothing of where. Each line is read alone, and one that
+    reads as such a key may be a line of a string: it is the key only if the file, read down to
+    that line, stops at the number. No more than a few such lines are tried."""
+    lines = text.splitlines()
+    tried = 0
+    for number, line in enumerate(lines, 1):
         try:
             tomllib.loads(line)
-        except tomllib.TOMLDecodeError:
+        except (tomllib.TOMLDecodeError, RecursionError):  # a line of a string, read alone
             continue
         except ValueError:
-            key = _LONG_NUMBER.split(line)[0].strip()
-            return f"{key[:_LONG]} on line {number}"
+            if tried == _LINES_TRIED:
+                break
+            tried += 1
+            if _stops_at_a_number("\n".join(lines[:number])):
+                key = _LONG_NUMBER.split(line)[0].strip()
+                return f"{key[:_LONG]} on line {number}"
     return "a value"
+
+
+def _stops_at_a_number(text: str) -> bool:
+    try:
+        tomllib.loads(text)
+    except (tomllib.TOMLDecodeError, RecursionError):
+        return False
+    except ValueError:
+        return True
+    return False
 
 
 def _nothing_unknown(table: Mapping[str, Any], known: tuple[str, ...], under: str) -> None:
@@ -271,7 +302,9 @@ def _nothing_unknown(table: Mapping[str, Any], known: tuple[str, ...], under: st
 
 
 def _label(name: object, *, given: bool) -> str:
-    """A name that can stand between quotes in a printed sentence, or a refusal."""
+    """A name that can stand between quotes in a printed sentence, or a refusal. A character of
+    Unicode's format class is refused: none is seen, and one that sets direction prints the rest
+    of the rate's line backwards."""
     if not isinstance(name, str):
         why = "is not text"
     elif not name:
@@ -284,6 +317,12 @@ def _label(name: object, *, given: bool) -> str:
         why = 'holds a "'
     elif any(ord(char) < 0x20 or 0x7F <= ord(char) < 0xA0 for char in name):
         why = "holds a control character"
+    elif not name.strip():
+        why = "is blank"
+    elif any(unicodedata.category(char) == "Cf" for char in name):
+        unseen = next(char for char in name if unicodedata.category(char) == "Cf")
+        why = (f"holds U+{ord(unseen):04X}, a character that is not seen and formats the text or "
+               "sets its direction")
     else:
         return name
     raise MixError(f"name {why}" if given else
@@ -334,11 +373,56 @@ def _weights(held: object, on: Allowed, *, counted: bool) -> list[tuple[Conditio
             if by_rate.count(tool) > 1:
                 raise MixError(f'{_said(key)} holds two by-rate changes on the tool "{tool}": one '
                                "draw would decide both, so they would never be independent")
+        _can_hold_together(key, condition)
         if by_rate and counted:
             raise MixError(f"{_said(key)} is by rate, which source.rule does not cover: how much "
                            "of the time a tool is flaky is not a count of calls")
         read.append((condition, _weight(key, written)))
     return read
+
+
+def _can_hold_together(key: str, condition: Condition) -> None:
+    """Refuse a condition two of whose changes cannot both hold in one run: two that can fall on
+    the same call of one tool, where only the first would land, and two values of one setting,
+    where the request is handed the last."""
+    on_tools = [change for change in condition.changes if change.surface == "tool"]
+    for at, one in enumerate(on_tools):
+        for other in on_tools[at + 1:]:
+            if one.tool == other.tool and _meet(one.call, other.call):
+                raise MixError(f"{_said(key)} holds two changes that can fall on the same call of "
+                               f"the tool {_quoted(one.tool or '')}: only the first would land "
+                               "there")
+    settings = [change.tool or "" for change in condition.changes if change.surface == "env"]
+    for setting in settings:
+        if settings.count(setting) > 1:
+            raise MixError(f"{_said(key)} holds two values of the setting {_quoted(setting)}: a "
+                           "request is handed one")
+
+
+def _meet(one: str | None, other: str | None) -> bool:
+    """Whether two changes on one tool, written at these positions, can fall on the same call. A
+    change on every call and a by-rate change can fall on any."""
+    (first, last), (start, end) = _calls(one), _calls(other)
+    return (end is None or first <= end) and (last is None or start <= last)
+
+
+def _calls(position: str | None) -> tuple[int, int | None]:
+    """The first and the last call a position can reach; no last for every call or a rate."""
+    if position is None or position == "#*" or position.startswith("~"):
+        return 1, None
+    first, _, last = position[1:].partition("-")
+    return int(first), int(last or first)
+
+
+def _written_twice(key: str, on: Allowed) -> str | None:
+    """The first change a key writes twice, by its name: reading the key keeps one of them, so the
+    file would say two changes where a run has one."""
+    try:
+        written = [_parse_one(piece, on.env) for piece in pieces(key)]
+    except ChangeError:
+        written = [_parse_one(piece, on.env) for piece in key.split(_JOIN)]
+    names = [_name_of(change) for change in written]
+    return next((name for at, name in enumerate(names) if name in names[:at]), None)
 
 
 def _condition(key: str, on: Allowed) -> Condition:
@@ -347,15 +431,19 @@ def _condition(key: str, on: Allowed) -> Condition:
         return Condition(changes=())
     try:
         if len(key) > _LONG:
-            for piece in key.split(" + "):
+            for piece in pieces(key):
                 _parse_one(piece, on.env)
         condition = parse(key, env=on.env)
+        twice = _written_twice(key, on) if _JOIN in key else None
     except ChangeError as wrong:
         why = str(wrong) if len(key) <= _LONG else "the catalogue cannot read it"
         raise MixError(why if key in why else f"{_said(key)}: {why}") from None
     except ValueError:  # a call or a turn of more digits than Python reads
         raise MixError(f"{_said(key)} holds a number of too many digits to be read") from None
-    trouble = _outside(condition, on)
+    if twice is not None:
+        raise MixError(f"{_said(key)} holds {_said(twice)} twice: write a change once in a "
+                       "condition")
+    trouble = _outside(condition, on, whole=True)
     if trouble is None:
         return condition
     change, why = trouble

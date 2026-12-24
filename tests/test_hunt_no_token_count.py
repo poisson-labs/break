@@ -5,8 +5,9 @@ Held here, on the runs module (#98):
 - a run with no count, one side of it only, or something that is not a count, is priced at the dearest run of the hunt
   that gave both, and at least at the side it gave, in the total and in the price of the next run;
 - a side priced at 0 needs no count: a run that gave every side with a price above 0 is a counted run, at its known cost;
-- while no run has given a count the hunt stops for `no token count` and not for `dollars`: before the run after the
-  first that came back without one, or once ten runs have given none;
+- while no run's count has cost anything the hunt stops for `no token count` and not for `dollars`: before the run
+  after the first that came back without one, or once ten runs have given none;
+- a counted run that cost nothing prices nothing, and a hunt whose runs all gave their count goes on;
 - a run that crashed or hung is never by itself what stops it, whatever checks the settings leave on;
 - every stage holds the cap by the same rule, by every run the hunt has stored;
 - with no prices, and with prices and no cap, nothing stops.
@@ -68,13 +69,15 @@ def test_an_agent_that_gives_no_count_stops_after_one_run_and_not_as_a_cap_that_
     assert stop.reason in hunt().REASONS
 
 
-def test_asked_again_it_stops_at_once_and_makes_no_run(tmp_path: Path) -> None:
+def test_asked_again_it_makes_one_run_and_stops_again(tmp_path: Path) -> None:
+    """The first run of an opening is made whatever the stored runs gave: `tests/test_hunt_cap_rule.py`."""
     cases = some_cases(3)
     stopped(lambda: hunt().control(priced(tmp_path, cases)))
     target = desk()
     again = reopened(tmp_path, "priced", target=target, cases=cases, search={"control_repeats": 1},
                      limits={**PRICED, "dollars": 9.0})
-    assert stopped(lambda: hunt().control(again)).reason == NO_COUNT and target.runs == 0
+    stop = stopped(lambda: hunt().control(again))
+    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, 2, 1)
 
 
 @pytest.mark.parametrize("kind", [numpy.int64, numpy.int32, numpy.uint16, numpy.float32])
@@ -254,7 +257,7 @@ def test_a_run_that_did_not_give_the_side_with_a_price_gave_no_count(tmp_path: P
 def test_a_hunt_taken_up_at_other_prices_counts_its_stored_runs_by_those(tmp_path: Path) -> None:
     """Stopped with a price on both sides, on with the missing side at 0, and stopped again with its price back: the
     stored rows say what each run gave, and the prices of this opening say whether that is enough."""
-    cases = some_cases(3, tokens=[None, 500])
+    cases = some_cases(4, tokens=[None, 500])
     first = desk()
     h = at_prices(tmp_path, PRICED, cases, target=first)
     assert stopped(lambda: hunt().control(h)).reason == NO_COUNT and first.runs == 1
@@ -268,27 +271,30 @@ def test_a_hunt_taken_up_at_other_prices_counts_its_stored_runs_by_those(tmp_pat
     third = desk()
     h = at_prices(tmp_path, PRICED, cases, target=third, opening=reopened)
     stop = stopped(lambda: hunt().control(h))
-    assert (stop.reason, stop.kept, third.runs) == (NO_COUNT, 2, 0)
-    assert "the agent gives no token count" in str(stop), "both runs came back, and their rows say so"
+    assert (stop.reason, stop.kept, third.runs) == (NO_COUNT, 3, 1), "the one run of this opening, and no other"
+    assert "the agent gives no token count" in str(stop), "every run came back, and their rows say so"
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (pytest.approx(3 * KNOWN), 3), "at least"
 
 
 def test_a_run_that_was_not_counted_says_it_came_back_whatever_the_prices_then(tmp_path: Path,
                                                                               monkeypatch: pytest.MonkeyPatch) -> None:
     """The user's own check broke on a run that gave the one side with a price. Nothing else in its row says that the
-    agent came back, and with a price on both sides later that is what stops the hunt."""
+    agent came back, and with a price on both sides later that is what stops the hunt: the one run the next opening
+    makes falls over, which by itself stops nothing."""
     monkeypatch.setattr(own_module(), "RAISES", RuntimeError("the check broke"))
-    cases, over = some_cases(1, tokens=[None, 500]), {"fails": {"own": own("configured")}}
-    h = open_new(root(tmp_path), cases=cases, name="free", search={"control_repeats": 2},
+    cases = [case("back", tokens=[None, 500]), *crashing(1), case("last", tokens=[None, 500])]
+    over = {"fails": {"own": own("configured")}}
+    h = open_new(root(tmp_path), cases=cases, name="free", search={"control_repeats": 1},
                  limits={**IN_FREE, "dollars": 9.0}, target=desk(before=interrupting_on(2)), **over)
     with pytest.raises(KeyboardInterrupt):
         hunt().control(h)
     assert [row["outcome"] for row in rows(h, "control")] == [None]
 
     target = desk()
-    h = reopened(tmp_path, "free", target=target, cases=cases, search={"control_repeats": 2},
+    h = reopened(tmp_path, "free", target=target, cases=cases, search={"control_repeats": 1},
                  limits={**PRICED, "dollars": 9.0}, **over)
     stop = stopped(lambda: hunt().control(h))
-    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, 1, 0)
+    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, 2, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -344,9 +350,12 @@ def test_a_row_says_whether_the_agent_came_back_only_when_it_gave_no_count(tmp_p
                     "s": {"tokens_in": 1000.0, "tokens_out": None, "came_back": True}}
 
 
-@pytest.mark.parametrize(("cases", "kept"), [(some_cases(3), 1), (crashing(12), 10)], ids=["silent", "crashing"])
+@pytest.mark.parametrize(("cases", "kept"), [([*some_cases(1), *crashing(2)], 1), (crashing(12), 10)],
+                         ids=["silent", "crashing"])
 def test_a_row_an_earlier_version_stored_is_read_by_its_kind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                                              cases: Any, kept: int) -> None:
+    """The one run the next opening makes falls over, so what stops the hunt again is how the earlier rows are read:
+    one that came back with no count, or ten that gave none."""
     from poisson_prove.store import Store
 
     stopped(lambda: hunt().control(priced(tmp_path, cases)))
@@ -363,4 +372,70 @@ def test_a_row_an_earlier_version_stored_is_read_by_its_kind(tmp_path: Path, mon
     again = reopened(tmp_path, "priced", target=target, cases=cases, search={"control_repeats": 1},
                      limits={**PRICED, "dollars": 9.0})
     stop = stopped(lambda: hunt().control(again))
-    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, kept, 0)
+    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, kept + 1, 1)
+
+
+# ---------------------------------------------------------------------------
+# a counted run that cost nothing
+# ---------------------------------------------------------------------------
+
+#: A run that gave its count, and the count costs nothing: nothing to price another run by.
+NOTHING = {"both nought": (PRICED, [0, 0]), "in free, out nought": (IN_FREE, [1000, 0]),
+           "in free and not given, out nought": (IN_FREE, [None, 0]), "out free, in nought": (OUT_FREE, [0, 500]),
+           "out free and not given, in nought": (OUT_FREE, [0, None])}
+
+
+@pytest.mark.parametrize(("prices", "tokens"), NOTHING.values(), ids=NOTHING)
+def test_a_counted_run_that_cost_nothing_does_not_price_a_run_that_came_back_without_a_count(
+        tmp_path: Path, prices: Any, tokens: Any) -> None:
+    """One run at $0, then an agent that gives no count: it is stopped after the first run that came back without
+    one, as an agent that has never given one is."""
+    target = desk()
+    h = at_prices(tmp_path, prices, [case("free", tokens=tokens), *some_cases(4)], target=target)
+    stop = stopped(lambda: hunt().control(h))
+    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, 2, 2)
+    assert "no token count" in str(stop) and "could pass" not in str(stop) and "\n" not in str(stop)
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (None, 1), "not $0.00: one run has no price"
+
+
+def test_a_counted_run_that_cost_nothing_does_not_price_runs_that_crashed(tmp_path: Path) -> None:
+    """One run at $0, then an agent that falls over every time: stopped once ten runs have given none."""
+    target = desk()
+    h = priced(tmp_path, [case("free", tokens=[0, 0]), *crashing(14)], target=target)
+    stop = stopped(lambda: hunt().control(h))
+    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, 11, 11)
+    assert "10 " in str(stop) and "could pass" not in str(stop)
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (None, 10)
+
+
+def test_it_does_not_matter_where_among_the_runs_the_one_that_cost_nothing_is(tmp_path: Path) -> None:
+    target = desk()
+    cases = [*crashing(3), case("free", tokens=[0, 0]), *crashing(3, first=4), *some_cases(3)]
+    stop = stopped(lambda: hunt().control(priced(tmp_path, cases, target=target)))
+    assert (stop.reason, stop.kept, target.runs) == (NO_COUNT, 8, 8), "the first that came back without one stops it"
+
+
+def test_a_hunt_whose_runs_all_cost_nothing_goes_on_to_its_end(tmp_path: Path) -> None:
+    """Every run gave its count and none of them cost anything: there is nothing to stop for, under any cap."""
+    target = desk()
+    h = priced(tmp_path, some_cases(12, tokens=[0, 0]), 0.000001, target=target)
+    summary = hunt().control(h)
+    assert target.runs == 12 and summary.dollars_per_run == 0
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (0, 0)
+
+
+def test_once_a_run_has_cost_something_the_runs_with_no_count_are_priced_by_it(tmp_path: Path) -> None:
+    """$0, then $0.002, then four runs with no count, two of which came back: each of the four is priced at $0.002."""
+    target = desk()
+    cases = [case("free", tokens=[0, 0]), *reporting(1), *crashing(2), *some_cases(2)]
+    h = priced(tmp_path, cases, target=target)
+    hunt().control(h)
+    assert target.runs == 6
+    assert (h.budget().dollars_spent, h.budget().no_token_count) == (pytest.approx(5 * RUN), 4)
+
+
+def test_the_cost_of_a_run_is_not_known_from_runs_that_cost_nothing_beside_runs_with_no_count(tmp_path: Path) -> None:
+    """The control's cost of a run is what the plan of every later stage is priced by. One run at $0 and three that
+    fell over do not make a run cost $0.00."""
+    h = priced(tmp_path, [case("free", tokens=[0, 0]), *crashing(3)])
+    assert hunt().control(h).dollars_per_run is None

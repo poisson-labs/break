@@ -9,7 +9,8 @@ run that gives a count priced at $0.001. Held here:
 - no total reads `$0.00` for runs nobody could price, one with estimates in it says so, and a plan whose control gave no
   count says the cost is unknown;
 - a side priced at 0 needs no count: the three commands run to their end, and their totals are no estimate;
-- a stop for no token count says so in its sentence and under `--json`, exits 3, and names a new hunt and this one next.
+- a stop for no token count says so in its sentence and under `--json`, exits 3, and names the same hunt next: taken
+  up, it makes one run, and goes on from there once the agent gives its count.
 """
 
 from __future__ import annotations
@@ -108,14 +109,43 @@ def test_stopped_at_any_run_and_taken_up_it_ends_as_the_hunt_left_to_run(which: 
             assert ended(desk, desk.again()) == end, f"{stop.__name__} at run {at}"
 
 
-def test_a_stopped_hunt_taken_up_as_it_was_stops_again_and_makes_no_run(tmp_path: Path,
-                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
-    for name, case_list, dollars in (("silent", SILENT, 5.0), ("cap", CRASHES, PRICE * 13.5)):
-        desk = Desk(tmp_path / name, monkeypatch, case_list, dollars)
-        first = ended(desk, desk.new())
-        made = desk.made()
-        assert first["code"] == 3
-        assert ended(desk, desk.again()) == first and desk.made() == made
+def test_a_hunt_stopped_at_its_cap_and_taken_up_as_it_was_stops_again_and_makes_no_run(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = Desk(tmp_path / "cap", monkeypatch, CRASHES, PRICE * 13.5)
+    first = ended(desk, desk.new())
+    made = desk.made()
+    assert first["code"] == 3
+    assert ended(desk, desk.again()) == first and desk.made() == made
+
+
+def test_a_hunt_stopped_for_no_token_count_and_taken_up_as_it_was_makes_one_run_and_stops_again(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = Desk(tmp_path / "silent", monkeypatch, SILENT, 5.0)
+    first = json.loads(desk.new()[1])
+    assert (first["reason"], first["kept"], desk.made()) == ("no token count", 1, 1)
+    for kept in (2, 3):
+        code, out = desk.again()
+        again = json.loads(out)
+        assert (code, again["reason"], again["kept"], desk.made()) == (3, "no token count", kept, kept)
+
+
+def test_a_hunt_stopped_for_no_token_count_goes_on_once_the_agent_gives_its_count(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mended, the hunt taken up ends as the hunt of an agent that always gave its count: the same rows in every arm
+    and the same candidates. Its first run, stored with no count, is in the total as an estimate."""
+    mended = cases(3, weak_to=["error"], tokens=COUNTS)
+    whole = Desk(tmp_path / "whole", monkeypatch, mended, 5.0)
+    end = ended(whole, whole.new())
+    assert end["code"] == 0
+
+    desk = Desk(tmp_path / "silent", monkeypatch, SILENT, 5.0)
+    assert desk.new()[0] == 3 and desk.made() == 1
+    (desk.root / "cases.jsonl").write_text("".join(json.dumps(case) + "\n" for case in mended), encoding="utf-8")
+    code, out = desk.again()
+    document = json.loads(out)
+    assert (code, document["verdict"], desk.made()) == (0, end["document"]["verdict"], whole.made())
+    assert (desk.stored(), desk.text("candidates.json")) == (end["stored"], end["candidates"])
+    assert document["no_token_count"] == 1 and document["dollars"] == pytest.approx(whole.made() * PRICE)
 
 
 # ---------------------------------------------------------------------------
@@ -169,6 +199,39 @@ def test_a_total_with_estimates_in_it_says_at_least_and_how_many(tmp_path: Path,
     assert document["dollars"] == pytest.approx(made * PRICE) and document["no_token_count"] == 2
 
 
+def test_confirm_and_recheck_say_what_the_hunt_cost_under_json_as_hunt_does(tmp_path: Path,
+                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    """Where prices are set: `dollars`, over every run the hunt has stored, and `no_token_count` when it is not 0."""
+    desk = Desk(tmp_path / "project", monkeypatch, CRASHES, 100.0)
+    assert desk.new()[0] == 0
+    for verb in ("confirm", "recheck"):
+        code, out = desk.run(verb, "--yes", "--json")
+        document = json.loads(out)
+        silent = sum(row[3] is not None and row[4] == "crashed" for arm in desk.stored().values() for row in arm)
+        assert code == 0 and "reason" not in document, out
+        assert document["dollars"] == pytest.approx(desk.made() * PRICE), verb
+        assert document["no_token_count"] == silent > 2, verb
+
+
+def test_confirm_and_recheck_whose_runs_all_gave_a_count_say_dollars_alone(tmp_path: Path,
+                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = Desk(tmp_path / "project", monkeypatch, cases(3, weak_to=["error"], tokens=COUNTS), 100.0)
+    assert desk.new()[0] == 0
+    for verb in ("confirm", "recheck"):
+        document = json.loads(desk.run(verb, "--yes", "--json")[1])
+        assert document["dollars"] == pytest.approx(desk.made() * PRICE) and "no_token_count" not in document, verb
+
+
+def test_with_no_prices_confirm_and_recheck_say_nothing_of_money(tmp_path: Path,
+                                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    """Their documents are then as they were."""
+    desk = Desk(tmp_path / "project", monkeypatch, cases(3, weak_to=["error"], tokens=COUNTS), None)
+    assert desk.new()[0] == 0
+    for verb in ("confirm", "recheck"):
+        document = json.loads(desk.run(verb, "--yes", "--json")[1])
+        assert "dollars" not in document and "no_token_count" not in document, verb
+
+
 def test_a_total_with_no_estimate_in_it_is_as_it_was(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     desk = Desk(tmp_path / "project", monkeypatch, cases(3, weak_to=["error"], tokens=COUNTS), 100.0)
     code, out = desk.run("hunt", "--yes", "--name", NAME)
@@ -196,7 +259,7 @@ def test_with_one_side_priced_at_0_the_other_side_is_a_count(free: str, tokens: 
 def test_a_hunt_nobody_could_price_says_its_cost_is_unknown_and_never_nothing(tmp_path: Path,
                                                                             monkeypatch: pytest.MonkeyPatch) -> None:
     """Made with no prices, then given them: what it stored holds no count. Taken up it has nothing to run, so it prints
-    its result; `confirm` has, so it says so in its plan and stops before its first run."""
+    its result; `confirm` has, so it says so in its plan, makes one run, which gives no count either, and stops."""
     desk = Desk(tmp_path / "project", monkeypatch, SILENT, None)
     code, unpriced = desk.run("hunt", "--yes", "--name", NAME)
     assert code == 0 and "$" not in unpriced and "token" not in unpriced, unpriced
@@ -216,7 +279,7 @@ def test_a_hunt_nobody_could_price_says_its_cost_is_unknown_and_never_nothing(tm
     assert code == 0 and json.loads(plan)["dollars"] is None and "cost unknown" in json.loads(plan)["estimate"]
     code, out = desk.run("confirm", "--yes", "--json")
     stop = json.loads(out)
-    assert (code, stop["reason"], stop["kept"], desk.made()) == (3, "no token count", 0, made), out
+    assert (code, stop["reason"], stop["kept"], desk.made()) == (3, "no token count", 1, made + 1), out
 
     desk.price(None)
     assert desk.run("confirm", "--yes")[0] == 0, "with the prices taken out it goes on"
@@ -229,11 +292,34 @@ def test_the_stop_says_why_and_what_to_run_next(tmp_path: Path, monkeypatch: pyt
     first = next(line for line in lines if line.startswith("stopped"))
     assert code == 3 and desk.made() == 1
     assert first == ("stopped  the agent gives no token count, so the cap of $0.10 cannot be held: hand back tokens_in and "
-                     "tokens_out and start a new hunt, or take the prices and the cap out of [limits] and go on with "
-                     f"this one (1 run of {NAME}-control is kept)")
-    assert [line.split("next: ")[1] for line in lines if "next: " in line] == [
-        "poisson-break hunt", f"poisson-break hunt --hunt {NAME}"]
+                     "tokens_out, or take the prices and the cap out of [limits], and go on with this one "
+                     f"(1 run of {NAME}-control is kept)")
+    assert [line.split("next: ")[1] for line in lines if "next: " in line] == [f"poisson-break hunt --hunt {NAME}"]
     assert json.loads(desk.again()[1])["reason"] == "no token count"
 
     desk.price(None)
     assert desk.again()[0] == 0, "with the prices taken out it goes on"
+
+
+# ---------------------------------------------------------------------------
+# an agent mended after the hunt, before `confirm` and `recheck`
+# ---------------------------------------------------------------------------
+
+
+def test_confirm_and_recheck_go_on_from_a_hunt_made_before_the_agent_gave_its_count(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The hunt ran with no prices on an agent that gave no count. With prices, a cap and the agent mended, `confirm`
+    and then `recheck` make their first run, are priced by it, and run to their end."""
+    desk = Desk(tmp_path / "project", monkeypatch, SILENT, None)
+    assert desk.run("hunt", "--yes", "--name", NAME)[0] == 0
+    hunted = desk.made()
+    desk.price(5.0)
+    (desk.root / "cases.jsonl").write_text(
+        "".join(json.dumps(case) + "\n" for case in cases(3, weak_to=["error"], tokens=COUNTS)), encoding="utf-8")
+
+    code, out = desk.run("confirm", "--yes", "--json")
+    assert code == 0 and json.loads(out)["findings"] == [1], out
+    confirmed = desk.made()
+    assert confirmed > hunted
+    code, out = desk.run("recheck", "--yes", "--json")
+    assert "reason" not in json.loads(out) and desk.made() > confirmed, out

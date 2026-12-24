@@ -38,10 +38,14 @@ Ctrl-C passes through as it is. ``HuntError`` is this module's own refusal, befo
 **What a run costs.** Its tokens in and out at the settings' two prices. A side priced at 0
 needs no count: a run that gave every side with a price above 0 gave its count, and its cost is
 known. Any other run is priced at the dearest run of the hunt that gave its count, and at least
-at the side it gave. While no run has given a count there is nothing to price by: with a
-cap in dollars the stage stops before its next run once a run came back without one, or once
-ten runs have given none. An agent that crashed or hung could not say, so that alone stops
-nothing before the tenth.
+at the side it gave. A counted run that cost nothing prices nothing. While no run's count has
+cost anything there is nothing to price by: with a cap in dollars the stage stops before its
+next run once a run came back without a count, or once ten runs have given none. An agent that
+crashed or hung could not say, so that alone stops nothing before the tenth. A hunt whose runs
+all gave their count goes on, whatever they cost. The first run of each opening of a hunt is
+made whatever its stored runs gave, and the hunt is judged again with that run among them: so a
+hunt that stopped for want of a count goes on once the agent gives one, and stops again after
+one run when it still gives none.
 
 **The commit a hunt ran on.** A new hunt's ``hunt.json`` holds ``commit``: the ``HEAD`` of the
 repository holding the folder the process runs in, whether any tracked file differs from it,
@@ -111,6 +115,7 @@ from poisson_break.changes import (
     _kind_of,
     marker,
     parse,
+    pieces,
 )
 from poisson_break.changes import check_capabilities as _check_capabilities
 from poisson_break.changes import check_registered as _check_registered
@@ -154,6 +159,8 @@ __all__ = [
     "read_rate",
     "latest_rate",
     "earlier_rates",
+    "rate_spent",
+    "refuse_a_rate",
     "cannot_go_on",
     "open_rate",
     "run_rate",
@@ -1048,8 +1055,9 @@ def _on(settings: Settings, capabilities: Capabilities) -> Allowed:
 
 def mix_in_force(settings: Settings, target: Target) -> dict[str, Any] | None:
     """The mix these settings give, as the document ``poisson_break.distribution`` makes: the one
-    in the file ``[rate] mix`` names, taken from the folder this process runs in as the case file
-    is, or Break's own where none is named. ``None`` where none is named and the settings let
+    in the file ``[rate] mix`` names, or Break's own where none is named. Settings loaded from a
+    file hold that path from the file's own folder; in settings made any other way it is taken
+    from the folder this process runs in. ``None`` where none is named and the settings let
     Break change nothing, so that there is none to make. A file that is not there or is not a mix
     these settings allow is a ``MixError``, whose line names it."""
     return _mix_given(settings, target.capabilities())
@@ -1066,6 +1074,19 @@ def _mix_given(settings: Settings, capabilities: Capabilities) -> dict[str, Any]
     except MixError as wrong:
         said = str(wrong)
         raise MixError(said if file in said else f"{file}: {said}") from None
+
+
+def refuse_a_rate(settings: Settings, name: str) -> None:
+    """Raise ``HoldsARate`` where the folder ``name`` in the settings' output folder holds a rate.
+    Anything else about it is left to whoever opens it: a name that cannot be a hunt's, no such
+    folder, or a file that cannot be read."""
+    try:
+        folder = _output_folder(settings) / _safe(name, "the hunt's name")
+        rate = folder.is_dir() and _kind_held(_read_file(folder)) == _RATE
+    except HuntError:
+        return
+    if rate:
+        raise HoldsARate(name)
 
 
 def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]],
@@ -1098,7 +1119,10 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     cases may come in another order: the hunt goes on in the order it was made with, which is
     the order of ``cases`` on the hunt handed back. A ``[vary.env]`` value the hunt was made or
     run with stays readable in a condition's name after the settings drop it. A folder that holds
-    a rate is not opened here: ``HoldsARate``."""
+    a rate is not opened here: ``HoldsARate``, said before the settings, the cases or the plan
+    are held to anything, since none of what a hunt needs is asked of a rate."""
+    if existing and name is not None:
+        refuse_a_rate(settings, name)
     held = tuple(cases)
     ids = _case_ids(held)
     if not existing:
@@ -1112,8 +1136,6 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
         if not folder.is_dir():
             raise HuntError(f'there is no hunt named "{name}" in "{root}"')
         data = _read_file(folder)
-        if _kind_held(data) == "rate":
-            raise HoldsARate(name)
         _same_hunt(data, settings, ids, name)
         plan = _plan_made(settings, cases=len(held),
                           ended=(folder / _CANDIDATES_FILE).is_file())
@@ -1438,10 +1460,21 @@ class _Money:
 
     @property
     def none_can_be_priced(self) -> bool:
-        """Whether there is no run to price the others by, and no reason to wait for one: none
-        gave a count, and one came back without it or there are ten of them."""
-        return not self._costs and (self.came_back_without
-                                    or len(self._least) >= _RUNS_WITH_NO_TOKENS)
+        """Whether there is no run to price the others by, and no reason to wait for one: no
+        run's count has cost anything, and a run came back without a count or ten gave none. A
+        counted run that cost nothing prices nothing, so it does not count as one to price by."""
+        return not self._dearest and (self.came_back_without
+                                      or len(self._least) >= _RUNS_WITH_NO_TOKENS)
+
+    def silent(self) -> str:
+        """Why nothing can be priced, in one clause."""
+        runs = len(self._least)
+        if not self._costs:
+            return ("the agent gives no token count" if self.came_back_without else
+                    f"none of the hunt's {runs} runs gave a token count")
+        said = ("a run came back with no token count" if self.came_back_without else
+                f"{runs} of the hunt's runs gave no token count")
+        return f"{said}, and no run that gave one has cost anything"
 
     def total(self) -> float:
         return _exactly([*self._costs, *(max(self._dearest, one) for one in self._least)])
@@ -1457,8 +1490,11 @@ class _Money:
         return None if self._least and not total else total
 
     def mean(self) -> float | None:
-        """The mean cost of the runs that gave their count, or ``None`` when none did."""
-        return _exactly(self._costs) / len(self._costs) if self._costs else None
+        """The mean cost of the runs that gave their count. ``None`` when none did, and when
+        those that did cost nothing while others gave none: that is no price for a run."""
+        if not self._costs or (self._least and not self._dearest):
+            return None
+        return _exactly(self._costs) / len(self._costs)
 
 
 @dataclass
@@ -1746,7 +1782,7 @@ def _salt(hunt: Hunt, word: str) -> str:
 
 def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None = None,
           judged: int | None = None, cause: BaseException | None = None,
-          tools: Sequence[str] = ()) -> HuntStopped:
+          tools: Sequence[str] = (), silent: str = "") -> HuntStopped:
     settings = hunt.settings
     if hunt.kind == _RATE:
         return _rate_stop(hunt, reason, run_id, kept, cause=cause)
@@ -1759,13 +1795,10 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
         why = (f"the next run could pass the cap of ${settings.limits.dollars:g} "
                "(limits.dollars)")
     elif reason == _NO_TOKENS:
-        silent = ("the agent gives no token count" if judged is None else
-                  f"none of the hunt's {judged} runs gave a token count")
         return HuntStopped(
             f"{silent}, so the cap of {_cap_text(settings)} cannot be held: hand back "
-            "tokens_in and tokens_out and start a new hunt, or take the prices and the cap out "
-            f"of [limits] and go on with this one ({held})", reason=reason, arm=run_id,
-            kept=kept)
+            "tokens_in and tokens_out, or take the prices and the cap out of [limits], and go "
+            f"on with this one ({held})", reason=reason, arm=run_id, kept=kept)
     elif reason == "hours":
         why = (f"the hunt's runs have taken the {settings.limits.hours:g} hours it may "
                "(limits.hours)")
@@ -1797,7 +1830,8 @@ def _rate_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *,
         why = f"its runs have taken the {hours} they may, limits.hours"
     elif reason == _NO_TOKENS:
         why = (f"the agent gives no token count, so its cap of {_cap_text(hunt.settings)} cannot "
-               "be held: take the prices and the cap out of [limits] to finish it")
+               "be held: hand back tokens_in and tokens_out, or take the prices and the cap out "
+               "of [limits], to finish it")
     else:
         why = str(cause)
     return HuntStopped(rate_stopped(hunt.name, kept, hunt.plan.runs, why), reason=reason,
@@ -1869,10 +1903,12 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
         if draws is not None and _past_a_tenth(lost, draws):
             return out
 
-        if money is not None and money.none_can_be_priced:
-            # Before the caps: no larger cap lets this hunt go on.
-            raise _stop(hunt, _NO_TOKENS, run_id, stored,
-                        judged=None if money.came_back_without else money.without_count)
+        if (money is not None and money.none_can_be_priced
+                and any(made for made, _ in hunt._since.values())):
+            # Before the caps: no larger cap lets this hunt go on. The first run of an opening
+            # is made whatever the stored runs gave, and the hunt is judged again with it: an
+            # agent mended to give its count goes on, and one that still gives none stops here.
+            raise _stop(hunt, _NO_TOKENS, run_id, stored, silent=money.silent())
         if counts and runs_spent + 1 > settings.search.runs:
             raise _stop(hunt, "runs", run_id, stored)
         if (money is not None and cap is not None and anything
@@ -1920,6 +1956,24 @@ def _probability_kind(stage: str, strategy: str) -> str:
         return "not_drawn"
     return {"screen": "fixed_order", "random": "first_draw_no_repeats",
             "adaptive": "adaptive_step"}.get(strategy, "strategy_own")
+
+
+#: What a run's folder holds between being made in the store and its manifest being written.
+_EPISODES = "episodes"
+_MANIFEST_BEING_WRITTEN = "manifest.json.tmp"
+
+
+def _half_made(folder: Path) -> bool:
+    """Whether a run's folder in the store is what a kill leaves of a run that was being made: no
+    manifest and no row. The store makes the folder with an empty ``episodes`` in it, then writes
+    the manifest to a temporary file and renames it. A folder that holds anything else is not
+    one."""
+    try:
+        held = {path.name for path in folder.iterdir()}
+        return (not folder.is_symlink() and held <= {_EPISODES, _MANIFEST_BEING_WRITTEN}
+                and not (_EPISODES in held and any((folder / _EPISODES).iterdir())))
+    except OSError:
+        return False
 
 
 def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: str,
@@ -1979,6 +2033,16 @@ def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: st
     with _store(f'the store of the hunt "{hunt.name}" could not be read'):
         if run_id in store.runs():
             return
+    left = Path(hunt.store) / run_id
+    if _half_made(left):
+        # A process was killed as it made this run. Nothing was stored under it, so what is
+        # left of it is cleared and the run is made again.
+        with _store(f'the run "{run_id}" was left half made in the hunt\'s store, and what is '
+                    "left of it could not be cleared"):
+            (left / _MANIFEST_BEING_WRITTEN).unlink(missing_ok=True)
+            if (left / _EPISODES).exists():
+                (left / _EPISODES).rmdir()
+            left.rmdir()
     environment: dict[str, Any] = {
         "python": sys.version,
         "platform": platform.platform(),
@@ -2350,7 +2414,8 @@ def latest_rate(settings: Settings) -> str | None:
 
 def read_rate(settings: Settings, name: str) -> Rate:
     """The rate kept under ``name``, read from its files. A name that is not there, a hunt that is
-    not a rate, and one whose files cannot be read are each a ``HuntError``."""
+    not a rate, one whose files cannot be read, and one not finished whose stored rows cannot be
+    read are each a ``HuntError``."""
     root = _output_folder(settings)
     folder = root / _safe(name, "the rate's name")
     if not folder.is_dir():
@@ -2363,7 +2428,17 @@ def read_rate(settings: Settings, name: str) -> Rate:
     with _store(f'the store of the rate "{name}" could not be read'):
         store = Store(folder / "store")
         run_id = f"{name}-{_RATE}"
-        made = int(store.count(run_id)) if run_id in store.runs() else 0
+        listed = run_id in store.runs()
+        made = int(store.count(run_id)) if listed else 0
+    if about["state"] == "unfinished":
+        # It is finished from its stored rows, and a row that cannot be read is a draw nobody can
+        # tell from one not made: said here, where a new rate is still allowed beside it.
+        left = folder / "store" / run_id
+        if listed:
+            _kept_rows(store, run_id)
+        elif left.exists() and not _half_made(left):
+            raise HuntError(f'the run "{run_id}" in the rate\'s store has no manifest, so what '
+                            "it holds cannot be read")
     return Rate(name=name, folder=folder, number=about["number"], state=about["state"],
                 mix=data["distribution"], draws=about["draws"], cases=about["cases"],
                 seed=about["seed"], made=made, kind=target["kind"], entry=target["entry"],
@@ -2378,7 +2453,7 @@ def _rate_file(folder: Path, name: str, data: Mapping[str, Any]) -> dict[str, An
                     (("number", 1), ("draws", 1), ("cases", 1), ("seed", 0)))
         ended = about["state"] != "unfinished"
         if not (about["schema"] == RATE_SCHEMA and whole and about["state"] in RATE_STATES
-                and isinstance(about["result"], dict) == ended
+                and (_result_whole(about["result"]) if ended else about["result"] is None)
                 and about["cases"] == len(data["cases"])
                 and about["distribution"] == data["distribution"]["id"]):
             raise ValueError("it is not as Break writes it")
@@ -2387,6 +2462,44 @@ def _rate_file(folder: Path, name: str, data: Mapping[str, Any]) -> dict[str, An
                         f"({_one_line(wrong)})") from None
     held: dict[str, Any] = about
     return held
+
+
+def rate_spent(settings: Settings, rate: Rate) -> Budget:
+    """What a rate may spend and what its stored runs have cost at these settings' prices, read
+    from its store with nothing opened: what ``Hunt.budget`` gives for the same rate. A store that
+    cannot be read is a ``HuntError``."""
+    run_id = f"{rate.name}-{_RATE}"
+    with _store(f'the store of the rate "{rate.name}" could not be read'):
+        store = Store(rate.folder / "store")
+        listed = run_id in store.runs()
+    rows = _kept_rows(store, run_id) if listed else []
+    return _Spent(arms={run_id: rows}, stages={run_id: _RATE}).budget(settings)
+
+
+def _result_whole(result: Any) -> bool:
+    """Whether what an ended rate came to holds everything a reader of it reads, each as Break
+    writes it: its sentence, its run counts, and for each condition of several changes a count
+    for each of them."""
+    def count(value: object) -> bool:
+        return type(value) is int and value >= 0
+
+    try:
+        counts = result["counts"]
+        clean, changed, several, kinds = (counts[key] for key in ("no_change", "changed",
+                                                                  "several", "kinds"))
+        return (isinstance(result["sentence"], str) and count(result["not_counted"])
+                and (clean is None or (count(clean["runs"]) and count(clean["failed"])))
+                and all(count(changed[key])
+                        for key in ("runs", "failed", "landed", "landed_failed"))
+                and (changed["given"] is None or count(changed["given"]))
+                and isinstance(several, list) and isinstance(kinds, dict)
+                and all(isinstance(one["condition"], str) and count(one["runs"])
+                        and isinstance(one["landed"], list)
+                        and len(one["landed"]) == len(pieces(one["condition"]))
+                        and all(count(landed) for landed in one["landed"]) for one in several)
+                and all(isinstance(kind, str) and count(runs) for kind, runs in kinds.items()))
+    except (KeyError, TypeError):
+        return False
 
 
 def earlier_rates(settings: Settings, rate: Rate) -> tuple[tuple[str, str], ...]:
@@ -2465,7 +2578,7 @@ def cannot_go_on(rate: Rate, settings: Settings, *, target: Target,
     for entry in rate.mix["entries"]:
         name = entry["condition"]
         try:
-            outside = _outside(parse(name, env=env), on)
+            outside = _outside(parse(name, env=env), on, whole=True)
         except ChangeError as wrong:
             return f'its mix holds "{name}", which this Break cannot read: {_one_line(wrong)}'
         if outside is not None:
@@ -2588,7 +2701,8 @@ def _rate_counts(rate: Rate, run_id: str,
     """A rate's counted runs by what was drawn: with nothing changed; with a change, and of those
     the ones where every change landed; for each condition of several changes, how often each of
     them landed; and the failed runs by their kind, most first. A run's change landed where its own
-    record says so, whatever it changed."""
+    record says so, whatever it changed. Break's changed answer is counted as given over the runs
+    a change landed in: in a condition of several changes, one of them is enough."""
     clean = [failed for record, _, failed in counted if not record.condition.changes]
     changed = [(record, seed, failed) for record, seed, failed in counted
                if record.condition.changes]
@@ -2613,7 +2727,8 @@ def _rate_counts(rate: Rate, run_id: str,
             "landed": len(landed),
             "landed_failed": sum(failed for _, _, failed in landed),
             "given": None if given is None else sum(
-                (record.case, seed) in given for record, seed, _ in landed),
+                (record.case, seed) in given for record, seed, _ in changed
+                if any(change.applied for change in record.condition.changes)),
         },
         "several": [{"condition": name, "runs": len(runs),
                      "landed": [sum(changes[at].applied for changes in runs)
@@ -2682,5 +2797,5 @@ def faults_from_outside(mix: Mapping[str, Any]) -> tuple[str, ...]:
     own = {line.name for line in CATALOG
            if line.fault is None or type(line.fault).__module__.split(".")[0] == "poisson_break"}
     named = {piece.rpartition("=")[2] for entry in mix["entries"]
-             for piece in entry["condition"].split(" + ") if piece.startswith(("tool:", "model:"))}
+             for piece in pieces(entry["condition"]) if piece.startswith(("tool:", "model:"))}
     return tuple(sorted(named - own))

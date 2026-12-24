@@ -65,6 +65,7 @@ from poisson_break.changes import (
     check_registered,
 )
 from poisson_break.changes import name as condition_name
+from poisson_break.changes import pieces as _pieces
 from poisson_break.settings import (
     DEFAULT_DRAWS,
     INIT_FLAGS,
@@ -658,12 +659,26 @@ def _which(call: _Call, settings: Settings) -> str:
     return latest
 
 
+def _refuse_a_rate(call: _Call, settings: Settings, name: str) -> None:
+    """A rate named to a command on hunts is said to be one before anything else is asked of the
+    settings, the cases or the agent: none of it is what the rate needs."""
+    from poisson_break.hunt import HoldsARate, refuse_a_rate
+
+    try:
+        refuse_a_rate(settings, name)
+    except HoldsARate as wrong:
+        raise look.Refused(_one_line(wrong), nexts=(
+            _ours(call.prog, "rate", "--hunt", wrong.name),)) from None
+
+
 def _open(call: _Call, settings: Settings, *, name: str | None, existing: bool,
           target: Any = None) -> Any:
     """A hunt opened, or made: every refusal the runs module has before any run, as one line
     naming ``doctor``, or ``hunt`` for a hunt that is not there."""
     from poisson_break.hunt import HoldsARate, HuntError, open_hunt
 
+    if existing and name is not None:
+        _refuse_a_rate(call, settings, name)
     cases = _cases(call, settings)
     made = _target(call, settings) if target is None else target
     try:
@@ -739,17 +754,12 @@ def _unclassed(stop: Any) -> list[str]:
 def _stopped(call: _Call, settings: Settings, hunt: Any, stop: Any, verb: str,
              resume: str) -> look.Stopped:
     """A stage that stopped short, as a result: the runs module's own line, then, for a tool
-    nobody classed, the ``init`` command that classes it off, or, for an agent that gives no
-    token count, the command that starts a new hunt, then the command that goes on with the
-    same hunt; exit 3."""
+    nobody classed, the ``init`` command that classes it off, then the command that goes on
+    with the same hunt; exit 3."""
     nexts: list[str] = []
     tools = _unclassed(stop)
     if tools:
         nexts.append(_classing_line(call, settings, hunt.cases, tools))
-    if getattr(stop, "reason", "") == "no token count":
-        # this hunt's runs hold no count to price by, so an agent mended to give one needs a
-        # new hunt; the line after goes on with this one, once the settings hold no prices
-        nexts.append(_ours(call.prog, "hunt"))
     nexts.append(resume)
     data: dict[str, Any] = {"hunt": hunt.name, "reason": str(getattr(stop, "reason", "")),
                             "arm": str(getattr(stop, "arm", "")),
@@ -908,6 +918,18 @@ def _spent_text(settings: Settings, spent: Any) -> str:
     return f" (at least {total}: {silent})" if spent.no_token_count else f" ({total})"
 
 
+def _money_data(settings: Settings, spent: Any) -> dict[str, Any]:
+    """What the stored runs cost, as a result's document says it where prices are set: ``dollars``,
+    null where nobody could price them, and ``no_token_count`` when it is not 0. Nothing without
+    prices."""
+    if not _priced(settings):
+        return {}
+    data: dict[str, Any] = {"dollars": spent.dollars_spent}
+    if spent.no_token_count:
+        data["no_token_count"] = spent.no_token_count
+    return data
+
+
 def _tools_text(settings: Settings) -> str:
     said = []
     for tool in settings.tools:
@@ -974,6 +996,8 @@ def _hunt(call: _Call) -> int:
                          nexts=(_ours(call.prog, "hunt", "--help"),))
     resumed = args.hunt is not None
     settings = _settings(call)
+    if resumed:
+        _refuse_a_rate(call, settings, args.hunt)
     cases = _cases(call, settings)
     strategy: Any = None
     try:
@@ -1199,7 +1223,8 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     held = {(condition_name(row.condition), row.case): row for row in hunt.rows("search")}
     if strategy is None:
         try:
-            made = [(condition_name(entry.condition), case) for entry in read_log(hunt.proposals)
+            made = [(condition_name(entry.condition), case) for entry in read_log(
+                        hunt.proposals, env=catalogue.env)
                     if entry.condition is not None for case in entry.cases]
         except SearchError:
             if not ended:
@@ -1729,7 +1754,7 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
         "wrote": [] if already else [f"{folder.as_posix()}/{finding.number}.toml"
                                      for finding in done.findings],
         "reference_runs": len(done.findings) * done.design.reference_per_finding,
-        "already_finished": already}
+        "already_finished": already, **_money_data(settings, hunt.budget())}
     fail = "fails" if len(done.findings) == 1 else "fail"
     sentence = (f"{look.fmt_count(len(done.findings))} of {_n(len(done.tested), 'candidate')} "
                 f"{fail} more than the control{shown}")
@@ -2074,7 +2099,8 @@ def _recheck(call: _Call) -> int:
                           schema=_schema("recheck"),
                           data={"hunt": hunt.name, "findings": listed, "old": args.old,
                                 "check": bool(args.check), "strict": bool(args.strict),
-                                "passed": code == EXIT_DONE}))
+                                "passed": code == EXIT_DONE,
+                                **_money_data(settings, hunt.budget())}))
     return code
 
 
@@ -2296,6 +2322,18 @@ def _measure(call: _Call) -> int:
                 raise look.Refused(_one_line(wrong), nexts=(
                     again if args.hunt is None else _ours(call.prog, "rate"),)) from None
             tell(f"{_one_line(wrong)}, so it is left as it is")
+
+    def tell_outside(mix: Mapping[str, Any]) -> None:
+        outside = faults_from_outside(mix)
+        if outside:
+            tell(f"this mix names faults Break does not own ({', '.join(outside)}): its id does "
+                 "not say what they do")
+
+    if rate is not None and rate.state != "unfinished" and not args.again:
+        # shown from what its folder holds: neither the agent nor the settings' mix is needed
+        _tell_since(call, settings, rate, tell)
+        tell_outside(rate.mix)
+        return _show_rate(call, settings, rate, tell, notes)
     target = _target(call, settings)
     try:
         if rate is not None and rate.state == "unfinished":
@@ -2311,19 +2349,13 @@ def _measure(call: _Call) -> int:
         if rate is None or args.again:
             rate = new_rate(settings, target=target, cases=_cases(call, settings))
         else:
-            _tell_moved(call, settings, target, rate, tell)
-            if rate.state == "unfinished":
-                # opened before its plan, which says what is left of its cap: opening writes nothing
-                hunt = open_rate(settings, target=target, cases=_cases(call, settings),
-                                 name=rate.name)
-        outside = faults_from_outside(rate.mix)
+            _tell_moved(settings, target, rate, tell)
+            # opened before its plan, which says what is left of its cap: opening writes nothing
+            hunt = open_rate(settings, target=target, cases=_cases(call, settings),
+                             name=rate.name)
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(doctor,)) from None
-    if outside:
-        tell(f"this mix names faults Break does not own ({', '.join(outside)}): its id does not "
-             "say what they do")
-    if rate.state != "unfinished":
-        return _show_rate(call, settings, rate, tell, notes)
+    tell_outside(rate.mix)
 
     left = rate.draws - rate.made
     if left or args.dry_run:
@@ -2354,13 +2386,12 @@ def _measure(call: _Call) -> int:
     earlier = _tell_earlier(settings, rate, tell)
     raise look.Stopped(look.Result(
         "stopped", sentence, nexts=(*first, _ours(call.prog, "rate", "--hunt", rate.name)),
-        schema=_schema("rate"), data=_rate_data(rate, earlier, notes)), code=code)
+        schema=_schema("rate"), data=_rate_data(settings, rate, earlier, notes)), code=code)
 
 
-def _tell_moved(call: _Call, settings: Settings, target: Any, rate: Any,
-                tell: Callable[[str], None]) -> None:
+def _tell_moved(settings: Settings, target: Any, rate: Any, tell: Callable[[str], None]) -> None:
     """Say where the settings now give another mix or another number of draws than a rate that is
-    there, or name a mix that cannot be read: the rate keeps its own."""
+    being finished, or name a mix that cannot be read: the rate keeps its own."""
     from poisson_break.hunt import MixError, mix_in_force
 
     own = f"the mix {rate.mix['id'][:12]}, {rate.draws} draws"
@@ -2372,12 +2403,42 @@ def _tell_moved(call: _Call, settings: Settings, target: Any, rate: Any,
     if (now is not None and now["id"] == rate.mix["id"]
             and (settings.rate.draws or DEFAULT_DRAWS) == rate.draws):
         return
-    moved = f"{SETTINGS_FILE} now gives another mix or another number of draws"
-    if rate.state == "unfinished":
-        tell(f"{moved}. {rate.name} is finishing under its own: {own}.")
-    else:
-        tell(f"{moved} than {rate.name} ran under ({own}). For a rate under the settings as they "
-             f"are now: {_ours(call.prog, 'rate', '--again')}")
+    tell(f"{SETTINGS_FILE} now gives another mix or another number of draws. {rate.name} is "
+         f"finishing under its own: {own}.")
+
+
+def _tell_since(call: _Call, settings: Settings, rate: Any, tell: Callable[[str], None]) -> None:
+    """For a rate that has ended: say where the settings now give another mix or another number of
+    draws than it ran under, as far as Break can tell. Where the agent or the settings as they are
+    now cannot be loaded it cannot tell, and says nothing. ``rate --again`` is named only where it
+    would make a rate."""
+    from poisson_break.hunt import MixError, mix_in_force, new_rate
+
+    own = f"the mix {rate.mix['id'][:12]}, {rate.draws} draws"
+    cannot: tuple[type[Exception], ...] = (look.Refused, *_refusals())
+    try:
+        target = _target(call, settings)
+        now = mix_in_force(settings, target)
+    except MixError:
+        tell(f"the mix {SETTINGS_FILE} names cannot be read. {rate.name} keeps its own: {own}.")
+        return
+    except cannot:
+        return
+    if now is None:
+        tell(f"{SETTINGS_FILE} now lets Break change nothing, so it gives no mix. {rate.name} ran "
+             f"under its own: {own}.")
+        return
+    if now["id"] == rate.mix["id"] and (settings.rate.draws or DEFAULT_DRAWS) == rate.draws:
+        return
+    moved = (f"{SETTINGS_FILE} now gives another mix or another number of draws than {rate.name} "
+             f"ran under ({own}).")
+    try:
+        new_rate(settings, target=target, cases=_cases(call, settings))
+    except cannot:
+        tell(moved)
+        return
+    tell(f"{moved} For a rate under the settings as they are now: "
+         f"{_ours(call.prog, 'rate', '--again')}")
 
 
 def _tell_earlier(settings: Settings, rate: Any, tell: Callable[[str], None]
@@ -2470,10 +2531,17 @@ def _mix_data(mix: Mapping[str, Any]) -> dict[str, Any]:
             "no_change": None if clean is None else f"{clean[0]}/{clean[1]}"}
 
 
-def _rate_data(rate: Any, earlier: list[dict[str, str]], notes: list[str]) -> dict[str, Any]:
+def _rate_data(settings: Settings, rate: Any, earlier: list[dict[str, str]],
+               notes: list[str]) -> dict[str, Any]:
+    from poisson_break.hunt import HuntError, rate_spent
+
+    try:
+        money = _money_data(settings, rate_spent(settings, rate)) if _priced(settings) else {}
+    except HuntError:  # the result is in the rate's own file: rows that cannot be read hide no rate
+        money = {}
     return {"hunt": rate.name, "number": rate.number, "distribution": _mix_data(rate.mix),
             "state": rate.state, "result": None if rate.result is None else dict(rate.result),
-            "earlier": earlier, "notes": list(notes)}
+            "earlier": earlier, "notes": list(notes), **money}
 
 
 def _show_rate(call: _Call, settings: Settings, rate: Any, tell: Callable[[str], None],
@@ -2485,7 +2553,7 @@ def _show_rate(call: _Call, settings: Settings, rate: Any, tell: Callable[[str],
     look.show(look.Result(
         "measured" if given else "no rate", rate.result["sentence"], detail=_rate_rows(rate),
         nexts=() if given else (_ours(call.prog, "rate", "--again"),), schema=_schema("rate"),
-        data=_rate_data(rate, earlier, notes)))
+        data=_rate_data(settings, rate, earlier, notes)))
     return EXIT_DONE if given else EXIT_STOPPED
 
 
@@ -2506,7 +2574,7 @@ def _rate_rows(rate: Any) -> tuple[look.Row | look.Line, ...]:
     rows.append(look.Row("drawn a change", said))
     for one in counts["several"]:
         each = [f"{change} {'landed ' if not at else ''}in {landed}" for at, (change, landed) in
-                enumerate(zip(one["condition"].split(" + "), one["landed"], strict=True))]
+                enumerate(zip(_pieces(one["condition"]), one["landed"], strict=True))]
         rows.append(look.Line(f"  {one['condition']}  {_whole(one['runs'], 'run')}: "
                               + ", ".join(each)))
     if counts["kinds"]:
