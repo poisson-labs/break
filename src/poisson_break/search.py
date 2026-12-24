@@ -67,7 +67,7 @@ import operator
 import os
 import random
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -1128,6 +1128,9 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     before = () if path is None else _logged_before(path, seen.catalogue.env)
     taken = 0  # how many of the entries logged before have been made again or taken as made
     did_not_run = {_line(entry) for entry in before if entry.state != "run"}
+    # Break 0.3.7 and earlier ran a range that ends past max_call: one the log holds is taken.
+    ran = {_key(entry.condition) for entry in before
+           if entry.condition is not None and entry.state == "run"}
 
     runs = list(seen.runs)
     proposals = list(seen.proposals)
@@ -1230,7 +1233,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
         refusal: SearchError | None = None
         for item in batch:
             try:
-                read.append(_checked(item, name, seen.catalogue))
+                read.append(_checked(item, name, seen.catalogue, ran))
             except SearchError as wrong:
                 refusal = refusal or wrong
         if refusal is not None:
@@ -1335,9 +1338,12 @@ def _refused(item: object, name: str) -> LogEntry:
                     reason=reason, probability=probability, state="refused", cases=())
 
 
-def _checked(item: object, name: str, on: Allowed) -> tuple[Condition, str, float]:
+def _checked(item: object, name: str, on: Allowed,
+             ran: Collection[str]) -> tuple[Condition, str, float]:
     """One thing a strategy handed back, read as a proposal: its condition written canonically,
-    its reason and its probability, or the refusal of the first of them that is not right."""
+    its reason and its probability, or the refusal of the first of them that is not right. A
+    range of calls is held to ``max_call`` by its last call too, but for a condition in ``ran``,
+    the ones the stage's own log says were run."""
     missing = [field for field in ("condition", "reason", "probability")
                if not hasattr(item, field)]
     if missing:
@@ -1357,7 +1363,7 @@ def _checked(item: object, name: str, on: Allowed) -> tuple[Condition, str, floa
     except SearchError as wrong:
         raise SearchError(f"the strategy {_shown(name)} proposed something that is not a "
                           f"condition: {wrong}") from None
-    trouble = _outside(condition, on)
+    trouble = _outside(condition, on, whole=_key(condition) not in ran)
     if trouble is not None:
         raise SearchError(f"the strategy {_shown(name)} proposed {json.dumps(trouble[0])}, "
                           f"which is outside what the settings allow: {trouble[1]}")
