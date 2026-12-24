@@ -177,6 +177,10 @@ looked for: that takes time by the square of the length, and minutes for a very 
 _LATER_SCHEMA = re.compile(re.escape(SCHEMA.rpartition("/")[0]) + r"/[1-9][0-9]*")
 _LONG_NUMBER = re.compile(r"\s*=\s*[+-]?[0-9][0-9_]{99,}")
 
+_LINES_TRIED = 16
+"""How many lines that read alone as a key with a number too long are tried as the one that
+stopped the file's reading. Each try reads the file down to that line."""
+
 
 class MixError(ValueError):
     """A mix that is refused: one line, naming the key at fault where there is one."""
@@ -258,16 +262,34 @@ def _toml(text: str) -> dict[str, Any]:
 
 def _too_long(text: str) -> str:
     """The key whose whole number has more digits than Python reads, which its TOML reader raises
-    as a plain ``ValueError`` that says nothing of where."""
-    for number, line in enumerate(text.splitlines(), 1):
+    as a plain ``ValueError`` that says nothing of where. Each line is read alone, and one that
+    reads as such a key may be a line of a string: it is the key only if the file, read down to
+    that line, stops at the number. No more than a few such lines are tried."""
+    lines = text.splitlines()
+    tried = 0
+    for number, line in enumerate(lines, 1):
         try:
             tomllib.loads(line)
-        except tomllib.TOMLDecodeError:
+        except (tomllib.TOMLDecodeError, RecursionError):  # a line of a string, read alone
             continue
         except ValueError:
-            key = _LONG_NUMBER.split(line)[0].strip()
-            return f"{key[:_LONG]} on line {number}"
+            if tried == _LINES_TRIED:
+                break
+            tried += 1
+            if _stops_at_a_number("\n".join(lines[:number])):
+                key = _LONG_NUMBER.split(line)[0].strip()
+                return f"{key[:_LONG]} on line {number}"
     return "a value"
+
+
+def _stops_at_a_number(text: str) -> bool:
+    try:
+        tomllib.loads(text)
+    except (tomllib.TOMLDecodeError, RecursionError):
+        return False
+    except ValueError:
+        return True
+    return False
 
 
 def _nothing_unknown(table: Mapping[str, Any], known: tuple[str, ...], under: str) -> None:

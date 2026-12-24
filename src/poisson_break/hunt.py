@@ -161,6 +161,7 @@ __all__ = [
     "latest_rate",
     "earlier_rates",
     "rate_spent",
+    "refuse_a_rate",
     "cannot_go_on",
     "open_rate",
     "run_rate",
@@ -1074,6 +1075,19 @@ def _mix_given(settings: Settings, capabilities: Capabilities) -> dict[str, Any]
         raise MixError(said if file in said else f"{file}: {said}") from None
 
 
+def refuse_a_rate(settings: Settings, name: str) -> None:
+    """Raise ``HoldsARate`` where the folder ``name`` in the settings' output folder holds a rate.
+    Anything else about it is left to whoever opens it: a name that cannot be a hunt's, no such
+    folder, or a file that cannot be read."""
+    try:
+        folder = _output_folder(settings) / _safe(name, "the hunt's name")
+        rate = folder.is_dir() and _kind_held(_read_file(folder)) == _RATE
+    except HuntError:
+        return
+    if rate:
+        raise HoldsARate(name)
+
+
 def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]],
               name: str | None = None, existing: bool = False) -> Hunt:
     """Make a new hunt, or with ``existing=True`` open one that is there. Nothing is run.
@@ -1103,7 +1117,10 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     cases may come in another order: the hunt goes on in the order it was made with, which is
     the order of ``cases`` on the hunt handed back. A ``[vary.env]`` value the hunt was made or
     run with stays readable in a condition's name after the settings drop it. A folder that holds
-    a rate is not opened here: ``HoldsARate``."""
+    a rate is not opened here: ``HoldsARate``, said before the settings, the cases or the plan
+    are held to anything, since none of what a hunt needs is asked of a rate."""
+    if existing and name is not None:
+        refuse_a_rate(settings, name)
     held = tuple(cases)
     ids = _case_ids(held)
     plan = (_plan_made if existing else plan_hunt)(settings, cases=len(held))
@@ -1116,8 +1133,6 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
         if not folder.is_dir():
             raise HuntError(f'there is no hunt named "{name}" in "{root}"')
         data = _read_file(folder)
-        if _kind_held(data) == "rate":
-            raise HoldsARate(name)
         _same_hunt(data, settings, ids, name)
         # The hunt's own order, whatever order the cases came in: an arm is made on its cases
         # in order, and a search draws from them in order.

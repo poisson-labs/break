@@ -659,12 +659,26 @@ def _which(call: _Call, settings: Settings) -> str:
     return latest
 
 
+def _refuse_a_rate(call: _Call, settings: Settings, name: str) -> None:
+    """A rate named to a command on hunts is said to be one before anything else is asked of the
+    settings, the cases or the agent: none of it is what the rate needs."""
+    from poisson_break.hunt import HoldsARate, refuse_a_rate
+
+    try:
+        refuse_a_rate(settings, name)
+    except HoldsARate as wrong:
+        raise look.Refused(_one_line(wrong), nexts=(
+            _ours(call.prog, "rate", "--hunt", wrong.name),)) from None
+
+
 def _open(call: _Call, settings: Settings, *, name: str | None, existing: bool,
           target: Any = None) -> Any:
     """A hunt opened, or made: every refusal the runs module has before any run, as one line
     naming ``doctor``, or ``hunt`` for a hunt that is not there."""
     from poisson_break.hunt import HoldsARate, HuntError, open_hunt
 
+    if existing and name is not None:
+        _refuse_a_rate(call, settings, name)
     cases = _cases(call, settings)
     made = _target(call, settings) if target is None else target
     try:
@@ -988,6 +1002,8 @@ def _hunt(call: _Call) -> int:
                          nexts=(_ours(call.prog, "hunt", "--help"),))
     resumed = args.hunt is not None
     settings = _settings(call)
+    if resumed:
+        _refuse_a_rate(call, settings, args.hunt)
     cases = _cases(call, settings)
     try:
         strategy = load_strategy(settings.search.strategy)

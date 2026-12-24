@@ -7,13 +7,16 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from tests.commands_support import cli, files_under, hunt_names, json_document, nexts, opened, prepared, refused_once
+from tests.commands_support import (cases, cli, files_under, hunt_names, json_document, nexts, opened, prepared,
+                                    refused_once)
 from tests.hunt_commit_support import CONFIRMED_CASES, CONFIRMED_SETTINGS, with_a_finding
 from tests.rate_support import RATE, Project, about, drawn, expected, hunt_file, measured, project, rate, rows
+from tests.rate_support import settings as rate_settings
 
 #: Each of the five commands on hunts, as it runs with nobody to ask.
 ON_HUNTS = {"hunt": ("hunt", "--yes"), "confirm": ("confirm", "--yes"), "findings": ("findings",),
@@ -39,6 +42,39 @@ def test_bd42_a_command_on_hunts_refuses_a_rate_by_name(both: Project, words: tu
     assert refused_once(ran, 1) == f'error: "{RATE}" holds a rate only: it has no candidates or findings'
     assert nexts(ran) == [f"poisson-break rate --hunt {RATE}"]
     assert files_under(both.hunts) == left and len(both.runs()) == made
+
+
+def _cases_gone(p: Project) -> None:
+    (p.folder / "cases.jsonl").unlink()
+
+
+#: What else would refuse a command on hunts, each put in its way after the rate was made.
+IN_THE_WAY: dict[str, Callable[[Project], None]] = {
+    "too few runs for a hunt's plan": lambda p: p.write(rate_settings(search={"runs": 3})),
+    "an agent that does not load": lambda p: p.write(rate_settings(entry="tests.no_such_module:desk")),
+    "a strategy that does not load": lambda p: p.write(rate_settings(search={"strategy": "tests.no_such_module:Any"})),
+    "no case file": _cases_gone,
+    "other cases": lambda p: p.write(case_list=cases(3, first=7)),
+}
+
+
+@pytest.fixture(scope="module", params=IN_THE_WAY.values(), ids=IN_THE_WAY.keys())
+def in_the_way(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Project:
+    """A rate, and then settings or files under which no hunt could be opened."""
+    p = project(tmp_path_factory.mktemp("rate"))
+    measured(p)
+    request.param(p)
+    return p
+
+
+@pytest.mark.parametrize("words", ON_HUNTS.values(), ids=ON_HUNTS.keys())
+def test_a_command_on_hunts_says_a_rate_is_a_rate_before_anything_else(in_the_way: Project,
+                                                                      words: tuple[str, ...]) -> None:
+    left, made = files_under(in_the_way.hunts), len(in_the_way.runs())
+    ran = cli(in_the_way, *words, "--hunt", RATE)
+    assert refused_once(ran, 1) == f'error: "{RATE}" holds a rate only: it has no candidates or findings'
+    assert nexts(ran) == [f"poisson-break rate --hunt {RATE}"]
+    assert files_under(in_the_way.hunts) == left and len(in_the_way.runs()) == made
 
 
 @pytest.mark.parametrize("words", [words for word, words in ON_HUNTS.items() if word != "hunt"],
