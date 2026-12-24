@@ -115,6 +115,7 @@ from poisson_break.changes import (
     _kind_of,
     marker,
     parse,
+    pieces,
 )
 from poisson_break.changes import check_capabilities as _check_capabilities
 from poisson_break.changes import check_registered as _check_registered
@@ -2733,5 +2734,5 @@ def faults_from_outside(mix: Mapping[str, Any]) -> tuple[str, ...]:
     own = {line.name for line in CATALOG
            if line.fault is None or type(line.fault).__module__.split(".")[0] == "poisson_break"}
     named = {piece.rpartition("=")[2] for entry in mix["entries"]
-             for piece in entry["condition"].split(" + ") if piece.startswith(("tool:", "model:"))}
+             for piece in pieces(entry["condition"]) if piece.startswith(("tool:", "model:"))}
     return tuple(sorted(named - own))

@@ -75,6 +75,18 @@
   every later `hunt --hunt NAME`, `confirm` or `recheck` was refused, exit 1, naming itself as
   the command to run next. A folder left that way holds no row: it is now cleared and the run is
   made, and the command ends as the same command left to run ends. `rate` does the same.
+- **A setting whose value holds ` + `, or whose name holds `=`, is read back (#113).** With
+  `prompt = ["concise + polite"]` or `"a=b" = ["c"]` under `[vary.env]`, a hunt that found the
+  setting ended in an unexpected failure, exit 3, with no candidates written, and
+  `proposals.jsonl` read `env:a=b=c` back as a setting nobody listed. A name is now cut into
+  changes at each ` + ` that the start of a change follows, and a setting is the one the settings
+  list, in `hunt`, `confirm`, `findings`, `replay`, `recheck`, `rate` and a mix file. No name
+  changes, and a name that read before reads as it did. `poisson_break.changes.pieces` cuts a
+  name the same way, and `read_log` takes the table as `env`. A table where one name would stand
+  for two conditions is refused when the settings are read: a value or a setting's name that
+  holds ` + ` followed by the start of a change, such as `1 + input:typos`, and two lines that
+  give the same name, such as `"a=b" = ["c"]` beside `a = ["b=c"]`. A hunt took such a table
+  before, and put two conditions under one name.
 - **A write with `true` is no longer the same as one with `1` (#92).** `duplicate_write` compared
   the arguments of the two calls with Python's `==`, where `True == 1`, so a second call that
   asked for something else, `{"urgent": 1}` after `{"urgent": true}` or `0` after `false`, was

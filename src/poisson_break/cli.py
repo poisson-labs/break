@@ -65,6 +65,7 @@ from poisson_break.changes import (
     check_registered,
 )
 from poisson_break.changes import name as condition_name
+from poisson_break.changes import pieces as _pieces
 from poisson_break.settings import (
     DEFAULT_DRAWS,
     INIT_FLAGS,
@@ -2423,7 +2424,7 @@ def _rate_rows(rate: Any) -> tuple[look.Row | look.Line, ...]:
     rows.append(look.Row("drawn a change", said))
     for one in counts["several"]:
         each = [f"{change} {'landed ' if not at else ''}in {landed}" for at, (change, landed) in
-                enumerate(zip(one["condition"].split(" + "), one["landed"], strict=True))]
+                enumerate(zip(_pieces(one["condition"]), one["landed"], strict=True))]
         rows.append(look.Line(f"  {one['condition']}  {_whole(one['runs'], 'run')}: "
                               + ", ".join(each)))
     if counts["kinds"]:

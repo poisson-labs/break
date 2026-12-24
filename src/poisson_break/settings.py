@@ -70,7 +70,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Final
 
-from poisson_break.changes import CATALOG
+from poisson_break.changes import CATALOG, SURFACES
 from poisson_break.checks import CHECKS, RETRY_STORM_AFTER, RUN_SECONDS, SIGNALS
 
 __all__ = [
@@ -444,6 +444,13 @@ _KEYS: tuple[_Key, ...] = (
 _TABLES = ("target", "tools", "fails", "vary", "search", "confirm", "limits", "output", "rate")
 _TOP = ("version", *_TABLES)
 _ENV = "env"
+# A condition's name joins its changes with " + ", and each change starts with its surface and a
+# colon. A setting's name or value that holds both, one after the other, would make a name that
+# reads as two changes.
+_STARTS_A_CHANGE: Final = re.compile(r" \+ (?:" + "|".join(SURFACES) + r"):")
+_TWO_WAYS: Final = ('a condition\'s name joins its changes with " + ": this text holds the join '
+                    "and then the start of a change, so a name made from it could be read two "
+                    "ways")
 _TOOL_FLAG = "--tool"
 _ENV_FLAG = "--env"
 
@@ -1241,10 +1248,13 @@ class _Check:
         if held is _ABSENT:
             return ()
         settings: list[EnvSetting] = []
+        named: dict[str, tuple[str, str]] = {}
         for name, values in held.items():
             path = ("vary", _ENV, name)
             if not name:
                 raise self.refuse(path, "is a setting with no name")
+            if _STARTS_A_CHANGE.search(name):
+                raise self.refuse(path, f"is a setting named {_shown(name)}, and {_TWO_WAYS}")
             if not isinstance(values, list):
                 raise self.refuse(path, f"is {_shown(values)}, not a list of the values Break "
                                         "may choose from")
@@ -1257,6 +1267,14 @@ class _Check:
                     raise self.refuse(path, f"lists {_shown(value)} twice: a value is named "
                                             "by its text, and two cannot share one")
                 texts.append(str(value))
+                if _STARTS_A_CHANGE.search(str(value)):
+                    raise self.refuse(path, f"holds {_shown(value)}, and {_TWO_WAYS}")
+                other = named.setdefault(f"{name}={value}", (name, str(value)))
+                if other[0] != name:
+                    raise self.refuse(
+                        path, f"set to {_shown(str(value))} is named env:{name}={value}, and so is "
+                              f"{_shown(other[0])} set to {_shown(other[1])}: two changes cannot "
+                              "share one name")
             settings.append(EnvSetting(name=name, values=tuple(values)))
         return tuple(settings)
 

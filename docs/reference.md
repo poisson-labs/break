@@ -102,6 +102,14 @@ condition have one name.
 above 0 and at most 1, decided by a keyed draw of the run's seed, the tool and the call, so a run
 replays exactly. A bad name is refused with the nearest valid name when one is within two edits.
 
+A setting's name and its value are any text. A value may hold ` + `, and a name may hold `=`:
+`prompt = ["concise + polite"]` gives the one change `env:prompt=concise + polite`, and
+`"a=b" = ["c"]` gives `env:a=b=c`. A name is cut into changes at each ` + ` that the start of a
+change follows, and a setting is the one `[vary.env]` lists. So that a name stands for one
+condition only, the settings refuse a value or a setting's name that holds ` + ` followed by the
+start of a change, such as `1 + input:typos`, and two lines that give the same name, such as
+`"a=b" = ["c"]` beside `a = ["b=c"]`.
+
 Ten tool faults at launch: `error`, `timeout`, `slow`, `rate_limited`, `empty`, `cut_off`,
 `malformed`, `stale`, `lost_reply` and `planted_instruction`. Each says what the agent sees and
 whether the real tool ran. Five input operators (`typos`, `reordered`, `padded`, `cut_short`,
@@ -768,7 +776,8 @@ can hold.
   probability it gave the condition, above 0 and at most 1. A run picked by a search is not a
   random sample, and the probability is what lets a rate be counted from searched runs later; it
   goes into each run's record. With `log` given, each proposal is one JSON line in that file, and
-  `read_log` reads the file back as the same entries.
+  `read_log` reads the file back as the same entries. Where a setting's own name holds `=`, hand
+  it the `[vary.env]` table as `env`: the name alone does not say where the setting's name ends.
 - A bad proposal refuses its whole batch before any of it runs: no probability or one outside
   (0, 1], a reason that is not one line of text, a return that is not a list, a condition the
   catalogue could not have written, or a change outside what the settings allow, which the

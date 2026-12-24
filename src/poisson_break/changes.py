@@ -22,6 +22,13 @@ changes sorted, a change written twice kept once, ``~0.30`` written ``~0.3``, ``
 with ``ChangeError``, whose ``suggestion`` is the nearest whole valid name when one lies within
 two edits counted across the whole name.
 
+A setting's value is any text, so it may hold the join, and a setting's name may hold ``=``:
+``env:prompt=concise + polite`` and ``env:a=b=c``. A name is cut into changes at each join that
+a surface and a colon follow (``pieces``), and a setting is the one the settings list, the name
+ending at the first ``=`` wherever they list that reading. The settings refuse a table where one
+name would stand for two conditions, so a name leads back to the one condition it was written
+from.
+
 ``applies`` says whether a change acts on a given call: a schedule depends on the call number
 alone, among calls of its own tool; a rate is a keyed draw of the run's seed, the tool and the
 call number, so the same run makes the same draws in every process. Neither reads or moves
@@ -85,6 +92,7 @@ __all__ = [
     "InstrumentError",
     "parse",
     "name",
+    "pieces",
     "applies",
     "register",
     "check_capabilities",
@@ -110,6 +118,10 @@ MAX_DELAY = 30
 
 _TYPOS_SHARE = 0.05
 _JOIN = " + "
+# Where one change ends and the next starts: a join followed by a surface and its colon. A
+# setting's value may hold the join itself, as in ``env:prompt=concise + polite``, and what
+# follows it there is no change; the settings refuse a value where it would be.
+_NEXT_CHANGE = re.compile(r" \+ (?=(?:" + "|".join(SURFACES) + r"):)")
 
 # A fault's name is a word: letters, digits and underscores, so it can sit after `=` and before
 # `#` in a condition name. A tool's name is as frameworks write them: letters, digits, `_`, `.`
@@ -389,6 +401,10 @@ def parse(text: str, *, env: Mapping[str, Sequence[object] | object] | None = No
         raise ChangeError(f"a condition name is text, not {type(text).__name__}")
     if text == "":
         return Condition(changes=())
+    try:
+        return _canonical([_parse_one(piece, env) for piece in pieces(text)])
+    except ChangeError:
+        pass  # a bad name: read below a piece at a time, to say what is wrong and what is near
     changes: list[Change] = []
     mended: list[str] = []
     edits = 0
@@ -412,9 +428,22 @@ def parse(text: str, *, env: Mapping[str, Sequence[object] | object] | None = No
         if suggestion is not None:
             message += f'; did you mean "{suggestion}"'
         raise ChangeError(message, suggestion) from None
+    return _canonical(changes)
+
+
+def _canonical(changes: Sequence[Change]) -> Condition:
     unique = list(dict.fromkeys(changes))
     unique.sort(key=name)
     return Condition(changes=tuple(unique))
+
+
+def pieces(text: str) -> tuple[str, ...]:
+    """A condition's name cut into the names of its changes, in the order written, by its form
+    alone. It is cut at each join that a surface and a colon follow, so the value of a setting
+    that holds the join stays whole: ``env:prompt=concise + polite + input:typos`` is two."""
+    if not isinstance(text, str):
+        raise ChangeError(f"a condition name is text, not {type(text).__name__}")
+    return tuple(_NEXT_CHANGE.split(text)) if text else ()
 
 
 def _parse_one(piece: str, env: Mapping[str, Sequence[object] | object] | None) -> Change:
@@ -481,6 +510,15 @@ def _parse_env(rest: str, piece: str, env: Mapping[str, Sequence[object] | objec
     if "=" not in rest:
         raise ChangeError(f'"{piece}" is not written env:<name>=<value>')
     setting, value = rest.split("=", 1)
+    if setting not in env or value not in _listed_values(env[setting]):
+        # A setting's own name may hold "=": the name is then the one the settings list.
+        listed_as = [(name, text) for name in env if isinstance(name, str) and "=" in name
+                     for text in _listed_values(env[name]) if f"{name}={text}" == rest]
+        if len(listed_as) > 1:
+            raise ChangeError(f'"{piece}" is the name of more than one setting the settings '
+                              f"list: {_listed(tuple(name for name, _ in listed_as))}")
+        if listed_as:
+            return Change(surface="env", tool=listed_as[0][0], fault=listed_as[0][1], call=None)
     if setting not in env:
         raise ChangeError(f'"{piece}" names the setting {_shown(setting)}, which the settings do '
                           f"not list; they list {_listed(tuple(env))}")

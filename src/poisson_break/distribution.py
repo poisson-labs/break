@@ -101,7 +101,7 @@ from typing import Any, Final
 
 from poisson_prove.stats import wilson
 
-from poisson_break.changes import Change, ChangeError, Condition, _parse_one, parse
+from poisson_break.changes import Change, ChangeError, Condition, _parse_one, parse, pieces
 from poisson_break.changes import name as _name_of
 from poisson_break.search import Allowed, _outside
 from poisson_break.settings import (
@@ -346,7 +346,7 @@ def _condition(key: str, on: Allowed) -> Condition:
         return Condition(changes=())
     try:
         if len(key) > _LONG:
-            for piece in key.split(" + "):
+            for piece in pieces(key):
                 _parse_one(piece, on.env)
         condition = parse(key, env=on.env)
     except ChangeError as wrong:
