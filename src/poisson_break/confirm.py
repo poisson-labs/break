@@ -100,6 +100,7 @@ from poisson_break.hunt import (
     open_hunt,
     run_arm,
 )
+from poisson_break.reapply import _RUN_NAME, _leads_outside
 from poisson_break.settings import Settings, _key_text, _quoted, plan_confirm
 
 __all__ = [
@@ -1295,7 +1296,28 @@ _SHARES = ("rate", "control_rate", "difference", "lo", "hi", "p", "adjusted_p")
 _TEXTS = ("hunt", "condition", "arm", "control_arm", "judged_by", "reference", "replay",
           "trace")
 _WHOLE = ("number", "repeats", "stage")
+_SIGNED = ("difference", "lo", "hi")
+_LONGEST = 2**63 - 1  # TOML's own whole numbers are of 64 bits
 _LISTS = ("cases", "flagged")
+
+
+def _share(name: str, value: object) -> float:
+    """A finding's share, held to its range: ``q`` above 0 and below 1 as the settings hold it,
+    a difference and the ends of its interval from -1 to 1, and any other from 0 to 1."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(name)
+    within = 0 < value < 1 if name == "q" else (-1 if name in _SIGNED else 0) <= value <= 1
+    if not within:
+        raise ValueError(name)
+    return float(value)
+
+
+def _whole(name: str, value: object, least: int) -> int:
+    """A finding's whole number, from ``least`` up."""
+    if (isinstance(value, bool) or not isinstance(value, int)
+            or not least <= value <= _LONGEST):
+        raise ValueError(name)
+    return value
 
 
 def _finding_path(hunt: Hunt, number: int) -> Path:
@@ -1324,7 +1346,8 @@ def _own(hunt: Hunt, finding: Finding) -> None:
         raise ConfirmError("a finding is numbered from 1", reason="unknown finding")
     prefix = f"{hunt.name}-"
     if finding.hunt != hunt.name or not all(
-            isinstance(run, str) and run.startswith(prefix)
+            isinstance(run, str) and run.startswith(prefix) and run != prefix
+            and _RUN_NAME.fullmatch(run)
             for run in (finding.arm, finding.control_arm, finding.reference)):
         raise ConfirmError(f'finding {finding.number} is not one of the hunt "{hunt.name}"',
                            reason="unknown finding")
@@ -1373,33 +1396,29 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
         for field in fields(Finding):
             name = field.name
             if name in _SHARES:
-                values[name] = None if name not in held else float(held.pop(name))
+                values[name] = None if name not in held else _share(name, held.pop(name))
             elif name == "q":
-                values[name] = float(held.pop(name))
+                values[name] = _share(name, held.pop(name))
             elif name in _WHOLE:
-                values[name] = held.pop(name)
-                if isinstance(values[name], bool) or not isinstance(values[name], int):
-                    raise ValueError(name)
+                values[name] = _whole(name, held.pop(name), 1)
             elif name in _TEXTS:
                 values[name] = held.pop(name)
                 if not isinstance(values[name], str):
                     raise ValueError(name)
             elif name in _LISTS:
                 values[name] = tuple(held.pop(name))
-                if not all(isinstance(item, str) for item in values[name]):
+                if not all(isinstance(item, str) for item in values[name]) \
+                        or (name == "cases" and not values[name]):
                     raise ValueError(name)
             else:
-                counts = held.pop(name)
-                if not all(isinstance(count, int) and not isinstance(count, bool)
-                           for count in counts.values()):
-                    raise ValueError(name)
-                values[name] = _read_only(counts)
+                values[name] = _read_only({word: _whole(name, count, 0)
+                                           for word, count in held.pop(name).items()})
         # A key this version does not know is passed over: a later Break may write more.
         if values["number"] != number:
             raise ValueError("fields")
         values["condition"] = _canonical(hunt, values["condition"])
         finding = Finding(**values)
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         # tomllib's own error and the catalogue's are both ValueErrors.
         raise ConfirmError(f'finding {number} of the hunt "{hunt.name}" could not be read from '
                            f"{path.name}", reason="unknown finding") from None
@@ -1484,6 +1503,14 @@ def reference(hunt: Hunt, *,
 # ---------------------------------------------------------------------------
 
 
+def _inside(hunt: Hunt, finding: Finding, run: str) -> None:
+    """Refuse a finding whose run in the store is not in the hunt's folder."""
+    if _leads_outside(hunt.folder, hunt.store, run):
+        raise ConfirmError(f"finding {finding.number} cannot be run again: the store of the hunt "
+                           f'"{hunt.name}" leads outside the hunt\'s folder',
+                           reason="unknown finding")
+
+
 def _given(hunt: Hunt, finding: int | Finding) -> Finding:
     """A finding from its number, read from its file, or a finding handed in, held to being
     this hunt's."""
@@ -1505,6 +1532,7 @@ def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Re
     call in order with the change applied to it."""
     hunt = _of(hunt)
     found = _given(hunt, finding)
+    _inside(hunt, found, found.arm)
     by_case: dict[str, list[_Row]] = {ident: [] for ident in found.cases}
     for row in _Stored(hunt).rows(found.arm):
         by_case.setdefault(row.case, []).append(row)
@@ -1579,6 +1607,8 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     findings = _written(hunt)
     if not findings:
         return []
+    for finding in findings:
+        _inside(hunt, finding, finding.reference)
     sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
 
     held = _rechecks(hunt, stored)

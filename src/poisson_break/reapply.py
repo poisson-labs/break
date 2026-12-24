@@ -122,6 +122,7 @@ _WORD = re.compile(r"[A-Za-z0-9_]+")
 #: name and an arm's word, so of the same letters and as long as the two make it.
 _HUNT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", re.ASCII)
 _RUN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*", re.ASCII)
+_LONGEST = 2**63 - 1  # TOML's own whole numbers are of 64 bits
 _SETTING = re.compile(r"[^=]+=.+", re.DOTALL)
 #: Where a file stops being TOML, as ``tomllib`` ends its line. The words before it can hold a
 #: key or a character of the file, so they are not repeated.
@@ -164,6 +165,8 @@ def _line(text: object) -> str:
 def _shown(value: object) -> str:
     if isinstance(value, str):
         return f'"{value}"'
+    if isinstance(value, int) and abs(value) > _LONGEST:
+        return "a number too long to show"
     if value is None or isinstance(value, bool | int | float):
         return str(value)
     return f"a {type(value).__name__}"
@@ -235,7 +238,7 @@ def _reads(piece: str) -> bool:
     """Whether the catalogue reads ``piece`` as one change."""
     try:
         return len(parse(piece).changes) == 1
-    except ChangeError:
+    except ValueError:  # a ChangeError, or a call number too long for Python to read
         return False
 
 
@@ -301,6 +304,8 @@ def _change_error(name: str) -> ChangeError:
         parse(name)
     except ChangeError as wrong:
         return wrong
+    except ValueError:
+        return ChangeError("a call number in it is too long to read")
     raise AssertionError(f'the catalogue reads "{name}"')
 
 
@@ -665,8 +670,8 @@ def _why_unread(wrong: OSError | ValueError) -> str:
 def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, str]:
     """The six fields ``chosen`` reads of a finding file: number, hunt, condition, cases, arm
     and judged_by. Any other key is passed over. Each is held to what Break writes there: a
-    number from 1, a hunt's name, an arm that is one plain name, case ids that are not empty
-    and not repeated, and a judged_by that is not empty."""
+    number from 1, a hunt's name, an arm that is one plain name beginning with that hunt's, case
+    ids that are not empty and not repeated, and a judged_by that is not empty."""
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -679,6 +684,9 @@ def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, st
         place = _TOML_PLACE.search(str(wrong))
         raise _unreadable(path, "is not TOML" if place is None else f"is not TOML {place.group()}",
                           wrong) from wrong
+    except (ValueError, RecursionError) as wrong:
+        raise _unreadable(path, "holds a number too long to read, or lists nested too deep",
+                          wrong) from wrong
     if held.get("schema") != _FINDING_SCHEMA:
         raise _unreadable(path, f"is not a {_FINDING_SCHEMA} file: its schema is "
                                 f"{_shown(held.get('schema'))}")
@@ -688,8 +696,11 @@ def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, st
     number, cases = held.get("number"), held.get("cases")
     if isinstance(number, bool) or not isinstance(number, int):
         raise _unreadable(path, "has no number that is a whole number")
+    if number > _LONGEST:
+        raise _unreadable(path, "has a number too long to be a finding's")
     if number < 1:
-        raise _unreadable(path, f"has the number {number}, and findings are numbered from 1")
+        raise _unreadable(path, f"has the number {_shown(number)}, and findings are numbered "
+                                "from 1")
     if not isinstance(cases, list) or not cases or not all(isinstance(c, str) for c in cases):
         raise _unreadable(path, "has no cases that are a list of at least one id")
     if not all(cases) or len(set(cases)) != len(cases):
@@ -698,6 +709,9 @@ def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, st
         if names.fullmatch(held[key]) is None:
             raise _unreadable(path, f"has a {key} that is not one plain name: letters, digits, "
                                     '".", "_" and "-", starting with a letter or a digit')
+    if not held["arm"].startswith(f"{held['hunt']}-") or held["arm"] == f"{held['hunt']}-":
+        raise _unreadable(path, f'has the arm "{held["arm"]}", which is not one of its hunt, '
+                                f'"{held["hunt"]}"')
     if not held["judged_by"]:
         raise _unreadable(path, "has a judged_by that is empty")
     return number, held["hunt"], held["condition"], tuple(cases), held["arm"], held["judged_by"]
@@ -713,7 +727,7 @@ def _beside_its_hunt(path: Path, number: int, hunt: str) -> Path | None:
     folder = path.parent.parent
     try:
         about = json.loads((folder / "hunt.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     if (not isinstance(about, dict) or about.get("schema") != _HUNT_SCHEMA
             or about.get("name") != hunt):
@@ -721,15 +735,29 @@ def _beside_its_hunt(path: Path, number: int, hunt: str) -> Path | None:
     return folder
 
 
-def _arm_rows(path: Path, folder: Path, arm: str) -> list[tuple[str, int, str | None]]:
+def _leads_outside(folder: Path, where: Path, arm: str) -> bool:
+    """Whether the store, or a part of the arm's run in it, is a link out of the hunt's folder. A
+    hunt's folder that is itself reached by a link is where that link leads."""
+    inside = Path(os.path.realpath(folder))
+    parts = [where, where / arm]
+    for at, folders, files in os.walk(where / arm):
+        parts += [Path(at) / name for name in (*folders, *files)]
+    return not all(Path(os.path.realpath(part)).is_relative_to(inside) for part in parts)
+
+
+def _arm_rows(path: Path, folder: Path, hunt: str, arm: str) -> list[tuple[str, int, str | None]]:
     """The confirm arm's stored rows, in the store's order, each as its case, its seed and its
     outcome (``None`` for a row that was not counted). A store that holds no run for the arm
     has none: a hunt with no store yet, or a store with nothing at the arm's place. A store
     that is there and cannot be read is refused: one that is not a folder, or an arm whose
-    place holds no run Prove's store reads."""
+    place holds no run Prove's store reads. So is one that leads outside the hunt's folder, and
+    a run whose rows another hunt stored."""
     where = folder / "store"
     if not os.path.lexists(where):
         return []
+    if _leads_outside(folder, where, arm):
+        raise _unreadable(path, f"has its hunt beside it, and the store there, {where}, leads "
+                                "outside the hunt's folder, so it is not read")
     try:
         if not where.is_dir():
             raise NotADirectoryError(f"{where} is not a folder")
@@ -743,6 +771,9 @@ def _arm_rows(path: Path, folder: Path, arm: str) -> list[tuple[str, int, str | 
         rows = []
         for row in store.read(arm).to_dict("records"):
             record = records.RunRecord.from_dict(row["meta"][records.META_KEY])
+            if record.hunt != hunt:
+                raise ValueError(f'the run was stored by the hunt {_shown(record.hunt)}, not '
+                                 f'"{hunt}"')
             outcome = row["outcome"]
             rows.append((record.case, int(row["seed"]),
                          outcome if isinstance(outcome, str) else None))
@@ -788,7 +819,7 @@ def chosen(finding: str | os.PathLike[str], *, case: str | None = None) -> Chose
     folder = _beside_its_hunt(path, number, hunt)
     if folder is not None:
         by_case: dict[str, list[tuple[int, str | None]]] = {ident: [] for ident in cases}
-        for ident, row_seed, outcome in _arm_rows(path, folder, arm):
+        for ident, row_seed, outcome in _arm_rows(path, folder, hunt, arm):
             by_case.setdefault(ident, []).append((row_seed, outcome))
         if case is None:
             failed = {ident: [row for row in by_case[ident] if row[1] == "failed"]

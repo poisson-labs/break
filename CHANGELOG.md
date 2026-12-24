@@ -121,9 +121,8 @@
   store's own error and the commands called it an unexpected failure (exit 3); it is now a
   `HuntError` in one line and the commands refuse with it (exit 1) before any run. No file is
   written differently.
-- **Finding files are checked more strictly when read.** `chosen` holds each field it reads to
-  what Break writes there, and refuses a file that holds anything else, `unknown finding`.
-  Every finding file a Break has written reads as before.
+- **Finding files are checked more strictly when read,** by `chosen` and by `findings`, `replay`
+  and `recheck`. Every finding file a Break has written reads as before.
 - **A run's time limit is held to what a timer can hold.** `[fails] run_seconds` above
   100,000,000 was accepted, the timer could not be set, and every run then read as the agent
   crashing; it is now refused when the settings are read. The timer that cuts a run off also

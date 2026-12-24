@@ -7,6 +7,8 @@ Held here:
 - With the hunt beside the finding, a store that is there and cannot be read is `unknown finding`, naming the store,
   and never a `Chosen` with no seed: `store` that is a file or a link to nothing, the arm's folder that is a file,
   the arm's folder with no `manifest.json`, or with a `manifest.json` that is a folder or does not read.
+- So is a store, or a part of the arm's run in it, that leads outside the hunt's folder, and a run whose rows another
+  hunt stored. A link that stays inside, and a hunt's folder that is itself reached by a link, read.
 - A store that holds no run for the arm is read, and is empty: no `store` folder yet, a store with no folder for the
   arm, and an arm with no rows each give the case with no seed, as a case with no run does.
 """
@@ -107,6 +109,53 @@ def test_a_store_that_cannot_be_read_is_unknown_finding(tmp_path: Path, how: str
     error = refusal(_chosen, path, case=given) if given is not None else refusal(_chosen, path)
     assert error.reason == "unknown finding"
     assert "store" in str(error) and str(store) in str(error)
+
+
+# ---------------------------------------------------------------------------
+# a store that is not the hunt's own
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("what", ["store", f"store/{ARM}", f"store/{ARM}/manifest.json", f"store/{ARM}/episodes"])
+@pytest.mark.parametrize("given", [None, "k1"], ids=["no case", "a case"])
+def test_a_store_that_leads_outside_its_hunts_folder_is_unknown_finding(tmp_path: Path, what: str,
+                                                                        given: str | None) -> None:
+    path = hunt_folder(tmp_path / "hunts", ROWS)
+    inside = path.parent.parent / what
+    outside = tmp_path / "elsewhere"
+    shutil.move(inside, outside)
+    inside.symlink_to(outside)
+    error = refusal(_chosen, path, case=given) if given is not None else refusal(_chosen, path)
+    assert error.reason == "unknown finding"
+    assert "outside" in str(error) and str(path) in str(error)
+
+
+def test_a_link_that_stays_in_the_hunts_folder_and_a_linked_hunt_still_read(tmp_path: Path) -> None:
+    """What counts is where the store is, not how it is reached: a runs folder on another disk is reached by a link."""
+    path = hunt_folder(tmp_path / "hunts", ROWS)
+    expected = _picked(_chosen(path))
+    (tmp_path / "runs").symlink_to(tmp_path / "hunts")
+    assert _picked(_chosen(tmp_path / "runs" / "desk" / "findings" / "1.toml")) == expected
+    store = path.parent.parent / "store"
+    store.rename(store.with_name("kept"))
+    store.symlink_to("kept")
+    assert _picked(_chosen(path)) == expected == ("k2", 20, "first failed run")
+
+
+def test_a_run_another_hunt_stored_is_unknown_finding(tmp_path: Path) -> None:
+    """The arm begins with this hunt's name, and its rows say which hunt stored them."""
+    path = hunt_folder(tmp_path / "hunts", ROWS)
+    other = hunt_folder(tmp_path / "hunts", ROWS, name="desk-2")
+    shutil.copytree(other.parent.parent / "store" / "desk-2-confirm-1", path.parent.parent / "store" / "desk-2-confirm-1")
+    path.write_text(path.read_text(encoding="utf-8").replace(f'arm = "{ARM}"', 'arm = "desk-2-confirm-1"'),
+                    encoding="utf-8")
+    error = refusal(_chosen, path)
+    assert error.reason == "unknown finding" and "desk-2" in str(error)
+
+
+def test_a_hunt_file_nested_too_deep_to_read_leaves_the_finding_file_alone(tmp_path: Path) -> None:
+    path = hunt_folder(tmp_path, ROWS, hunt_json="[" * 30000 + "]" * 30000)
+    assert _picked(_chosen(path)) == ("k1", None, None)
 
 
 # ---------------------------------------------------------------------------

@@ -809,7 +809,7 @@ def _read_file(folder: Path) -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise HuntError(f'there is no hunt at "{folder}": it holds no {_HUNT_FILE}') from None
-    except (OSError, ValueError) as wrong:
+    except (OSError, ValueError, RecursionError) as wrong:
         raise HuntError(f'the hunt at "{folder}" could not be read '
                         f"({_one_line(wrong)})") from None
     if not isinstance(data, dict) or data.get("schema") != HUNT_SCHEMA:
@@ -832,7 +832,7 @@ def _made(folder: Path) -> tuple[datetime.datetime, dict[str, Any]] | None:
     try:
         data = json.loads((folder / _HUNT_FILE).read_text(encoding="utf-8"))
         made = datetime.datetime.fromisoformat(data["created"])
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return None
     if not isinstance(data, dict) or data.get("schema") != HUNT_SCHEMA:
         return None
