@@ -828,7 +828,7 @@ def _candidate_names(hunt: Hunt) -> tuple[str, ...]:
             if entry["number"] != number:
                 raise ValueError(entry["number"])
             names.append(_canonical(hunt, entry["condition"]))
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         raise ConfirmError(f'the candidates of the hunt "{hunt.name}" could not be read from '
                            f"its {_CANDIDATES_FILE}", reason="no candidates") from None
     if not names:

@@ -2865,7 +2865,7 @@ class _Dialogue:
                 continue
             try:
                 case = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if isinstance(case, dict) and "turns" in case:
                 return True
