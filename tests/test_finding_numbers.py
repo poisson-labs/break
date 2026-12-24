@@ -130,14 +130,15 @@ def test_a_finding_is_not_run_again_from_a_store_outside_the_hunts_folder(
     assert getattr(confirm_module(), verb)(*given)
 
 
-@pytest.mark.parametrize("text", ["[" * 30000 + "]" * 30000, '{"schema": ' + "[" * 30000 + "]" * 30000 + "}"],
-                         ids=["lists", "lists in a key"])
+# How deep Python reads differs by version and system: 3.14 reads 30,000 lists, and none reads a million.
+TOO_DEEP = "[" * 1_000_000 + "]" * 1_000_000
+
+
+@pytest.mark.parametrize("text", [TOO_DEEP, f'{{"schema": {TOO_DEEP}}}'], ids=["lists", "lists in a key"])
 def test_a_hunt_file_nested_too_deep_to_read_is_refused_in_one_line(tmp_path: Path, text: str) -> None:
     from poisson_break.hunt import HuntError, _made, _read_file
 
     (tmp_path / "hunt.json").write_text(text, encoding="utf-8")
-    with pytest.raises(RecursionError):
-        json.loads(text)
     with pytest.raises(HuntError, match="could not be read") as refusal:
         _read_file(tmp_path)
     assert "\n" not in str(refusal.value)
