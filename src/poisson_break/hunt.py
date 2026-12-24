@@ -277,13 +277,13 @@ class HuntStopped(Exception):
 
     ``reason`` is one of ``REASONS``. ``arm`` is the Prove run the stage was writing,
     ``<hunt>-<arm>``, and ``kept`` the rows that run holds. ``count`` is, for the reason
-    ``not counted``, how many of the rows this opening of the hunt stored in that run were not
-    counted: all of the run's, in a hunt opened once. ``cause`` is the refusal itself, for the
-    reason ``refused``. ``tools`` names the tools the control saw called that the way in did
-    not list, for the reason ``tools``. ``final`` is whether the same hunt, opened again, would
-    stop there again with nothing run: an arm that is run once in a hunt is full, and none of its
-    runs was counted. A rate stops for the reasons ``dollars``, ``no token count``, ``hours`` and
-    ``refused``."""
+    ``not counted``, how many rows were not counted: of those this opening of the hunt stored in
+    that run, or of all it holds where it ended with none counted. ``cause`` is the refusal
+    itself, for the reason ``refused``. ``tools`` names the tools the control saw called that the
+    way in did not list, for the reason ``tools``. ``final`` is whether the same hunt, opened
+    again, would stop there again with nothing run: an arm that is run once in a hunt is full,
+    and none of its runs was counted. A rate stops for the reasons ``dollars``, ``no token
+    count``, ``hours`` and ``refused``."""
 
     def __init__(self, message: str, *, reason: str, arm: str, kept: int,
                  count: int | None = None, cause: BaseException | None = None,

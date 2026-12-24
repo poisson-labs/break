@@ -158,7 +158,7 @@
   `proposals.jsonl`, which `hunt --hunt NAME` could then not read, however the strategy was mended.
   It now reads the line back as a refused proposal and the hunt goes on.
 - **Finding files are checked more strictly when read,** by `chosen` and by `findings`, `replay`
-  and `recheck`. Every finding file a Break has written reads as before.
+  and `recheck`. Every finding file a Break has written still reads.
 - **A run's time limit is held to what a timer can hold.** `[fails] run_seconds` above
   100,000,000 was accepted, the timer could not be set, and every run then read as the agent
   crashing; it is now refused when the settings are read. The timer that cuts a run off also
