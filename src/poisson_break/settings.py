@@ -86,6 +86,7 @@ __all__ = [
     "LimitsTable",
     "OutputTable",
     "RateTable",
+    "DEFAULT_DRAWS",
     "SettingsError",
     "load",
     "loads",
@@ -166,6 +167,9 @@ _HOURS = 2.0
 _FOLDER = "break-runs"
 _LEAST_DRAWS = 50
 _MOST_DRAWS = 1_000_000
+
+DEFAULT_DRAWS: Final = 200
+"""How many runs a rate makes when ``[rate] draws`` is not set."""
 
 _BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 _TOML_PLACE = re.compile(r"\(at line (\d+), column \d+\)\s*$")
@@ -314,8 +318,8 @@ class OutputTable:
 class RateTable:
     """``[rate]``: what ``rate`` measures under. ``mix`` is the path of a mix file, from the
     folder ``break.toml`` is in, and ``draws`` how many runs a rate makes. Each is ``None`` where
-    the file does not set it: a rate is then drawn from Break's own stress mix, or makes 200
-    runs."""
+    the file does not set it: a rate is then drawn from Break's own stress mix, or makes
+    ``DEFAULT_DRAWS`` runs."""
 
     mix: str | None = None
     draws: int | None = None
@@ -434,7 +438,7 @@ _KEYS: tuple[_Key, ...] = (
          example='"mix.toml"'),
     _Key("rate", "draws", "--draws", "whole",
          comment=f"how many runs a rate makes, from {_LEAST_DRAWS} to {_MOST_DRAWS}",
-         example="200"),
+         example=str(DEFAULT_DRAWS)),
 )
 
 _TABLES = ("target", "tools", "fails", "vary", "search", "confirm", "limits", "output", "rate")
