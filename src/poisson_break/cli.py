@@ -1982,30 +1982,6 @@ def _replay(call: _Call) -> int:
 # ---------------------------------------------------------------------------
 
 
-def _recheck_left(hunt: Any, findings: Sequence[Any]) -> tuple[int, int, bool] | None:
-    """A recheck that stopped short, if the store holds one: its number, the runs it has left
-    over these findings, and whether it was begun with the old agent beside the new one, read
-    from the arms the runs module says the store holds. The confirm module finishes such a
-    recheck before it begins another, but for one that stopped at an arm with none of its runs
-    counted, which is over."""
-    held = hunt.stored()
-    number = max(_recheck_numbers(held), default=0)
-    if not number:
-        return None
-    prefix = f"recheck-{number}-"
-    with_old = any(word.startswith(prefix) and word.endswith("-old") for word in held)
-    left = 0
-    for finding in findings:
-        cells = len(finding.cases) * finding.repeats
-        now = f"{prefix}{finding.number}"
-        for word in (f"{now}-old", now) if with_old else (now,):
-            if held.get(word, 0) < cells:
-                left += cells - held.get(word, 0)
-            elif hunt.none_counted(word):
-                return None
-    return (number, left, with_old) if left else None
-
-
 def _recheck_numbers(held: Mapping[str, int]) -> list[int]:
     """The number of every recheck an arm of the store is of, from its words."""
     numbers = []
@@ -2018,7 +1994,7 @@ def _recheck_numbers(held: Mapping[str, int]) -> list[int]:
 
 
 def _recheck(call: _Call) -> int:
-    from poisson_break.confirm import read_findings, recheck
+    from poisson_break.confirm import planned_recheck, read_findings, recheck
     from poisson_break.hunt import HuntStopped
 
     args = call.args
@@ -2036,22 +2012,22 @@ def _recheck(call: _Call) -> int:
         old = _target(call, dataclasses.replace(
             settings, target=dataclasses.replace(settings.target, entry=str(args.old))))
 
-    total = sum(len(finding.cases) * finding.repeats for finding in findings)
-    runs = total * (2 if old is not None else 1)
+    try:
+        planned = planned_recheck(hunt, beside_old=old is not None)
+    except _refusals() as wrong:
+        raise look.Refused(_one_line(wrong), nexts=(_ours(
+            call.prog, "findings", "--hunt", hunt.name),)) from None
+    findings, runs, number = planned.findings, planned.runs, planned.number
     rows: list[look.Row | look.Line | look.Table] = [
         look.Row("findings", ", ".join(f"{finding.number} {finding.condition}"
                                        for finding in findings))]
     data: dict[str, Any] = {"dollars": None, "hunt": hunt.name,
                             "findings": [finding.number for finding in findings],
                             "runs": runs, "old": args.old}
-    pending = _recheck_left(hunt, findings)
-    number = max(_recheck_numbers(hunt.stored()), default=0) + 1
-    if pending is not None:
-        number, left, with_old = pending
+    if planned.goes_on:
         sentence = f"go on with recheck {look.fmt_count(number)} of {hunt.name}, as it was begun"
-        rows.append(look.Row("left", _n(left, "run")))
-        runs = left
-        data.update(recheck=number, runs=left)
+        rows.append(look.Row("left", _n(runs, "run")))
+        data.update(recheck=number)
     else:
         sentence = (f"recheck {_n(len(findings), 'finding')} on the agent as it is now"
                     + (", beside the agent as it was" if old is not None else ""))

@@ -307,6 +307,27 @@ def test_after_the_tenth_rule_an_arm_the_hunt_can_do_without_names_its_own_comma
     assert (after.code, after.verdict.split("  ")[0]) == (0, f"{command}ed"), after
 
 
+def _printed(said: Said) -> dict[str, Any]:
+    """The last document of a command run with `--json`."""
+    document: dict[str, Any] = json.JSONDecoder().raw_decode(said.out[said.out.rindex('{\n  "schema"'):])[0]
+    return document
+
+
+def test_the_plan_of_a_recheck_counts_the_runs_it_makes_after_a_later_finding(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """A finding confirmed after a finished recheck is no part of it, so the next one is new and runs every finding."""
+    desk = Desk(tmp_path, monkeypatch, capsys, **TWO)
+    assert desk("hunt", "--name", "h").code == 0
+    assert desk("confirm", broken=(19, 26)).verdict.startswith("confirmed  1 of 2 candidates")
+    assert desk("recheck").runs == 9
+    assert "confirmed  1 of 1 candidate" in desk("confirm", "--repeats", "5").out
+    planned = _printed(desk("recheck", "--dry-run", "--json", yes=False))
+    said = desk("recheck")
+    assert (said.code, said.runs) == (0, 9 + 15), said
+    assert "plan  recheck 2 findings" in said.out and "h-recheck-2-1" in said.out, said
+    assert (planned["findings"], planned["runs"]) == ([1, 2], said.runs)
+
+
 # ---------------------------------------------------------------------------
 # what does not change
 # ---------------------------------------------------------------------------
