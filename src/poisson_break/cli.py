@@ -911,6 +911,15 @@ def _spent_text(settings: Settings, spent: Any) -> str:
     return f" (at least {total}: {silent})" if spent.no_token_count else f" ({total})"
 
 
+def _spent_rows(settings: Settings, hunt: Any) -> list[look.Row]:
+    """What every run the hunt has stored cost, for a stage's result: no row without prices."""
+    if not _priced(settings):
+        return []
+    made = sum(hunt.stored().values())
+    return [look.Row("spent", f"{_n(made, 'run')}{_spent_text(settings, hunt.budget())}, "
+                              "the whole hunt's")]
+
+
 def _money_data(settings: Settings, spent: Any) -> dict[str, Any]:
     """What the stored runs cost, as a result's document says it where prices are set: ``dollars``,
     null where nobody could price them, and ``no_token_count`` when it is not 0. Nothing without
@@ -1761,6 +1770,7 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
         detail.append(look.Row("findings" if already else "wrote", ", ".join(paths)))
         reference_runs = len(done.findings) * done.design.reference_per_finding
         detail.append(look.Row("reference", _n(reference_runs, "run")))
+    detail += _spent_rows(settings, hunt)
     shown = "" if control_rate is None else f" ({look.fmt_rate(control_rate)})"
     verdict = "confirmed" if done.findings else "nothing confirmed"
     nexts = ((_ours(call.prog, "findings", str(done.findings[0].number)),)
@@ -2104,6 +2114,7 @@ def _recheck(call: _Call) -> int:
     gaps = [one.gap_days for one in done if one.gap_days is not None]
     if gaps and old is None:
         detail.append(look.Row("gap", f"{_days(max(gaps))} days since the reference runs"))
+    detail += _spent_rows(settings, hunt)
     less = sum(one.phrase == "fails less" for one in done)
     failing = {"fails more"} | ({"too small to tell"} if args.strict else set())
     failed = any(one.phrase in failing for one in done) or bool(args.strict and apart)

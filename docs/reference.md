@@ -700,7 +700,8 @@ that one run. `confirm`, `recheck` and `rate` hold to the same, by every run the
 token count`, and one that nobody could price as `cost unknown`. Under `--json`, with prices set,
 the result of `hunt`, `confirm`, `recheck` and `rate` holds the total as `dollars`, over every run
 the hunt has stored and null where nobody could price them, and the number of runs with no count
-as `no_token_count` when it is not 0. The control's cost of a run is the mean of the runs
+as `no_token_count` when it is not 0; `confirm` and `recheck` print the same total on their
+`spent` row, after the number of runs the hunt has stored. The control's cost of a run is the mean of the runs
 that gave a count.
 
 **Stopping loses nothing, and the same calls go on.** A run is stored the moment it finishes, so
