@@ -1994,6 +1994,15 @@ def _recheck_numbers(held: Mapping[str, int]) -> list[int]:
     return numbers
 
 
+def _not_rechecked(left_out: Iterable[tuple[Any, str]]) -> tuple[list[look.Row], dict[str, Any]]:
+    """The findings a recheck could not compare, each with why: their rows, and what a document
+    says of them."""
+    listed = [{"number": finding.number, "condition": finding.condition, "why": why}
+              for finding, why in left_out]
+    return ([look.Row("not rechecked", f"{one['number']} {one['condition']}: {one['why']}")
+             for one in listed], {"not_rechecked": listed} if listed else {})
+
+
 def _recheck(call: _Call) -> int:
     from poisson_break.confirm import planned_recheck, read_findings, recheck
     from poisson_break.hunt import HuntStopped
@@ -2021,11 +2030,7 @@ def _recheck(call: _Call) -> int:
     findings, runs, number = planned.findings, planned.runs, planned.number
     # a finding with nothing to compare with: no run is made for it, and the plan and the result
     # name it with why, on a document too
-    not_rechecked = [{"number": finding.number, "condition": finding.condition, "why": why}
-                     for finding, why in planned.left_out]
-    apart = [look.Row("not rechecked", f"{one['number']} {one['condition']}: {one['why']}")
-             for one in not_rechecked]
-    named = {"not_rechecked": not_rechecked} if not_rechecked else {}
+    apart, named = _not_rechecked(planned.left_out)
     rows: list[look.Row | look.Line | look.Table] = [
         look.Row("findings", ", ".join(f"{finding.number} {finding.condition}"
                                        for finding in findings)), *apart]
@@ -2074,6 +2079,12 @@ def _recheck(call: _Call) -> int:
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
 
+    # with those it ran and could not compare: no case has a counted run on both sides
+    compared = {one.finding for one in done}
+    apart, named = _not_rechecked(sorted(
+        [*planned.left_out, *((finding, planned.nothing_shared(hunt, finding))
+                              for finding in findings if finding.number not in compared)],
+        key=lambda one: one[0].number))
     detail: list[look.Row | look.Line | look.Table] = []
     listed = []
     table = []
@@ -2095,7 +2106,7 @@ def _recheck(call: _Call) -> int:
         detail.append(look.Row("gap", f"{_days(max(gaps))} days since the reference runs"))
     less = sum(one.phrase == "fails less" for one in done)
     failing = {"fails more"} | ({"too small to tell"} if args.strict else set())
-    failed = any(one.phrase in failing for one in done) or bool(args.strict and not_rechecked)
+    failed = any(one.phrase in failing for one in done) or bool(args.strict and apart)
     code = EXIT_CHECK if args.check and failed else EXIT_DONE
     fail = "fails" if less == 1 else "fail"
     look.show(look.Result("rechecked", f"{look.fmt_count(less)} of {_n(len(done), 'finding')} "

@@ -387,6 +387,38 @@ def test_a_recheck_with_a_reference_run_missing_is_refused_before_its_plan(
     assert desk("recheck", *OLD).code == 0
 
 
+@pytest.mark.parametrize(("then", "now"), [((29, 36), (1, 8)), ((28, 35), (2, 9))], ids=["the last case now", "the first case now"])
+def test_a_finding_that_shares_no_counted_case_with_its_reference_is_named_and_the_others_are_shown(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        then: tuple[int, int], now: tuple[int, int]) -> None:
+    desk = Desk(tmp_path, monkeypatch, capsys, **TWO)
+    assert desk("hunt", "--name", "h").code == 0
+    assert desk("confirm", broken=then).code == 0
+    said = desk("recheck", broken=now)
+    why = "no case has a counted run in both h-reference-1 and h-recheck-1-1"
+    first = "tool:lookup_order#1=timeout"
+    assert (said.code, said.runs) == (0, 18) and "of 1 finding " in said.verdict, said
+    assert f"not rechecked 1 {first}: {why}" in " ".join(said.out.split()), said
+    assert "h-recheck-1-2 " in said.out and "h-recheck-1-1 --" not in said.out, said
+    document = _printed(desk("recheck", "--json", "--check", "--strict", broken=now))
+    assert [one["number"] for one in document["findings"]] == [2] and not document["passed"]
+    assert document["not_rechecked"] == [{"number": 1, "condition": first, "why": why.replace("k-1-1", "k-2-1")}]
+
+
+def test_a_recheck_that_shares_no_counted_case_with_any_reference_says_so(
+        desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
+    from poisson_break.confirm import ConfirmError, recheck
+    from tests.commands_support import opened
+
+    assert desk("hunt", "--name", "h").code == 0
+    assert desk("confirm", broken=(20, 27)).code == 0
+    made = len(desk.made.runs())
+    monkeypatch.setenv("BREAK_TEST_BROKEN_RUNS", f"{made + 1}-{made + 8}")
+    with pytest.raises(ConfirmError, match="no finding could be compared: for finding 1, no case has a counted "
+                                           "run in both h-reference-1 and h-recheck-1-1. The runs are kept"):
+        recheck(opened(desk.made, "h"))
+
+
 def test_the_plan_of_a_recheck_counts_the_runs_it_makes_after_a_later_finding(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """A finding confirmed after a finished recheck is no part of it, so the next one is new and runs every finding."""

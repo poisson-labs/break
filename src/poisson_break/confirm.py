@@ -1643,6 +1643,12 @@ class PlannedRecheck:
         now = f"recheck-{self.number}-{finding.number}"
         return (f"{now}-old", now) if self.beside_old else (now,)
 
+    def nothing_shared(self, hunt: Hunt, finding: Finding) -> str:
+        """Why ``recheck`` handed back nothing for a finding whose arms it ran."""
+        now = f"{hunt.name}-{self.sides(finding)[-1]}"
+        before = f"{now}-old" if self.beside_old else finding.reference
+        return f"no case has a counted run in both {before} and {now}"
+
 
 def planned_recheck(hunt: Hunt, *, beside_old: bool = False) -> PlannedRecheck:
     """What ``recheck`` would do now, worked out as it works it out, for a plan shown before it.
@@ -1719,7 +1725,8 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     with the agent changed. Hands back one ``Rechecked`` for each finding, in their order, and
     none for a hunt with no finding. Without ``old``, a finding whose reference arm ended with
     none of its runs counted has nothing to be compared with: it is left out, with no run made
-    for it.
+    for it. One left with no case that has a counted run in both arms once they ran is left out
+    too, and where that is every finding it is refused with the reason ``trace answer``.
 
     Each finding's condition is run over the cases and repeats of its reference arm, in the arm
     ``recheck-<n>-<finding>``, where ``n`` is one above the highest recheck stored; a recheck
@@ -1775,9 +1782,15 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
         before = f"{now}-old" if side_by_side else finding.reference
         doc = ask_trace(hunt.store, before, now, max_difference=settings.max_difference,
                         folder=hunt.folder)
-        if doc is None:
+        if doc is not None:
+            asked.append((finding, before, now, doc))
+        elif len(stored.no_outcome((before, now), finding.cases)) < len(finding.cases):
+            # Trace refused while there are cases with an outcome in both arms.
             raise _no_answer(_REFUSED, before, now)
-        asked.append((finding, before, now, doc))
+    if not asked:
+        raise ConfirmError(f"no finding could be compared: for finding {findings[0].number}, "
+                           f"{planned.nothing_shared(hunt, findings[0])}. The runs are kept",
+                           reason="trace answer")
 
     adjusted = _adjusted([doc for _, _, _, doc in asked], settings.q)
     rechecked: list[Rechecked] = []
