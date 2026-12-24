@@ -986,6 +986,16 @@ def _no_constant(word: str) -> Any:
     raise ValueError(f"{word} is not JSON")
 
 
+def _whole_number(text: str) -> int:
+    try:
+        return int(text)
+    except ValueError:
+        raise ValueError(_TOO_BIG) from None
+
+
+_TOO_BIG = "it holds a number too long to read, or lists nested too deep"
+
+
 def read_log(path: str | os.PathLike[str], *,
              env: Mapping[str, Sequence[object]] | None = None) -> tuple[LogEntry, ...]:
     """The proposals a log file holds, in order, as the entries the stage logged. A file that is
@@ -1007,7 +1017,7 @@ def read_log(path: str | os.PathLike[str], *,
         if not line.strip():
             continue
         try:
-            held = json.loads(line, parse_constant=_no_constant)
+            held = json.loads(line, parse_constant=_no_constant, parse_int=_whole_number)
             if not isinstance(held, dict):
                 raise ValueError("not a table")
             missing = sorted({"strategy", "condition", "reason", "probability", "state",
@@ -1026,9 +1036,10 @@ def read_log(path: str | os.PathLike[str], *,
                            else _condition_named(condition, env)),
                 reason=held["reason"], probability=held["probability"], state=held["state"],
                 cases=tuple(held["cases"])))
-        except ValueError as wrong:
+        except (ValueError, RecursionError) as wrong:
+            why = _TOO_BIG if isinstance(wrong, RecursionError) else " ".join(str(wrong).split())
             raise SearchError(f"line {number} of {where.name} is not a logged proposal: "
-                              f"{' '.join(str(wrong).split())}") from None
+                              f"{why}") from None
     return tuple(entries)
 
 

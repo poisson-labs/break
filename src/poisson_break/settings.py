@@ -683,12 +683,18 @@ def dump(settings: Settings) -> str:
 # ---------------------------------------------------------------------------
 
 
+_LONGEST = 2 ** 63 - 1
+"""The largest whole number the settings take, and a refusal shows."""
+
+
 def _shown(value: object) -> str:
     """A value as a refusal shows it: on one line, cut where it runs long."""
     if isinstance(value, str):
         return _quoted(value if len(value) <= _SHOWN else value[:_SHOWN] + "…")
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, int) and abs(value) > _LONGEST:
+        return "a number too long to show"
     if isinstance(value, int | float):
         return str(value)
     if isinstance(value, list | tuple):
@@ -998,7 +1004,7 @@ class _Check:
         value = self.get(table, key)
         if value is _ABSENT:
             return default
-        if not _is_whole(value) or value < least:
+        if not _is_whole(value) or not least <= value <= _LONGEST:
             raise self.refuse((table, key),
                               f"is {_shown(value)}, not a whole number of {least} or more")
         return int(value)
@@ -1007,7 +1013,7 @@ class _Check:
         value = self.get("fails", key)
         if value is _ABSENT:
             return None
-        if not _is_whole(value) or value < 0:
+        if not _is_whole(value) or not 0 <= value <= _LONGEST:
             raise self.refuse(("fails", key),
                               f"is {_shown(value)}, not a whole number of 0 or more")
         return int(value)
@@ -1068,7 +1074,7 @@ class _Check:
         value = self.document.get("version", _ABSENT)
         if value is _ABSENT:
             return 0
-        if not _is_whole(value) or value < 1:
+        if not _is_whole(value) or not 1 <= value <= _LONGEST:
             raise self.refuse(("version",), f"is {_shown(value)}, not the whole number "
                                             f"{SCHEMA_VERSION}")
         if value > SCHEMA_VERSION:
@@ -1416,6 +1422,9 @@ def _read(text: str) -> tuple[Settings, _File]:
         document = tomllib.loads(text)
     except tomllib.TOMLDecodeError as wrong:
         raise _not_toml(text, wrong) from None
+    except (ValueError, RecursionError):
+        raise SettingsError("the settings hold a number too long to read, or lists nested too "
+                            "deep") from None
     source = _File(_where(text))
     return _Check(document, source).settings(), source
 
@@ -1636,7 +1645,7 @@ def _toml_value(text: str) -> Any:
     """One value written as TOML, or ``ValueError``."""
     try:
         read = tomllib.loads(f"value = {text}")
-    except tomllib.TOMLDecodeError:
+    except (ValueError, RecursionError):
         raise ValueError(text) from None
     if list(read) != ["value"]:
         raise ValueError(text)
@@ -1656,7 +1665,7 @@ def _flag_line(word: str) -> tuple[str, Any]:
     """One line of a table, written as the file writes it: its name and its value."""
     try:
         read = tomllib.loads(word)
-    except tomllib.TOMLDecodeError:
+    except (ValueError, RecursionError):
         raise ValueError(word) from None
     if len(read) != 1:
         raise ValueError(word)
