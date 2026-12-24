@@ -739,17 +739,12 @@ def _unclassed(stop: Any) -> list[str]:
 def _stopped(call: _Call, settings: Settings, hunt: Any, stop: Any, verb: str,
              resume: str) -> look.Stopped:
     """A stage that stopped short, as a result: the runs module's own line, then, for a tool
-    nobody classed, the ``init`` command that classes it off, or, for an agent that gives no
-    token count, the command that starts a new hunt, then the command that goes on with the
-    same hunt; exit 3."""
+    nobody classed, the ``init`` command that classes it off, then the command that goes on
+    with the same hunt; exit 3."""
     nexts: list[str] = []
     tools = _unclassed(stop)
     if tools:
         nexts.append(_classing_line(call, settings, hunt.cases, tools))
-    if getattr(stop, "reason", "") == "no token count":
-        # this hunt's runs hold no count to price by, so an agent mended to give one needs a
-        # new hunt; the line after goes on with this one, once the settings hold no prices
-        nexts.append(_ours(call.prog, "hunt"))
     nexts.append(resume)
     data: dict[str, Any] = {"hunt": hunt.name, "reason": str(getattr(stop, "reason", "")),
                             "arm": str(getattr(stop, "arm", "")),

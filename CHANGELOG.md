@@ -31,10 +31,12 @@
   `hunt` and in `confirm`. Such a run is now priced at the dearest run that gave a count, and at
   least at the side it gave, in `hunt`, `confirm`, `recheck` and `rate`. While no run's count has
   cost anything, a hunt with a cap stops, exit 3, for the new reason `no token count`: after the
-  first run that came back without one, or once ten runs have given none. If your agent gives no token count, a
-  hunt with prices that ran to its end before now stops: hand back `tokens_in` and `tokens_out`,
-  or take the prices and the cap out. A side priced at 0 needs no count: a run that gives the
-  other side is priced at what it cost. Without prices nothing changes.
+  first run that came back without one, or once ten runs have given none. If your agent gives no
+  token count, a hunt with prices that ran to its end before now stops: hand back `tokens_in` and
+  `tokens_out`, or take the prices and the cap out, and go on with the same hunt. Taken up, it
+  makes one run and is judged again with it, so a mended agent goes on and one that still gives
+  no count stops after that run. A side priced at 0 needs no count: a run that gives the other
+  side is priced at what it cost. Without prices nothing changes.
 - **No total reads `$0.00` for runs nobody could price (#98).** A total with estimated runs in it
   says `at least` and how many runs gave no token count, and is `cost unknown` when nothing could
   be priced; so are the control's cost of a run and the estimate of `confirm`, `recheck` and a

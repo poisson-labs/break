@@ -665,9 +665,11 @@ past `dollars` by the difference. A counted run that cost nothing prices nothing
 count has cost anything there is nothing to price by, and with a cap in dollars the hunt stops for
 `no token count`, before its next run: once one run came back without a count, or once ten runs
 have given none. A crash alone does not stop it sooner, and a hunt whose runs all gave their count
-goes on whatever they cost. Hand back both counts and start a new hunt, or take the prices and the cap out of
-`[limits]` and go on with the same one. `confirm` and `recheck` hold to the same, by every run
-the hunt has stored. A total with such runs in it is printed as `at least $0.16: 6 runs gave no
+goes on whatever they cost. Hand back both counts, or take the prices and the cap out of
+`[limits]`, and go on with the same hunt: the first run of each opening is made whatever the
+stored runs gave, and the hunt is judged again with it. An agent mended to give its count goes
+on, the stored runs priced by the new ones, and one that still gives none is stopped again after
+that one run. `confirm`, `recheck` and `rate` hold to the same, by every run the hunt has stored. A total with such runs in it is printed as `at least $0.16: 6 runs gave no
 token count`, with their number under `--json` as `no_token_count`, and one that nobody could
 price as `cost unknown`, with `dollars` null. The control's cost of a run is the mean of the runs
 that gave a count.

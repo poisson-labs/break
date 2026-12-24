@@ -42,7 +42,10 @@ at the side it gave. A counted run that cost nothing prices nothing. While no ru
 cost anything there is nothing to price by: with a cap in dollars the stage stops before its
 next run once a run came back without a count, or once ten runs have given none. An agent that
 crashed or hung could not say, so that alone stops nothing before the tenth. A hunt whose runs
-all gave their count goes on, whatever they cost.
+all gave their count goes on, whatever they cost. The first run of each opening of a hunt is
+made whatever its stored runs gave, and the hunt is judged again with that run among them: so a
+hunt that stopped for want of a count goes on once the agent gives one, and stops again after
+one run when it still gives none.
 
 **The commit a hunt ran on.** A new hunt's ``hunt.json`` holds ``commit``: the ``HEAD`` of the
 repository holding the folder the process runs in, whether any tracked file differs from it,
@@ -1761,9 +1764,8 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
     elif reason == _NO_TOKENS:
         return HuntStopped(
             f"{silent}, so the cap of {_cap_text(settings)} cannot be held: hand back "
-            "tokens_in and tokens_out and start a new hunt, or take the prices and the cap out "
-            f"of [limits] and go on with this one ({held})", reason=reason, arm=run_id,
-            kept=kept)
+            "tokens_in and tokens_out, or take the prices and the cap out of [limits], and go "
+            f"on with this one ({held})", reason=reason, arm=run_id, kept=kept)
     elif reason == "hours":
         why = (f"the hunt's runs have taken the {settings.limits.hours:g} hours it may "
                "(limits.hours)")
@@ -1795,7 +1797,8 @@ def _rate_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *,
         why = f"its runs have taken the {hours} they may, limits.hours"
     elif reason == _NO_TOKENS:
         why = (f"the agent gives no token count, so its cap of {_cap_text(hunt.settings)} cannot "
-               "be held: take the prices and the cap out of [limits] to finish it")
+               "be held: hand back tokens_in and tokens_out, or take the prices and the cap out "
+               "of [limits], to finish it")
     else:
         why = str(cause)
     return HuntStopped(rate_stopped(hunt.name, kept, hunt.plan.runs, why), reason=reason,
@@ -1873,8 +1876,11 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
         if draws is not None and _past_a_tenth(lost, draws):
             return out
 
-        if money is not None and money.none_can_be_priced:
-            # Before the caps: no larger cap lets this hunt go on.
+        if (money is not None and money.none_can_be_priced
+                and any(made for made, _ in hunt._since.values())):
+            # Before the caps: no larger cap lets this hunt go on. The first run of an opening
+            # is made whatever the stored runs gave, and the hunt is judged again with it: an
+            # agent mended to give its count goes on, and one that still gives none stops here.
             raise _stop(hunt, _NO_TOKENS, run_id, stored, silent=money.silent())
         if counts and runs_spent + 1 > settings.search.runs:
             raise _stop(hunt, "runs", run_id, stored)
