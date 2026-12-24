@@ -871,7 +871,8 @@ in [Adding a strategy](extending/strategy.md), which is 1.
 **Shrinking.** `shrink(condition, failures=..., calls=...)` makes a candidate smaller.
 `failures(condition)` runs a condition on the candidate's cases and returns how many of those runs
 failed. Each change is taken out in turn, and the smaller condition is kept when it fails at least
-as often as the candidate did, less one run. The line stays at the candidate's own count, so a
+as often as the candidate did, less one run, and failed at least once: where nothing smaller
+failed, the candidate stays as it was found. The line stays at the candidate's own count, so a
 run lost at each step cannot add up. A fault on every call (`#*`) is tried as each single call the
 tool reaches, and the first that holds the line replaces it. `tries` caps the calls of `failures`.
 A candidate of one change that is not on every call costs no run.

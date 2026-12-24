@@ -1322,7 +1322,7 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
     failed = [condition for _, _, _, condition in scored]
     held = {(condition_name(row.condition), row.case): row for row in hunt.rows("shrink")}
 
-    def shrunk(condition: Condition) -> Condition:
+    def shrunk(condition: Condition, over: int = 0) -> Condition:
         cases = tuple(dict.fromkeys(row.case for row in seen.runs if row.condition == condition))
 
         def failures(smaller: Condition) -> int:
@@ -1339,19 +1339,25 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
                                  cases=lacking)
                 for row in run_search(hunt, [entry], stage="shrink"):
                     held[text, row.case] = row
-            return sum(held[text, case].outcome == "failed" for case in cases)
+            return sum(held[text, case].outcome == "failed" for case in cases) + over
 
         return shrink(condition, failures=failures, calls=reach)
 
     if kept is not None:
         names = {condition_name(one) for one in kept}
+
+        def became_one(condition: Condition) -> bool:
+            # Break 0.3.7 and earlier kept a smaller condition that never failed where the
+            # candidate failed once or not at all: one failure more on every count is that rule.
+            for over in (0, 1):
+                with contextlib.suppress(_NotHeld):
+                    if condition_name(shrunk(condition, over)) in names:
+                        return True
+            return False
+
         taken = 0
         for condition in failed:
-            try:
-                if condition_name(condition) not in names \
-                        and condition_name(shrunk(condition)) not in names:
-                    break
-            except _NotHeld:
+            if condition_name(condition) not in names and not became_one(condition):
                 break
             taken += 1
         shrink_rows.extend(held.values())

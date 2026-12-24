@@ -50,7 +50,8 @@ The stage returns a ``Stage``: the last ``Seen``, its own log, and why it stoppe
 
 ``score`` is how a condition did: its share of failed runs, less the control's share on the same
 cases, with runs not counted left out. ``shrink`` makes a candidate smaller, one change at a time,
-for as long as the smaller condition fails at least as often as the candidate did, less one run.
+for as long as the smaller condition fails at least as often as the candidate did, less one run,
+and at least once.
 ``coverage`` says what a hunt did not look at. Each takes what it needs as data or as a callable,
 so nothing here runs an agent, stores a run or reads a settings file.
 
@@ -1413,7 +1414,8 @@ def shrink(condition: Condition, *, failures: Callable[[Condition], int],
 
     ``failures(condition)`` runs a condition on the candidate's cases and returns how many of
     those runs failed. The candidate itself is asked about first, and the line is its count less
-    one run: the line stays there, however a smaller condition does. Then, round after round, each
+    one run, and never under one run: a smaller condition that did not fail is not kept. The line
+    stays there, however a smaller condition does. Then, round after round, each
     change is taken out in the condition's order, and the first smaller condition that fails at
     least as often as the line is kept. When no change can go, a fault on every call (``#*``) is
     tried as each single call of its tool, from 1 to ``calls[tool]``, and the first that holds the
@@ -1455,7 +1457,7 @@ def shrink(condition: Condition, *, failures: Callable[[Condition], int],
     if len(current.changes) < 2 and not every_call:
         return current
     try:
-        line = ask(current) - 1
+        line = max(1, ask(current) - 1)
         while True:
             kept: Condition | None = None
             if len(current.changes) > 1:
