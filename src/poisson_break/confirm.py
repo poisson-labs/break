@@ -1624,12 +1624,14 @@ def _rechecks(hunt: Hunt, stored: _Stored) -> dict[int, set[str]]:
 class _Planned:
     """What a recheck would do with the hunt as it is: its ``number``; whether it finishes the
     one that stopped short (``goes_on``) or begins another; whether the old agent runs beside
-    the new one (``beside_old``); the ``findings`` it runs; and the ``runs`` it has to make."""
+    the new one (``beside_old``); the ``findings`` it runs; ``left_out``, each finding it cannot
+    compare, with why; and the ``runs`` it has to make."""
 
     number: int
     goes_on: bool
     beside_old: bool
     findings: tuple[Finding, ...]
+    left_out: tuple[tuple[Finding, str], ...]
     runs: int
 
     def sides(self, finding: Finding) -> tuple[str, ...]:
@@ -1650,13 +1652,25 @@ def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
     for finding in findings:
         _inside(hunt, finding, finding.reference)
     sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
+    left_out = tuple(
+        (finding, f"none of the {_plural(sizes[finding.number], 'run')} of {finding.reference} "
+                  "was counted")
+        for finding in findings if stored.holds(finding.reference, sizes[finding.number])
+        and hunt.none_counted(_word(hunt, finding.reference)))
+    dead = {finding.number for finding, _ in left_out}
+    if dead and len(dead) == len(findings) and not beside_old:
+        first, why = left_out[0]
+        raise ConfirmError(f"no finding can be compared with the agent as it was: for finding "
+                           f"{first.number}, {why}. Recheck with the old agent side by side",
+                           reason="unfinished")
 
     def plan(number: int, beside: bool, goes_on: bool) -> _Planned:
-        made = _Planned(number=number, goes_on=goes_on, beside_old=beside,
-                        findings=tuple(findings), runs=0)
+        ran = tuple(one for one in findings if beside or one.number not in dead)
+        made = _Planned(number=number, goes_on=goes_on, beside_old=beside, findings=ran,
+                        left_out=() if beside else left_out, runs=0)
         return replace(made, runs=sum(
             max(sizes[one.number] - stored.count(f"{hunt.name}-{word}"), 0)
-            for one in findings for word in made.sides(one)))
+            for one in ran for word in made.sides(one)))
 
     held = _rechecks(hunt, stored)
     number = max(held, default=0)
@@ -1681,7 +1695,9 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
             on_progress: Callable[[int, int], None] | None = None) -> list[Rechecked]:
     """Recheck every finding the hunt has written on the agent as it is now: the hunt opened
     with the agent changed. Hands back one ``Rechecked`` for each finding, in their order, and
-    none for a hunt with no finding.
+    none for a hunt with no finding. Without ``old``, a finding whose reference arm ended with
+    none of its runs counted has nothing to be compared with: it is left out, with no run made
+    for it.
 
     Each finding's condition is run over the cases and repeats of its reference arm, in the arm
     ``recheck-<n>-<finding>``, where ``n`` is one above the highest recheck stored; a recheck
@@ -1704,7 +1720,8 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     schema; and,
     with the reason ``unfinished``, a recheck that stopped short and was begun the other way
     (with ``old`` and now without, or without and now with), and, without ``old``, a finding
-    whose reference arm has runs missing, which only the agent as it was can run. ``trace
+    whose reference arm has runs missing, which only the agent as it was can run, and a hunt
+    none of whose findings can be compared. ``trace
     answer`` comes after the arms ran, which are kept."""
     hunt = _of(hunt)
     _check_progress(on_progress)
@@ -1730,6 +1747,7 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
                 f"the reference run of finding {short[0]} has runs missing, and the agent as "
                 "it is now cannot finish it: finish it on the agent the finding was confirmed "
                 "on, or recheck with the old agent side by side", reason="unfinished")
+    findings = list(planned.findings)
     _check_trace(hunt)
 
     old_hunt = None if old is None else open_hunt(

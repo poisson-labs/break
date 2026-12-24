@@ -996,7 +996,11 @@ phrases, read from Trace's verdict and direction: `fails less`, `fails more`,
 p-value at or under `q`. `gap_days` is the time between the two runs as Trace gives it, since a
 hosted model may have changed in between; `recheck(hunt, old=target)` runs the old and the new
 agent now, side by side (`recheck-<n>-<finding>-old`), and compares those two instead. A recheck
-that stopped is finished before a new one is begun.
+that stopped is finished before a new one is begun. A finding whose reference arm ended with none
+of its runs counted has nothing to be compared with: it is left out, with no run made for it, and
+the command names it as `not rechecked` in its plan and its result, under `--json` in
+`not_rechecked`. Where that is every finding, `recheck` is refused before any run. With `old` no
+finding is left out.
 
 **Trace is required, at 0.1.0 or later.** Before any run of `confirm` or `recheck`, Break asks
 Trace for its version and then for a check of two small runs it writes in a temporary folder.

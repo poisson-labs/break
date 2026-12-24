@@ -2018,12 +2018,19 @@ def _recheck(call: _Call) -> int:
         raise look.Refused(_one_line(wrong), nexts=(_ours(
             call.prog, "findings", "--hunt", hunt.name),)) from None
     findings, runs, number = planned.findings, planned.runs, planned.number
+    # a finding with nothing to compare with: no run is made for it, and the plan and the result
+    # name it with why, on a document too
+    not_rechecked = [{"number": finding.number, "condition": finding.condition, "why": why}
+                     for finding, why in planned.left_out]
+    apart = [look.Row("not rechecked", f"{one['number']} {one['condition']}: {one['why']}")
+             for one in not_rechecked]
+    named = {"not_rechecked": not_rechecked} if not_rechecked else {}
     rows: list[look.Row | look.Line | look.Table] = [
         look.Row("findings", ", ".join(f"{finding.number} {finding.condition}"
-                                       for finding in findings))]
+                                       for finding in findings)), *apart]
     data: dict[str, Any] = {"dollars": None, "hunt": hunt.name,
                             "findings": [finding.number for finding in findings],
-                            "runs": runs, "old": args.old}
+                            "runs": runs, "old": args.old, **named}
     if planned.goes_on:
         sentence = f"go on with recheck {look.fmt_count(number)} of {hunt.name}, as it was begun"
         rows.append(look.Row("left", _n(runs, "run")))
@@ -2081,20 +2088,21 @@ def _recheck(call: _Call) -> int:
                        "gap_days": None if one.gap_days is None else float(_days(one.gap_days)),
                        "before": one.before, "now": one.now, "trace": one.trace,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
-    detail.append(look.Table(("", "condition", "verdict", "numbers"), tuple(table)))
+    detail += [look.Table(("", "condition", "verdict", "numbers"), tuple(table)), *apart]
     gaps = [one.gap_days for one in done if one.gap_days is not None]
     if gaps and old is None:
         detail.append(look.Row("gap", f"{_days(max(gaps))} days since the reference runs"))
     less = sum(one.phrase == "fails less" for one in done)
     failing = {"fails more"} | ({"too small to tell"} if args.strict else set())
-    code = EXIT_CHECK if args.check and any(one.phrase in failing for one in done) else EXIT_DONE
+    failed = any(one.phrase in failing for one in done) or bool(args.strict and not_rechecked)
+    code = EXIT_CHECK if args.check and failed else EXIT_DONE
     fail = "fails" if less == 1 else "fail"
     look.show(look.Result("rechecked", f"{look.fmt_count(less)} of {_n(len(done), 'finding')} "
                                        f"now {fail} less",
                           detail=tuple(detail),
                           nexts=tuple(_trace_line(call, one.trace) for one in done),
                           schema=_schema("recheck"),
-                          data={"hunt": hunt.name, "findings": listed, "old": args.old,
+                          data={"hunt": hunt.name, "findings": listed, **named, "old": args.old,
                                 "check": bool(args.check), "strict": bool(args.strict),
                                 "passed": code == EXIT_DONE,
                                 **_money_data(settings, hunt.budget())}))
