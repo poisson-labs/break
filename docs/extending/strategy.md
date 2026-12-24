@@ -49,7 +49,7 @@ itself:
 until it returns nothing new or the runs are spent.
 
 For `random` and for a strategy of your own, Break holds some runs back for the shrink stage,
-and the budget a strategy is shown has them taken out: `[confirm] candidates` × 2 × `[search]
+and the budget a strategy is shown has them taken out: `[confirm] candidates` × 3 × `[search]
 cases_per_condition` runs. A hunt whose `[search] runs` leaves no room for one condition past
 those and the control is refused before any run, naming the smallest `runs` that fits.
 

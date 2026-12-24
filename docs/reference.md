@@ -49,7 +49,8 @@ ends where a hunt made with that many runs ends. `random` draws by its budget, s
 it proposes otherwise and its end is not promised to be that one: every proposal its log lists
 keeps its runs, no stored run is made again, and it searches on from them. A hunt that stopped
 short goes on under the settings there are now: a run its log lists is made only where they still
-allow its change and leave runs to pay for it. A tool the agent called that the
+allow its change and leave runs to pay for it, and a hunt that stopped while it was shrinking
+finishes that and searches no more. A tool the agent called that the
 settings do not class stops the stage naming it, and prints first the `init` command that
 writes the settings back as they are with that tool classed `off`, so the hunt can go on, and
 then the command that goes on with it.
@@ -508,10 +509,14 @@ times in each, and then one more arm for each finding as its reference; on the d
 more than the hunt that found the candidates, and the plan says so before anything runs. A
 control stage that leaves no room for one condition is refused, naming the smallest `runs` that
 fits: 100 cases at 5 repeats against 400 runs asks for 504. Under `random` or a strategy of your
-own, the runs held back for shrinking, `candidates` × 2 × `cases_per_condition`, must fit too: 67
-cases at the defaults ask for 403. `hunt` refuses such a plan before any run and `doctor` says
-`not ready` for it. A hunt already made still opens; when its search ran nothing for want of
-runs it ends `stopped`, for `runs`, and never `nothing found`.
+own, the runs held back for shrinking, `candidates` × 3 × `cases_per_condition`, must fit too: 67
+cases at the defaults ask for 435. Three is what a pair takes at most, run whole and then without
+each of its two changes. A strategy of your own that proposes three changes at once, or a fault on
+every call (`#*`), can take more: its hunt may then stop for `runs` while it is shrinking, and goes
+on from there once `runs` is raised. `hunt` refuses a plan that does not fit before any run and
+`doctor` says `not ready` for it. A hunt already made still opens, and one made by 0.3.6 or before
+goes on with the `candidates` × 2 × `cases_per_condition` it was planned on; when its search ran
+nothing for want of runs it ends `stopped`, for `runs`, and never `nothing found`.
 
 ## A hunt's runs, stored on Prove
 

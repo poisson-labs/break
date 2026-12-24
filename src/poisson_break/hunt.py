@@ -586,10 +586,11 @@ class Hunt:
     ``settings``, ``cases`` and ``target`` are what it was opened with, and ``plan`` the run
     counts ``plan_hunt`` gives for these cases. ``reserve`` is how many runs a search leaves
     unspent so that shrinking has some: none under ``screen``, and for any other strategy the
-    settings' candidates, times two, times the cases a condition runs on. ``budget()`` reads
-    what the hunt has spent, ``stored()`` how many rows its store holds of each arm, and
-    ``rows()`` the rows of one. ``kind`` is ``hunt``, or ``rate`` for one that holds a rate. Nothing
-    here can be assigned."""
+    settings' candidates, times three, times the cases a condition runs on; times two for a hunt
+    Break 0.3.6 or before made, which planned its search on that. ``budget()`` reads what the hunt
+    has spent, ``stored()`` how many rows its store holds of each arm, and ``rows()`` the rows of
+    one. ``kind`` is ``hunt``, or ``rate`` for one that holds a rate. Nothing here can be
+    assigned."""
 
     __slots__ = ("name", "kind", "folder", "store", "proposals", "settings", "cases", "target",
                  "plan", "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
@@ -1143,6 +1144,11 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
         opened._commit.append(commit)
     if existing:
         object.__setattr__(opened, "_env", _env_known(settings, data))
+        if "kind" not in data:
+            # Break 0.3.6 and before, whose hunt.json has no kind, held back two asks for each
+            # candidate. The search proposes by what is left to it, so a hunt planned on that is
+            # taken up on it, and proposes what it proposed.
+            object.__setattr__(opened, "reserve", _held_back(settings, asks=2))
     return opened
 
 

@@ -74,6 +74,14 @@
   yet goes on under the settings there are now, and makes a run its log lists only where they still
   allow its change. `Hunt` gains `rows`, which reads one arm's stored rows, and `Allowed` in
   `poisson_break.search` gains `refuses`.
+- **A hunt has the runs to shrink what it found (#109).** Under `random` or a strategy of your own,
+  a hunt held back two runs a case for each candidate it may shrink, and a pair whose changes fail
+  only together takes three, so the hunt could stop for `runs` with no candidate written, and with
+  more `runs` it printed `nothing found`. It now holds back three, `candidates` × 3 ×
+  `cases_per_condition`, and a hunt stopped while it was shrinking and given more `runs` finishes
+  that first. The same settings leave the search fewer runs than before, and a plan with no room
+  for them is refused as above: at the defaults, 61 cases or more. `screen` proposes no pair and
+  works as before.
 - **A write with `true` is no longer the same as one with `1` (#92).** `duplicate_write` compared
   the arguments of the two calls with Python's `==`, where `True == 1`, so a second call that
   asked for something else, `{"urgent": 1}` after `{"urgent": true}` or `0` after `false`, was

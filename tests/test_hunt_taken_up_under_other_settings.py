@@ -12,6 +12,9 @@ Held after every one of them:
 - `nothing found` is never printed over a hunt whose store holds a condition that failed more than the control;
 - no stored run is made again, none is made under a change the settings now rule out, and none past `runs`;
 - taken up once more under the same settings, a hunt that ended makes no run and leaves every file as it was.
+
+And for shrinking: what a hunt holds back is enough to shrink a pair neither of whose changes fails alone, and a hunt
+stopped while shrinking and given more `runs` spends them on the shrinking.
 """
 
 from __future__ import annotations
@@ -50,7 +53,7 @@ MOVES = dict([
     _move("vary", "tools", ["timeout", "rate_limited"]), _move("vary", "tools", [*FAULTS, "empty"]),
     _move("vary", "max_call", 1), _move("vary", "max_call", 3),
 ])
-STAGES = ("control", "search", "finished", "confirmed")
+STAGES = ("control", "search", "shrink", "finished", "confirmed")
 
 
 class Edited(Folder):
@@ -128,10 +131,13 @@ def _ruled_out(condition: str, vary: Mapping[str, Any]) -> bool:
 
 
 @pytest.mark.parametrize(("strategy", "stage"), [
-    (strategy, stage) for strategy in ("screen", "random") for stage in STAGES])
+    # `screen` proposes single changes, and they need no shrinking
+    (strategy, stage) for strategy in ("screen", "random") for stage in STAGES if (strategy, stage) != ("screen", "shrink")])
 def test_taken_up_after_a_setting_moved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, strategy: str,
                                         stage: str) -> None:
-    made = _made(tmp_path, strategy, stage, monkeypatch)
+    # the agent `both` breaks on pairs alone, so that its hunt has something to shrink
+    keys = {"entry": BOTH, "tokens": [1, 1]} if stage == "shrink" else {}
+    made = _made(tmp_path, strategy, stage, monkeypatch, **keys)
     before = made.folder.stored()
     for number, (moved, tables) in enumerate(MOVES.items()):
         where = f"{strategy}, stopped in {stage}, then {moved}"
@@ -252,3 +258,80 @@ def test_what_a_refused_batch_held_is_tried_when_the_strategy_is_changed(tmp_pat
     again = screen.propose(seen(budget=4, proposals=(entry,)), 4, rng=None)[0]
     assert name(again.condition) == name(first.condition)
 
+
+# ---------------------------------------------------------------------------
+# shrinking
+# ---------------------------------------------------------------------------
+
+
+def both(cfg: Mapping[str, Any], seed: int) -> Any:
+    """An agent that gets by when one of its tools fails, and not when both do."""
+    from poisson_prove import Episode
+
+    from tests.commands_targets import FAILING, _note, check_policy, lookup_order
+
+    _note("both", cfg, seed)
+    failed = 0
+    for call in (lambda: lookup_order(str(cfg["id"])), lambda: check_policy("refunds")):
+        try:
+            call()
+        except Exception:
+            failed += 1
+    return Episode(outcome=FAILING if failed == 2 else "done", t=0.0, horizon=1.0,
+                   meta={"reply": "done", "ended": "returned"})
+
+
+BOTH = f"{__name__}:both"
+
+
+@pytest.mark.parametrize("candidates", [1, 2, 3])
+def test_what_is_held_back_shrinks_pairs_that_only_fail_together(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, candidates: int) -> None:
+    """Each such pair is asked about whole and then without either change. At every cap from the smallest the plan
+    takes, the hunt shrinks its candidates and ends."""
+    from poisson_break.settings import SettingsError, loads, plan_hunt
+
+    for runs in range(CONTROL + 2, 45):
+        folder = Edited(tmp_path / f"runs-{runs}", "random", monkeypatch, entry=BOTH, tokens=[1, 1])
+        folder.move({"search": {"runs": runs}, "confirm": {"candidates": candidates}})
+        try:
+            plan_hunt(loads((folder.root / "break.toml").read_text(encoding="utf-8")), cases=3)
+        except SettingsError:
+            continue
+        code, out = folder.new()
+        assert code == 0, f"{runs} runs, {candidates} candidates: {out}"
+
+
+def test_a_hunt_stopped_while_shrinking_and_given_more_runs_shrinks_first(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    made = _made(tmp_path, "random", "shrink", monkeypatch, entry=BOTH, tokens=[1, 1])
+    searched = made.folder.stored()["h-search"]
+    spent = made.folder.made()
+
+    made.folder.move({"search": {"runs": spent + 1}})
+    code, out = made.folder.again()
+    assert code == 3 and json.loads(out)["arm"] == "h-shrink", out
+    assert made.folder.made() == spent + 1
+
+    made.folder.move({"search": {"runs": 60}})
+    code, out = made.folder.again()
+    document = json.loads(out)
+    assert code == 0 and document["verdict"] == "found", out
+    assert made.folder.stored()["h-search"] == searched, "the runs it was given went to new searching"
+    assert len(document["candidates"]) == 2
+
+
+def test_one_run_of_two_candidates_shrinking_is_counted_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two pairs that shrink to the same change ask about it on the same cases, and the second time it is not run
+    again: the candidate's line counts the runs there are."""
+    for runs in (32, 40, 50, 60):
+        folder = Edited(tmp_path / f"runs-{runs}", "random", monkeypatch)
+        folder.move({"search": {"runs": runs}, "confirm": {"candidates": 6}})
+        code, out = folder.new()
+        if code != 0:
+            continue
+        stored = folder.stored()
+        for one in json.loads(out)["candidates"]:
+            rows = [row for row in stored.get("h-shrink", ()) if row[1] == one["condition"]] or \
+                   [row for row in stored["h-search"] if row[1] == one["condition"]]
+            assert one["runs"] == len(rows), f"{runs} runs, {one}"

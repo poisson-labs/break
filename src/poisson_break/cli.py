@@ -1077,7 +1077,9 @@ def _hunt(call: _Call) -> int:
                       "search can at best find failures about twice as fast as chance here, "
                       "and those failures are the first thing to fix")
         arm = "search"
-        over = kept is not None
+        # A hunt that has begun to shrink has ended its search, whatever the settings say now:
+        # the runs it is given since are for the shrinking.
+        over = kept is not None or "shrink" in hunt.stored()
         seen = _search(hunt, settings, None if over else strategy, summary, plan, search_rows,
                        ended=kept is not None)
         arm = "shrink"
