@@ -64,6 +64,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import importlib
+import importlib.metadata
 import inspect
 import json
 import math
@@ -83,7 +84,6 @@ from types import FrameType, MappingProxyType, TracebackType
 from typing import Any, Final
 
 from poisson_prove import Episode
-from poisson_prove import __version__ as _prove_version
 from poisson_prove.executor import plan as _plan_run
 from poisson_prove.sampler import SweepSpec
 from poisson_prove.store import EpisodeRecord, RunManifest, Store, StoreError, config_hash
@@ -2569,7 +2569,7 @@ def _end_rate(rate: Rate) -> None:
                if outcome is not None]
     said = _distribution.statement(sum(failed for _, _, failed in counted), len(counted),
                                    len(rows) - len(counted), rate.draws)
-    result = {**said, "prove": _prove_version,
+    result = {**said, "prove": importlib.metadata.version("poisson-prove"),
               "sentence": _distribution.sentence(said, rate.mix, cases=rate.cases),
               "counts": _rate_counts(rate, run_id, counted)}
     about = json.loads((rate.folder / _RATE_FILE).read_text(encoding="utf-8"))

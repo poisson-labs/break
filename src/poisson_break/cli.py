@@ -308,9 +308,7 @@ def _init_left_out(flag: str) -> str:
         return "left out, it is asked, and --yes takes cases.jsonl"
     table, key = INIT_FLAGS[flag].split(".")
     value = getattr(getattr(_init_defaults(), table), key)
-    if flag == "--draws":
-        shown = str(DEFAULT_DRAWS)
-    elif value is None or value == ():
+    if value is None or value == ():
         shown = "none"
     elif isinstance(value, tuple):
         shown = ", ".join(str(one) for one in value)
@@ -321,6 +319,7 @@ def _init_left_out(flag: str) -> str:
     said = {"--outcomes": "; none means no outcome counts as a failure",
             "--own-check": "; none means no check of your own",
             "--mix": "; none means Break's own stress mix",
+            "--draws": f"; a rate then makes {DEFAULT_DRAWS} runs",
             "--vary-tools": ", or none where the way in cannot reach tool calls",
             "--vary-conversation": ", or every move where a case has turns and the way in can "
                                    "reach the conversation"}.get(flag, "")

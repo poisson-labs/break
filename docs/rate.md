@@ -78,6 +78,9 @@ the plan. Then the result:
 - **The lines under it count the runs by what was drawn.** `the change landed in` counts the runs
   the change really reached: a timeout on a tool the agent never called changes nothing, and that
   run counts as the ordinary run it was.
+- **`failures` says how the failed runs failed,** by the names Break uses everywhere. `failed` is an
+  outcome you listed under `[fails] outcomes`; `crashed`, `ran_out` and the others are Break's own
+  checks.
 
 Here every failure came with a change, and with nothing wrong the desk never failed.
 
