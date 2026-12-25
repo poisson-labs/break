@@ -738,6 +738,7 @@ these. Each refusal is a `HuntError` of one line:
 | `h.none_counted(arm)` | whether the arm holds runs and none of them was counted |
 | `h.budget().no_token_count` | how many stored runs gave no token count and are priced by an estimate |
 | `check_loads(settings, capabilities)` | nothing, or the refusal of a check of your own or a stand-in that a run could not use |
+| `check_changes(settings, capabilities)` | nothing, or the refusal of settings that let a hunt change nothing |
 | `check_control(h)` | nothing, or `NotAsMade` where the control was made with other repeats than the settings ask for now |
 | `check_counted(h, arm)` | nothing, or `HuntStopped` where the arm holds runs and none of them was counted |
 | `refuse_a_rate(settings, name)` | nothing, or `HoldsARate`, whose `name` is the rate's, where that folder holds a rate |
