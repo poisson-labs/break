@@ -32,7 +32,7 @@ With uv, the install line is `uv pip install poisson-break`.
 - Break opens no connection of its own and sends nothing anywhere.
 - Break's own checks use no model: a failure is something the agent did that code can see.
 - Python 3.11 or later, on macOS and Linux. `confirm` and `recheck` need Poisson Trace, which
-  installs with Break on every Python Break runs on, 3.14 included. MIT licensed. Version 0.3.7
+  installs with Break on every Python Break runs on, 3.14 included. MIT licensed. Version 0.3.8
   is an alpha.
 
 `init --example desk` writes a small help desk into the folder: an agent with two tools and a
@@ -306,7 +306,7 @@ Prove store. Installing Break installs Prove and Trace with it. Break does not n
 
 ## Status
 
-This is version 0.3.7, an alpha. It has one way in, `rollout`: an agent Break can call as a
+This is version 0.3.8, an alpha. It has one way in, `rollout`: an agent Break can call as a
 Python function. It changes tool behaviour (ten faults) and the request (five operators), and
 searches with two strategies that do not learn. Adapters for agent frameworks and MCP servers,
 changes to the conversation and to the model's own calls, and a search that learns are not in
