@@ -245,6 +245,17 @@ def test_without_a_terminal_and_without_yes_the_plan_is_shown_and_refused(findin
     assert recheck_runs(finding) == arms
 
 
+def test_a_recheck_begun_the_other_way_is_refused_before_its_plan(tmp_path: Path) -> None:
+    """It stopped short without the old agent, so it is not finished with it."""
+    from tests.commands_hunts import stopped_recheck
+
+    proj = stopped_recheck(tmp_path)
+    for words in (("--yes",), ("--dry-run",)):
+        ran = cli(proj, "recheck", *words, "--old", "tests.commands_targets:old_desk")
+        assert (ran.exit, ran.out) == (CODES["refused"], ""), ran
+        assert len(errors(ran)) == 1 and "stopped short" in errors(ran)[0], ran
+
+
 def test_trace_missing_is_one_line_before_any_run(finding: Project, tmp_path: Path) -> None:
     arms = recheck_runs(finding)
     ran = cli(finding, "recheck", "--yes", **stand_in(finding, tmp_path, BREAK_TEST_TRACE_MISSING="1"))

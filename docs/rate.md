@@ -81,6 +81,8 @@ the plan. Then the result:
 - **`failures` says how the failed runs failed.** `failed` is an outcome you listed under `[fails]
   outcomes`. The other words, `crashed` and `ran_out` among them, are in
   [How Break decides a run failed](reference.md#how-break-decides-a-run-failed).
+- **`spent` is there when `[limits]` holds prices.** It is every run the rate made and what they
+  cost, as in `200 runs ($0.52)`, with the runs that gave no token count said beside it.
 
 Here every failure came with a change, and with nothing wrong the desk never failed.
 

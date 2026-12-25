@@ -567,6 +567,9 @@ def _allowing(*, faults: Any = ("error", "lost_reply"), inputs: Any = ("typos",)
     "tool:a#1=lost_reply",              # on a read, where a session refuses it
     "tool:a~0.5=lost_reply",
     "tool:a#4=error",                   # past max_call
+    "tool:a#4-6=error",                 # a range that starts past it
+    "tool:a#1-4=error",                 # and one that ends past it
+    "tool:w#1=error + tool:a#2-9=error",
     "input:reordered",                  # an operator the user turned off
     "tool:w#1=error + tool:a#1=timeout",  # one of a pair is enough
     "tool:a#1=error + tool:w#1=timeout",  # whichever comes first
@@ -591,6 +594,21 @@ def test_the_refusal_names_the_change(text: str) -> None:
     assert "\n" not in said
 
 
+def test_the_refusal_of_a_range_says_which_call_is_past_max_call() -> None:
+    result = stage(Fixed([proposal("tool:a#1-4=error")]), _allowing())
+    assert "call 4 is past the settings' max_call of 3" in str(result.stopped)
+
+
+def test_a_range_past_max_call_that_the_log_says_was_run_is_taken_up(tmp_path: Path) -> None:
+    """An earlier version ran it. The same stage taken up again proposes it again, and goes on from there."""
+    path = tmp_path / "proposals.jsonl"
+    stage(Fixed([proposal("tool:a#1-4=error")]), _allowing(max_call=4), log=path)
+    held = path.read_text(encoding="utf-8")
+    result = stage(Fixed([proposal("tool:a#1-4=error")], [proposal("tool:a#2=error")]), _allowing(), log=path)
+    assert (result.stopped, by_state(result, "run")) == (None, ["tool:a#1-4=error", "tool:a#2=error"])
+    assert path.read_text(encoding="utf-8").startswith(held)
+
+
 def test_an_env_value_the_settings_do_not_list_is_refused() -> None:
     run = Scripted()
     result = stage(Fixed([proposal("env:inventory=empty", env=ENV)]), _allowing(env={"inventory": ("full",)}), run=run)
@@ -602,6 +620,7 @@ def test_an_env_value_the_settings_do_not_list_is_refused() -> None:
     "tool:a#1=error",
     "tool:a#2=error",                   # within max_call, never seen by the control: allowed
     "tool:a#3=error",
+    "tool:a#1-3=error",                 # a range that ends at max_call
     "tool:a~0.5=error",                 # a rate stays open to a strategy from outside
     "tool:a#*=error",                   # and so does every call
     "tool:w#1=lost_reply",              # safe to repeat
@@ -849,7 +868,7 @@ def test_a_dropped_or_refused_entry_is_on_disk_when_the_stage_stops(tmp_path: Pa
     assert [(text_of(e.condition), e.state) for e in search().read_log(path)] == [(A1, "refused"), (B1, "refused")]
 
 
-@pytest.mark.parametrize("bad", [None, "0.5", math.nan, math.inf, 2.0, True], ids=repr)
+@pytest.mark.parametrize("bad", [None, "0.5", math.nan, math.inf, 2.0, True, pytest.param(10 ** 5000, id="a whole number")], ids=repr)
 def test_a_refused_probability_of_any_kind_does_not_break_the_file(tmp_path: Path, bad: Any) -> None:
     """The strangest thing a strategy hands back has to be readable afterwards, or the hunt's record of why it stopped is lost."""
     path = tmp_path / "proposals.jsonl"

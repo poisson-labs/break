@@ -1,15 +1,14 @@
 """The command on `Hunt.stored()`: it asks the runs module what the store holds, and opens nothing of the store itself.
 
-The command reads whether the control is finished (`confirm`, `findings`, `recheck`) and how much a stopped recheck
-has left through `Hunt.stored()` (`tests/test_hunt_stored.py`), so
-that BK8.8's store-wide check (`test_commands_read_stages.py`, `fb0bf64`) holds on a build. Held two ways here:
+The command reads whether the control is finished (`confirm`, `findings`, `recheck`) through `Hunt.stored()`
+(`tests/test_hunt_stored.py`), and what a recheck has to run from the confirm module's `planned_recheck`, so that BK8.8's store-wide check (`test_commands_read_stages.py`, `fb0bf64`) holds on a build. Held two ways here:
 
 - **What the command opens**, watched by an audit hook in its child: in six states across the three verbs no frame
   of the command opens anything in the hunt's store folder, while the library's frames do (the hook's control).
 - **A stand-in for `Hunt.stored`**, giving an answer the store could not: a control one run short is a control not
-  finished, for `confirm` (refused before any plan) and for the `findings` listing (no control heading); a recheck arm
-  the store does not hold makes the plan the resume of that recheck, its runs left counted from the stand-in's numbers,
-  beside the old agent when an `-old` arm is there.
+  finished, for `confirm` (refused before any plan) and for the `findings` listing (no control heading).
+- **A stand-in for `planned_recheck`**, whose answer the store could not give either: a recheck that was begun makes the
+  plan the resume of it, with the runs left that the stand-in says, whether or not the old agent is beside it.
 """
 
 from __future__ import annotations
@@ -117,23 +116,34 @@ def _changed(found):
     return {**found, "control": found["control"] - 1}
 '''
 
-#: A first recheck begun, ten runs into finding 1's 44, that the store does not hold.
-RECHECK_BEGUN = _WRAPPED + '''
+_PLANNED = '''
+import dataclasses as _dataclasses
+import poisson_break.confirm as _confirm
 
-def _changed(found):
-    return {**found, "recheck-1-1": 10}
+_real_planned = _confirm.planned_recheck
+
+
+def planned_recheck(hunt, **said):
+    _log(name="planned", hunt=hunt.name)
+    return _dataclasses.replace(_real_planned(hunt, **said), goes_on=True, **_changed)
+
+
+_confirm.planned_recheck = planned_recheck
+'''
+
+#: A first recheck begun, ten runs into finding 1's 44, that the store does not hold.
+RECHECK_BEGUN = _PLANNED + '''
+_changed = {"runs": 34}
 '''
 
 #: The same recheck begun beside the old agent, whose arm holds five.
-RECHECK_BEGUN_WITH_OLD = _WRAPPED + '''
-
-def _changed(found):
-    return {**found, "recheck-1-1": 10, "recheck-1-1-old": 5}
+RECHECK_BEGUN_WITH_OLD = _PLANNED + '''
+_changed = {"runs": 73, "beside_old": True}
 '''
 
 
-def _asked(env: dict[str, str]) -> None:
-    assert any(call["name"] == "stored" and call["hunt"] == "desk-1" for call in spied(env)), spied(env)
+def _asked(env: dict[str, str], name: str = "stored") -> None:
+    assert any(call["name"] == name and call["hunt"] == "desk-1" for call in spied(env)), spied(env)
 
 
 def test_the_control_without_a_stand_in(finished: Project) -> None:
@@ -182,5 +192,5 @@ def test_a_recheck_the_stand_in_says_was_begun_is_the_plan(finished: Project, tm
     plan = plan_text(ran)
     assert holds_number(plan, left), plan
     assert not holds_number(plan, "44"), plan
-    _asked(env)
+    _asked(env, "planned")
     assert _unspent(finished) == before

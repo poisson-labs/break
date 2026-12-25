@@ -201,7 +201,7 @@ def load(path: str | os.PathLike[str], *, allowed: Allowed, file: str | None = N
     the settings write it, and the path itself when none is given. A file that is not there, cannot
     be read or is not text in UTF-8 is refused with ``MixError`` too."""
     try:
-        text, _ = _file_text(path, "mix file")
+        text, _ = _file_text(path, "mix file", plain=False)
     except SettingsError as wrong:
         raise MixError(str(wrong)) from None
     except ValueError:

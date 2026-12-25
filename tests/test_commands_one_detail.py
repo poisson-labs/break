@@ -220,3 +220,27 @@ def test_a_recheck_with_one_run_left_says_so_in_its_row_and_its_estimate(tmp_pat
     plan = result_of(ran, "plan")
     assert one(row(plan, "left"), "run"), plan
     assert one(row(plan, "estimate"), "run"), plan
+
+
+# ---------------------------------------------------------------------------
+# what the runs cost
+# ---------------------------------------------------------------------------
+
+
+def test_confirm_and_recheck_print_what_the_hunt_s_runs_cost_where_prices_are_set(tmp_path: Path) -> None:
+    """Every run the hunt has stored, at $0.001 each: the total `--json` gives as `dollars`."""
+    proj = project(tmp_path / "priced", hunts.PRICED, confirm={"repeats": 4}, search={"control_repeats": 3, "runs": 400},
+                   limits={"dollars": 100.0, **hunts.PRICES})
+    prepared(proj, hunts.MIXED_CANDIDATES)
+    for verb, name in (("confirm", "confirmed"), ("confirm", "confirmed"), ("recheck", "rechecked")):
+        ran = cli(proj, verb, "--yes")
+        made = sum(hunts.stored_counts(proj).values())
+        assert " ".join(row(result_of(ran, name), "spent").split()) == \
+            f"spent {made} runs (${made / 1000:.2f}), the whole hunt's", ran
+    assert json_document(cli(proj, "confirm", "--yes", "--json"))["dollars"] == pytest.approx(made / 1000)
+
+
+def test_without_prices_confirm_and_recheck_say_nothing_of_a_cost(tmp_path: Path) -> None:
+    proj = hunts.finished(tmp_path)
+    for verb in ("confirm", "recheck"):
+        assert not [line for line in said(cli(proj, verb, "--yes")) if line.split()[0] == "spent"]

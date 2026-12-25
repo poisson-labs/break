@@ -102,7 +102,7 @@ from poisson_break.hunt import (
     open_hunt,
     run_arm,
 )
-from poisson_break.reapply import _RUN_NAME, _leads_outside
+from poisson_break.reapply import _RUN_NAME
 from poisson_break.settings import Settings, _key_text, _quoted, plan_confirm
 
 __all__ = [
@@ -127,6 +127,8 @@ __all__ = [
     "Replayed",
     "recheck",
     "Rechecked",
+    "planned_recheck",
+    "PlannedRecheck",
     "ask_trace",
     "trace_installed",
 ]
@@ -812,7 +814,7 @@ def write_candidates(hunt: Hunt, conditions: Iterable[Condition | str]) -> None:
 def _candidate_names(hunt: Hunt) -> tuple[str, ...]:
     path = hunt.folder / _CANDIDATES_FILE
     try:
-        text = path.read_text(encoding="utf-8")
+        text = records.plain_file(path).read_text(encoding="utf-8")
     except FileNotFoundError:
         raise ConfirmError(f'the hunt "{hunt.name}" has no candidates to confirm: a hunt writes '
                            f"them to its {_CANDIDATES_FILE}", reason="no candidates") from None
@@ -828,7 +830,7 @@ def _candidate_names(hunt: Hunt) -> tuple[str, ...]:
             if entry["number"] != number:
                 raise ValueError(entry["number"])
             names.append(_canonical(hunt, entry["condition"]))
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         raise ConfirmError(f'the candidates of the hunt "{hunt.name}" could not be read from '
                            f"its {_CANDIDATES_FILE}", reason="no candidates") from None
     if not names:
@@ -917,7 +919,7 @@ def _read_stages(hunt: Hunt) -> list[_Stage]:
     """The confirm stages the hunt has on disk, in order; none for a hunt with no file."""
     path = hunt.folder / _CONFIRM_FILE
     try:
-        text = path.read_text(encoding="utf-8")
+        text = records.plain_file(path).read_text(encoding="utf-8")
     except FileNotFoundError:
         return []
     except (OSError, ValueError):
@@ -998,7 +1000,8 @@ def _need_control(hunt: Hunt, stored: _Stored) -> None:
     hunt's file and its store, with nothing run."""
     run_id = f"{hunt.name}-control"
     try:
-        about = json.loads((hunt.folder / _HUNT_FILE).read_text(encoding="utf-8"))
+        about = json.loads(records.plain_file(hunt.folder / _HUNT_FILE).read_text(
+            encoding="utf-8"))
         line = about["arms"].get(run_id)
         cells = None if line is None else len(line["cases"]) * int(line["repeats"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -1424,7 +1427,7 @@ def write_finding(hunt: Hunt, finding: Finding) -> Path:
 def _read_finding_file(hunt: Hunt, number: int) -> Finding:
     path = _finding_path(hunt, number)
     try:
-        text = path.read_text(encoding="utf-8")
+        text = records.plain_file(path).read_text(encoding="utf-8")
     except FileNotFoundError:
         raise ConfirmError(f'the hunt "{hunt.name}" has no finding {number}',
                            reason="unknown finding") from None
@@ -1551,7 +1554,7 @@ def reference(hunt: Hunt, *,
 
 def _inside(hunt: Hunt, finding: Finding, run: str) -> None:
     """Refuse a finding whose run in the store is not in the hunt's folder."""
-    if _leads_outside(hunt.folder, hunt.store, run):
+    if records.leads_outside(hunt.folder, hunt.store, run):
         raise ConfirmError(f"finding {finding.number} cannot be run again: the store of the hunt "
                            f'"{hunt.name}" leads outside the hunt\'s folder',
                            reason="unknown finding")
@@ -1620,11 +1623,109 @@ def _rechecks(hunt: Hunt, stored: _Stored) -> dict[int, set[str]]:
     return found
 
 
+@dataclass(frozen=True, kw_only=True)
+class PlannedRecheck:
+    """What a recheck would do with the hunt as it is: its ``number``; whether it finishes the
+    one that stopped short (``goes_on``) or begins another; whether the old agent runs beside
+    the new one (``beside_old``); the ``findings`` it runs; ``left_out``, each finding it cannot
+    compare, with why; and the ``runs`` it has to make."""
+
+    number: int
+    goes_on: bool
+    beside_old: bool
+    findings: tuple[Finding, ...]
+    left_out: tuple[tuple[Finding, str], ...]
+    runs: int
+
+    def sides(self, finding: Finding) -> tuple[str, ...]:
+        """A finding's arms by their own words, in the order they are run."""
+        now = f"recheck-{self.number}-{finding.number}"
+        return (f"{now}-old", now) if self.beside_old else (now,)
+
+    def nothing_shared(self, hunt: Hunt, finding: Finding) -> str:
+        """Why ``recheck`` handed back nothing for a finding whose arms it ran."""
+        now = f"{hunt.name}-{self.sides(finding)[-1]}"
+        before = f"{now}-old" if self.beside_old else finding.reference
+        return f"no case has a counted run in both {before} and {now}"
+
+
+def planned_recheck(hunt: Hunt, *, beside_old: bool = False) -> PlannedRecheck:
+    """What ``recheck`` would do now, worked out as it works it out, for a plan shown before it.
+    Nothing is run and nothing is written. Refused, with the reason ``unfinished``, wherever
+    ``recheck`` is for what the hunt has stored."""
+    hunt = _of(hunt)
+    return _plan_recheck(hunt, _Stored(hunt), _written(hunt), beside_old)
+
+
+def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
+                  beside_old: bool) -> PlannedRecheck:
+    for finding in findings:
+        _inside(hunt, finding, finding.reference)
+    sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
+    left_out = tuple(
+        (finding, f"none of the {_plural(sizes[finding.number], 'run')} of {finding.reference} "
+                  "was counted")
+        for finding in findings if stored.holds(finding.reference, sizes[finding.number])
+        and hunt.none_counted(_word(hunt, finding.reference)))
+    dead = {finding.number for finding, _ in left_out}
+    if dead and len(dead) == len(findings) and not beside_old:
+        first, why = left_out[0]
+        raise ConfirmError(f"no finding can be compared with the agent as it was: for finding "
+                           f"{first.number}, {why}. Recheck with the old agent side by side",
+                           reason="unfinished")
+
+    def plan(number: int, beside: bool, goes_on: bool) -> PlannedRecheck:
+        ran = tuple(one for one in findings if beside or one.number not in dead)
+        made = PlannedRecheck(number=number, goes_on=goes_on, beside_old=beside, findings=ran,
+                        left_out=() if beside else left_out, runs=0)
+        return replace(made, runs=sum(
+            max(sizes[one.number] - stored.count(f"{hunt.name}-{word}"), 0)
+            for one in ran for word in made.sides(one)))
+
+    held = _rechecks(hunt, stored)
+    number = max(held, default=0)
+    words = held.get(number, ())
+    last = plan(number, any(word.endswith("-old") for word in words), True)
+    # The findings a stored recheck was begun for: those whose reference arm was made before
+    # its first arm was. A finding confirmed since is not part of it, so a recheck that was
+    # finished stays finished when a later confirm stage adds a finding.
+    began = min((when for when in (stored.made(f"{hunt.name}-{word}") for word in words)
+                 if when is not None), default=None)
+    its_arms = [(word, sizes[one.number]) for one in last.findings
+                if began is not None and (stored.made(one.reference) or began) <= began
+                for word in last.sides(one)]
+    full = [word for word, cells in its_arms if stored.holds(f"{hunt.name}-{word}", cells)]
+    # A recheck that stopped at an arm with none of its runs counted is over: that arm is full.
+    if len(full) < len(its_arms) and not any(hunt.none_counted(word) for word in full):
+        if last.beside_old != beside_old:
+            raise ConfirmError(
+                f'recheck {number} of the hunt "{hunt.name}" stopped short, and was begun '
+                + ("with the old agent beside the new one: give the old agent again to finish it"
+                   if last.beside_old else
+                   "without the old agent: finish it as it was begun before one side by side"),
+                reason="unfinished")
+        planned = last
+    else:
+        planned = plan(number + 1, beside_old, False)
+    if not beside_old:
+        short = [one.number for one in findings
+                 if not stored.holds(one.reference, sizes[one.number])]
+        if short:
+            raise ConfirmError(
+                f"the reference run of finding {short[0]} has runs missing, and the agent as "
+                "it is now cannot finish it: finish it on the agent the finding was confirmed "
+                "on, or recheck with the old agent side by side", reason="unfinished")
+    return planned
+
+
 def recheck(hunt: Hunt, *, old: Target | None = None,
             on_progress: Callable[[int, int], None] | None = None) -> list[Rechecked]:
     """Recheck every finding the hunt has written on the agent as it is now: the hunt opened
     with the agent changed. Hands back one ``Rechecked`` for each finding, in their order, and
-    none for a hunt with no finding.
+    none for a hunt with no finding. Without ``old``, a finding whose reference arm ended with
+    none of its runs counted has nothing to be compared with: it is left out, with no run made
+    for it. One left with no case that has a counted run in both arms once they ran is left out
+    too, and where that is every finding it is refused with the reason ``trace answer``.
 
     Each finding's condition is run over the cases and repeats of its reference arm, in the arm
     ``recheck-<n>-<finding>``, where ``n`` is one above the highest recheck stored; a recheck
@@ -1647,7 +1748,8 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     schema; and,
     with the reason ``unfinished``, a recheck that stopped short and was begun the other way
     (with ``old`` and now without, or without and now with), and, without ``old``, a finding
-    whose reference arm has runs missing, which only the agent as it was can run. ``trace
+    whose reference arm has runs missing, which only the agent as it was can run, and a hunt
+    none of whose findings can be compared. ``trace
     answer`` comes after the arms ran, which are kept."""
     hunt = _of(hunt)
     _check_progress(on_progress)
@@ -1655,57 +1757,19 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     findings = _written(hunt)
     if not findings:
         return []
-    for finding in findings:
-        _inside(hunt, finding, finding.reference)
-    sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
-
-    held = _rechecks(hunt, stored)
-    number = max(held, default=0)
     side_by_side = old is not None
-    begun_with_old = any(word.endswith("-old") for word in held.get(number, ()))
-    words = {finding.number: f"recheck-{number}-{finding.number}" for finding in findings}
-    # The findings a stored recheck was begun for: those whose reference arm was made before
-    # its first arm was. A finding confirmed since is not part of it, so a recheck that was
-    # finished stays finished when a later confirm stage adds a finding.
-    began = min((when for when in (stored.made(f"{hunt.name}-{word}")
-                                   for word in held.get(number, ())) if when is not None),
-                default=None)
-    its_own = [one for one in findings
-               if began is not None and (stored.made(one.reference) or began) <= began]
-    its_arms = [(f"{words[one.number]}{side}", sizes[one.number]) for one in its_own
-                for side in (("-old", "") if begun_with_old else ("",))]
-    full = [word for word, cells in its_arms if stored.holds(f"{hunt.name}-{word}", cells)]
-    # A recheck that stopped at an arm with none of its runs counted is over: that arm is full.
-    unfinished = len(full) < len(its_arms) and not any(hunt.none_counted(word) for word in full)
-    if unfinished and begun_with_old != side_by_side:
-        raise ConfirmError(
-            f'recheck {number} of the hunt "{hunt.name}" stopped short, and was begun '
-            + ("with the old agent beside the new one: give the old agent again to finish it"
-               if begun_with_old else
-               "without the old agent: finish it as it was begun before one side by side"),
-            reason="unfinished")
-    if not unfinished:
-        number += 1
-        words = {finding.number: f"recheck-{number}-{finding.number}" for finding in findings}
-    if not side_by_side:
-        short = [one.number for one in findings if not stored.holds(one.reference,
-                                                                    sizes[one.number])]
-        if short:
-            raise ConfirmError(
-                f"the reference run of finding {short[0]} has runs missing, and the agent as "
-                "it is now cannot finish it: finish it on the agent the finding was confirmed "
-                "on, or recheck with the old agent side by side", reason="unfinished")
+    planned = _plan_recheck(hunt, stored, findings, side_by_side)
+    sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
+    findings = list(planned.findings)
     _check_trace(hunt)
 
     old_hunt = None if old is None else open_hunt(
         hunt.settings, target=old, cases=hunt.cases, name=hunt.name, existing=True)
     progress = _Progress(on_progress)
-    progress.total = sum(sizes.values()) * (2 if side_by_side else 1)
+    progress.total = sum(sizes[one.number] * len(planned.sides(one)) for one in findings)
     for finding in findings:
-        sides = [(hunt, words[finding.number])]
-        if old_hunt is not None:
-            sides.insert(0, (old_hunt, f"{words[finding.number]}-old"))
-        for side, word in sides:
+        for word in planned.sides(finding):
+            side = old_hunt if old_hunt is not None and word.endswith("-old") else hunt
             run_arm(side, word, finding.cases, finding.condition, repeats=finding.repeats,
                     on_progress=progress.arm(sizes[finding.number]))
             check_counted(side, word)
@@ -1713,13 +1777,19 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     settings = hunt.settings.confirm
     asked: list[tuple[Finding, str, str, Mapping[str, Any]]] = []
     for finding in findings:
-        now = f"{hunt.name}-{words[finding.number]}"
+        now = f"{hunt.name}-{planned.sides(finding)[-1]}"
         before = f"{now}-old" if side_by_side else finding.reference
         doc = ask_trace(hunt.store, before, now, max_difference=settings.max_difference,
                         folder=hunt.folder)
-        if doc is None:
+        if doc is not None:
+            asked.append((finding, before, now, doc))
+        elif len(stored.no_outcome((before, now), finding.cases)) < len(finding.cases):
+            # Trace refused while there are cases with an outcome in both arms.
             raise _no_answer(_REFUSED, before, now)
-        asked.append((finding, before, now, doc))
+    if not asked:
+        raise ConfirmError(f"no finding could be compared: for finding {findings[0].number}, "
+                           f"{planned.nothing_shared(hunt, findings[0])}. The runs are kept",
+                           reason="trace answer")
 
     adjusted = _adjusted([doc for _, _, _, doc in asked], settings.q)
     rechecked: list[Rechecked] = []

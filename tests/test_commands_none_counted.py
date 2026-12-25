@@ -307,6 +307,135 @@ def test_after_the_tenth_rule_an_arm_the_hunt_can_do_without_names_its_own_comma
     assert (after.code, after.verdict.split("  ")[0]) == (0, f"{command}ed"), after
 
 
+def _dead_reference(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+                    *, both: bool = False) -> Desk:
+    """Two findings confirmed; no run of the first one's reference arm was counted, nor, with `both`, of the other's."""
+    desk = Desk(tmp_path, monkeypatch, capsys, **TWO)
+    assert desk("hunt", "--name", "h").code == 0
+    _is_the_stop(desk("confirm", broken=(28, 36)), "reference-1", 9)
+    again = desk("confirm", "--hunt", "h", broken=(1, 9) if both else None)
+    assert (again.code, again.runs) == (3 if both else 0, 9), again
+    return desk
+
+
+def _printed(said: Said) -> dict[str, Any]:
+    """The last document of a command run with `--json`."""
+    document: dict[str, Any] = json.JSONDecoder().raw_decode(said.out[said.out.rindex('{\n  "schema"'):])[0]
+    return document
+
+
+def test_a_finding_whose_reference_has_no_run_counted_is_named_and_the_others_are_rechecked(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    desk = _dead_reference(tmp_path, monkeypatch, capsys)
+    why = "none of the 9 runs of h-reference-1 was counted"
+    (first, second) = ("tool:lookup_order#1=timeout", "tool:lookup_order#1=error")
+    for number in ("1", "2"):  # a finished recheck is followed by a new one, as ever
+        said = desk("recheck")
+        assert (said.code, said.runs) == (0, 9), said
+        plan, result = said.out.split("\nrechecked  ")
+        assert f"findings       2 {second}" in plan and "recheck 1 finding on" in plan, plan
+        for part in (plan, result):
+            assert " ".join(f"not rechecked  1 {first}: {why}".split()) in " ".join(part.split()), part
+        assert f"h-recheck-{number}-2 " in result and f"h-recheck-{number}-1 " not in result, result
+
+    left = [{"number": 1, "condition": first, "why": why}]
+    planned = _printed(desk("recheck", "--dry-run", "--json", yes=False))
+    assert (planned["findings"], planned["runs"], planned["not_rechecked"]) == ([2], 9, left)
+    document = _printed(desk("recheck", "--json"))
+    assert ([one["number"] for one in document["findings"]], document["not_rechecked"]) == ([2], left)
+
+
+def test_strict_does_not_pass_a_finding_it_could_not_recheck(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """`--check` fails on a finding that fails more, and `--strict` on one it cannot tell about."""
+    desk = _dead_reference(tmp_path, monkeypatch, capsys)
+    monkeypatch.setenv("BREAK_TEST_MENDED", "1")
+    assert desk("recheck", "--check").code == 0
+    assert desk("recheck", "--check", "--strict").code == 4
+
+
+def test_a_recheck_beside_the_old_agent_needs_no_reference_run(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    said = _dead_reference(tmp_path, monkeypatch, capsys)("recheck", *OLD)
+    assert (said.code, said.runs) == (0, 36) and "of 2 findings" in said.verdict, said
+    assert "not rechecked" not in said.out
+
+
+def test_a_recheck_with_nothing_it_can_compare_is_refused_before_any_run(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    from poisson_break.confirm import ConfirmError, recheck
+    from tests.commands_support import opened
+
+    desk = _dead_reference(tmp_path, monkeypatch, capsys, both=True)
+    for words in ((), ("--dry-run",)):
+        assert desk("recheck", *words)[0::2] == (1, 0)
+    with pytest.raises(ConfirmError, match="none of the 9 runs of h-reference-1 was counted") as refused:
+        recheck(opened(desk.made, "h"))
+    assert refused.value.reason == "unfinished"
+    assert desk("recheck", *OLD).code == 0
+
+
+def test_a_recheck_with_a_reference_run_missing_is_refused_before_its_plan(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """The confirm stopped at the first finding's reference runs, before it made the second's."""
+    desk = Desk(tmp_path, monkeypatch, capsys, **TWO)
+    assert desk("hunt", "--name", "h").code == 0
+    assert desk("confirm", broken=(28, 36)).code == 3
+    for words in ((), ("--dry-run",)):
+        said = desk("recheck", *words)
+        assert (said.code, said.runs, said.out) == (1, 0, ""), said
+    assert desk("recheck", *OLD).code == 0
+
+
+@pytest.mark.parametrize(("then", "now"), [((29, 36), (1, 8)), ((28, 35), (2, 9))], ids=["the last case now", "the first case now"])
+def test_a_finding_that_shares_no_counted_case_with_its_reference_is_named_and_the_others_are_shown(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        then: tuple[int, int], now: tuple[int, int]) -> None:
+    desk = Desk(tmp_path, monkeypatch, capsys, **TWO)
+    assert desk("hunt", "--name", "h").code == 0
+    assert desk("confirm", broken=then).code == 0
+    said = desk("recheck", broken=now)
+    why = "no case has a counted run in both h-reference-1 and h-recheck-1-1"
+    first = "tool:lookup_order#1=timeout"
+    assert (said.code, said.runs) == (0, 18) and "of 1 finding " in said.verdict, said
+    assert f"not rechecked 1 {first}: {why}" in " ".join(said.out.split()), said
+    assert "h-recheck-1-2 " in said.out and "h-recheck-1-1 --" not in said.out, said
+    monkeypatch.setenv("BREAK_TEST_MENDED", "1")  # so `--strict` has only the first finding to fail on
+    document = _printed(desk("recheck", "--json", "--check", "--strict", broken=now))
+    assert [(one["number"], one["phrase"]) for one in document["findings"]] == [(2, "fails less")]
+    assert not document["passed"]
+    assert document["not_rechecked"] == [{"number": 1, "condition": first, "why": why.replace("k-1-1", "k-2-1")}]
+
+
+def test_a_recheck_that_shares_no_counted_case_with_any_reference_says_so(
+        desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
+    from poisson_break.confirm import ConfirmError, recheck
+    from tests.commands_support import opened
+
+    assert desk("hunt", "--name", "h").code == 0
+    assert desk("confirm", broken=(20, 27)).code == 0
+    made = len(desk.made.runs())
+    monkeypatch.setenv("BREAK_TEST_BROKEN_RUNS", f"{made + 1}-{made + 8}")
+    with pytest.raises(ConfirmError, match="no finding could be compared: for finding 1, no case has a counted "
+                                           "run in both h-reference-1 and h-recheck-1-1. The runs are kept"):
+        recheck(opened(desk.made, "h"))
+
+
+def test_the_plan_of_a_recheck_counts_the_runs_it_makes_after_a_later_finding(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """A finding confirmed after a finished recheck is no part of it, so the next one is new and runs every finding."""
+    desk = Desk(tmp_path, monkeypatch, capsys, **TWO)
+    assert desk("hunt", "--name", "h").code == 0
+    assert desk("confirm", broken=(19, 26)).verdict.startswith("confirmed  1 of 2 candidates")
+    assert desk("recheck").runs == 9
+    assert "confirmed  1 of 1 candidate" in desk("confirm", "--repeats", "5").out
+    planned = _printed(desk("recheck", "--dry-run", "--json", yes=False))
+    said = desk("recheck")
+    assert (said.code, said.runs) == (0, 9 + 15), said
+    assert "plan  recheck 2 findings" in said.out and "h-recheck-2-1" in said.out, said
+    assert (planned["findings"], planned["runs"]) == ([1, 2], said.runs)
+
+
 # ---------------------------------------------------------------------------
 # what does not change
 # ---------------------------------------------------------------------------

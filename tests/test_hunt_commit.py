@@ -122,6 +122,26 @@ def test_bk19_2_a_folder_in_no_repository_is_not_a_git_repository_and_the_hunt_r
     assert "control" in hunt_file(proj)["stages"]
 
 
+@pytest.mark.parametrize("sub", [None, "agents/desk"], ids=["at its root", "in a folder of it"])
+def test_bk19_2_a_repository_git_does_not_trust_is_git_failed(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sub: str | None) -> None:
+    """Git answers nothing about a repository another user owns until it is told that it is safe. It is a repository."""
+    _, proj = desk_repo(tmp_path, sub=sub)
+    monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+    if git(proj.folder, "rev-parse", "--is-inside-work-tree", check=False).returncode == 0:
+        pytest.skip("this git trusts a repository whoever owns it")
+    made = make(proj)
+    assert commit_of(proj) == no_commit("git failed")
+    assert control(proj, made) is not None
+
+
+def test_bk19_2_an_empty_git_folder_is_no_repository(tmp_path: Path) -> None:
+    proj = desk_plain(tmp_path)
+    (proj.folder / ".git").mkdir()
+    make(proj)
+    assert commit_of(proj) == no_commit("not a git repository")
+
+
 # ---------------------------------------------------------------------------
 # BK19.3
 # ---------------------------------------------------------------------------

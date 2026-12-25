@@ -1,0 +1,296 @@
+"""A file Break reads that holds something no reader takes is refused in one line, which shows none of the file.
+
+The files here are the settings, the cases, the log of proposals, a hunt's own file, its candidates, stages, findings
+and store, a rate's file and store, and the words `init` is given.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.commands_hunts import finished
+from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, prepared, project, refused_once,
+                                    settings_text)
+from tests.distribution_support import mix_text, read, wide
+from tests.rate_support import RATE, measured
+from tests.rate_support import project as rate_project
+from tests.search_support import search
+
+DIGITS = "7" * (sys.get_int_max_str_digits() + 700)
+DEEP = "[" * 100_000 + "]" * 100_000
+#: What a file may hold in the place of a value.
+HELD = {"a number": DIGITS, "a list": DEEP}
+
+
+def _one_line_of_ours(said: str) -> None:
+    assert len(said) < 300 and "\n" not in said, said[:400]
+    for theirs in ("7777", "[[[", "set_int_max_str_digits", "recursion", "Traceback"):
+        assert theirs not in said, said[:400]
+
+
+@pytest.mark.parametrize("held", HELD.values(), ids=HELD)
+@pytest.mark.parametrize("line", ["runs = {}", "nothing_known = {}"])
+def test_settings_that_cannot_be_read_are_refused(tmp_path: Path, held: str, line: str) -> None:
+    from poisson_break.settings import SettingsError, loads
+
+    text = settings_text().replace("[search]\n", f"[search]\n{line.format(held)}\n").replace('"runs" = 60\n', "")
+    with pytest.raises(SettingsError) as refused:
+        loads(text)
+    _one_line_of_ours(str(refused.value))
+
+
+def test_settings_with_a_number_no_run_could_have_are_refused() -> None:
+    from poisson_break.settings import SettingsError, loads
+
+    with pytest.raises(SettingsError) as refused:
+        loads(settings_text().replace('"runs" = 60', f'"runs" = 0x{"f" * 5000}'))
+    _one_line_of_ours(str(refused.value))
+
+
+@pytest.mark.parametrize("held", HELD.values(), ids=HELD)
+def test_the_commands_refuse_such_settings_once(tmp_path: Path, held: str) -> None:
+    p = project(tmp_path)
+    p.write(settings_text().replace("[search]\n", f"[search]\nnothing_known = {held}\n"))
+    _one_line_of_ours(refused_once(cli(p, "hunt", "--yes"), 1))
+    asked = cli(p, "doctor")
+    assert asked.exit == 4 and asked.out.startswith("not ready  "), asked
+    _one_line_of_ours(asked.out.splitlines()[0])
+
+
+def _is_read(text: str) -> bool:
+    """Whether this Python's own reader takes it: how deep a list may be differs between them."""
+    try:
+        json.loads(text)
+    except (ValueError, RecursionError):
+        return False
+    return True
+
+
+@pytest.mark.parametrize("held", HELD.values(), ids=HELD)
+@pytest.mark.parametrize("key", ["probability", "cases", "a key of a later version"])
+def test_a_log_line_that_cannot_be_read_is_refused_by_its_number(tmp_path: Path, held: str, key: str) -> None:
+    fields: dict[str, Any] = {"strategy": '"screen"', "condition": '"tool:a#1=error"', "reason": '"why"',
+                              "probability": "0.5", "state": '"run"', "cases": '["k1"]', key: held}
+    path = tmp_path / "proposals.jsonl"
+    path.write_text("{" + ", ".join(f'"{name}": {value}' for name, value in fields.items()) + "}\n", encoding="utf-8")
+    if key == "a key of a later version" and _is_read(held):
+        assert len(search().read_log(path)) == 1  # a list this Python reads, under a key that is passed over
+        return
+    with pytest.raises(search().SearchError) as refused:
+        search().read_log(path)
+    assert str(refused.value).startswith("line 1 of proposals.jsonl is not a logged proposal: ")
+    _one_line_of_ours(str(refused.value))
+
+
+@pytest.fixture
+def with_candidates(tmp_path: Path) -> Project:
+    p = project(tmp_path, WEAK_TO_ERROR)
+    prepared(p, ["tool:lookup_order#1=error"])
+    return p
+
+
+@pytest.mark.parametrize("held", HELD.values(), ids=HELD)
+def test_candidates_that_cannot_be_read_are_refused(with_candidates: Project, held: str) -> None:
+    path = with_candidates.hunt("desk-1") / "candidates.json"
+    path.write_text(path.read_text(encoding="utf-8").replace('"candidates": [', f'"candidates": [{held}, ', 1), encoding="utf-8")
+    _one_line_of_ours(refused_once(cli(with_candidates, "confirm", "--yes"), 1))
+
+
+@pytest.mark.parametrize("held", HELD.values(), ids=HELD)
+@pytest.mark.parametrize("flag", ["--runs", "--inputs", "--tool"])
+def test_a_flag_that_cannot_be_read_is_refused(flag: str, held: str) -> None:
+    from poisson_break.settings import SettingsError, settings_from_init_args
+
+    word = f"lookup = {held}" if flag == "--tool" else held
+    with pytest.raises(SettingsError) as refused:
+        settings_from_init_args(["--target", "a:b", flag, word])
+    assert "\n" not in str(refused.value) and "set_int_max_str_digits" not in str(refused.value)
+
+
+# ---------------------------------------------------------------------------
+# a hunt's own folder
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def made(tmp_path_factory: pytest.TempPathFactory) -> Project:
+    """A finished hunt with one finding."""
+    return finished(tmp_path_factory.mktemp("made"))
+
+
+@pytest.fixture
+def copied(made: Project, tmp_path: Path) -> Project:
+    shutil.copytree(made.folder.parent, tmp_path / "copy", symlinks=True)
+    return Project(folder=tmp_path / "copy" / "project", home=made.home, runs_log=tmp_path / "copy" / "runs.jsonl")
+
+
+OPENING = [("findings",), ("findings", "1"), ("hunt", "--hunt", "desk-1", "--yes"), ("hunt", "--hunt", "desk-1", "--dry-run"),
+           ("confirm", "--yes"), ("confirm", "--dry-run"), ("replay", "1"), ("recheck", "--yes")]
+
+
+def _moved_out(p: Project, tmp_path: Path, part: str) -> None:
+    inside = p.hunt("desk-1") / "store" / part
+    inside.rename(tmp_path / "kept")
+    inside.symlink_to(tmp_path / "kept")
+
+
+@pytest.mark.parametrize("part", ["", "desk-1-control"], ids=["whole", "a part"])
+def test_a_hunt_s_store_is_checked_when_the_hunt_is_opened(copied: Project, tmp_path: Path, part: str) -> None:
+    _moved_out(copied, tmp_path, part)
+    held, ran = sorted(files_under(tmp_path / "kept")), len(copied.runs())
+    for words in OPENING:
+        said = refused_once(cli(copied, *words), 1)
+        _one_line_of_ours(said)
+        assert '"desk-1"' in said and "outside" in said, (words, said)
+    assert (sorted(files_under(tmp_path / "kept")), len(copied.runs())) == (held, ran)
+
+
+@pytest.mark.parametrize("which", ["the hunt's folder", "the runs folder", "the store, to a place inside"])
+def test_a_hunt_kept_elsewhere_whole_is_opened_as_ever(copied: Project, tmp_path: Path, which: str) -> None:
+    folder = copied.hunt("desk-1")
+    kept = tmp_path / "kept"
+    if which == "the hunt's folder":
+        folder.rename(kept)
+        folder.symlink_to(kept)
+    elif which == "the runs folder":
+        folder.parent.rename(kept)
+        folder.parent.symlink_to(kept)
+    else:
+        (folder / "store").rename(folder / "own")
+        (folder / "store").symlink_to("own")
+    for words in OPENING[:6]:
+        assert cli(copied, *words).exit == 0, words
+
+
+def _put_in_its_place(path: Path, how: str) -> None:
+    path.unlink()
+    if how == "one":
+        os.mkfifo(path)
+    elif how == "two":
+        path.symlink_to(os.devnull)
+    else:
+        path.mkdir()
+
+
+KINDS = ["one", "two", "three"]
+
+
+@pytest.mark.parametrize("how", KINDS)
+def test_a_log_no_reader_takes_leaves_an_ended_hunt_as_it_is(copied: Project, how: str) -> None:
+    path = copied.hunt("desk-1") / "proposals.jsonl"
+    path.touch()
+    _put_in_its_place(path, how)
+    assert cli(copied, "hunt", "--hunt", "desk-1", "--yes", timeout=30).exit == 0
+    with pytest.raises(search().SearchError, match="proposals.jsonl could not be read"):
+        search().read_log(path)
+
+
+@pytest.mark.parametrize("how", KINDS)
+def test_a_finding_s_file_is_checked_when_it_is_read(copied: Project, how: str) -> None:
+    _put_in_its_place(copied.hunt("desk-1") / "findings" / "1.toml", how)
+    for words in (("findings",), ("findings", "1"), ("replay", "1"), ("recheck", "--yes")):
+        _one_line_of_ours(refused_once(cli(copied, *words, timeout=60), 1))
+
+
+@pytest.mark.parametrize("how", KINDS)
+def test_a_finding_chosen_by_its_file_is_checked_when_it_is_read(copied: Project, how: str) -> None:
+    path = copied.hunt("desk-1") / "findings" / "1.toml"
+    _put_in_its_place(path, how)
+    code = ("import sys; from poisson_break.reapply import chosen\n"
+            "try: chosen(sys.argv[1])\nexcept ValueError as wrong: print(wrong)")
+    ran = subprocess.run([sys.executable, "-c", code, str(path)], env=child_env(copied), capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stderr
+    _one_line_of_ours(ran.stdout.strip().replace(str(path), "1.toml"))
+
+
+def test_a_finding_kept_elsewhere_is_read_as_ever(copied: Project, tmp_path: Path) -> None:
+    path = copied.hunt("desk-1") / "findings" / "1.toml"
+    path.rename(tmp_path / "1.toml")
+    path.symlink_to(tmp_path / "1.toml")
+    assert cli(copied, "findings", "1").exit == 0
+
+
+@pytest.fixture(scope="module")
+def rated(tmp_path_factory: pytest.TempPathFactory) -> Project:
+    """A finished rate."""
+    proj = rate_project(tmp_path_factory.mktemp("rated"))
+    measured(proj)
+    return proj
+
+
+@pytest.fixture
+def rate_copied(rated: Project, tmp_path: Path) -> Project:
+    shutil.copytree(rated.folder.parent, tmp_path / "copy", symlinks=True)
+    return Project(folder=tmp_path / "copy" / "project", home=rated.home, runs_log=tmp_path / "copy" / "runs.jsonl")
+
+
+RATE_OPENING = [("rate",), ("rate", "--json"), ("rate", "--hunt", RATE)]
+
+
+@pytest.mark.parametrize("part", ["", f"{RATE}-rate"], ids=["whole", "a part"])
+def test_a_rate_s_store_is_checked_when_the_rate_is_opened(rate_copied: Project, tmp_path: Path, part: str) -> None:
+    inside = rate_copied.hunt(RATE) / "store" / part
+    inside.rename(tmp_path / "kept")
+    inside.symlink_to(tmp_path / "kept")
+    for words in RATE_OPENING:
+        said = refused_once(cli(rate_copied, *words), 1)
+        _one_line_of_ours(said)
+        assert f'"{RATE}"' in said and "outside" in said, (words, said)
+
+
+@pytest.mark.parametrize("which", ["the rate's folder", "the runs folder"])
+def test_a_rate_kept_elsewhere_whole_is_opened_as_ever(rate_copied: Project, tmp_path: Path, which: str) -> None:
+    folder = rate_copied.hunt(RATE) if which == "the rate's folder" else rate_copied.hunts
+    folder.rename(tmp_path / "kept")
+    folder.symlink_to(tmp_path / "kept")
+    for words in RATE_OPENING:
+        assert cli(rate_copied, *words).exit == 0, words
+
+
+@pytest.mark.parametrize("held", [*HELD.values(), "{"], ids=[*HELD, "a broken line"])
+def test_a_rate_s_file_is_checked_when_it_is_read(rate_copied: Project, held: str) -> None:
+    path = rate_copied.hunt(RATE) / "rate.json"
+    path.write_text(path.read_text(encoding="utf-8").replace('"draws": 50', f'"draws": {held}'), encoding="utf-8")
+    for words in RATE_OPENING:
+        said = refused_once(cli(rate_copied, *words), 1)
+        _one_line_of_ours(said)
+        assert said.endswith("(ValueError: it is not as Break writes it)"), said
+
+
+READ_BY = {"hunt.json": ("findings", "--hunt", "desk-1"), "candidates.json": ("confirm", "--yes"), "confirm.json": ("confirm", "--yes"),
+           "proposals.jsonl": ("hunt", "--hunt", "desk-1", "--yes"), "break.toml": ("hunt", "--yes"),
+           "cases.jsonl": ("hunt", "--yes")}
+
+
+@pytest.mark.parametrize("name", READ_BY)
+@pytest.mark.parametrize("how", KINDS[:2])
+def test_a_file_break_reads_is_checked_when_it_is_read(copied: Project, name: str, how: str) -> None:
+    path = (copied.hunt("desk-1") if name not in ("break.toml", "cases.jsonl") else copied.folder) / name
+    path.touch()
+    _put_in_its_place(path, how)
+    if name == "proposals.jsonl":  # read by a hunt that has not ended
+        for made in ("candidates.json", "confirm.json"):
+            (copied.hunt("desk-1") / made).unlink()
+    ran = cli(copied, *READ_BY[name], timeout=30)
+    (said,) = errors(ran)
+    _one_line_of_ours(said)
+    assert ran.exit == 1, ran
+    assert name in said or name == "hunt.json" and "is not a plain file" in said, said
+
+
+def test_a_mix_may_be_handed_over_as_it_is_written(tmp_path: Path) -> None:
+    from poisson_break.distribution import load
+
+    path, text = tmp_path / "mix.toml", mix_text({"no change": "0.9", "tool:a#1=error": "0.1"})
+    os.mkfifo(path)
+    threading.Thread(target=path.write_text, args=(text,), daemon=True).start()
+    assert load(path, allowed=wide(), file="mix.toml") == read(text)

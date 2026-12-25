@@ -64,16 +64,37 @@ def test_a_removal_that_fails_two_runs_less_is_not() -> None:
     assert _shrink(_join(A, B), Table({_join(A, B): 4, A: 2, B: 2})) == _join(A, B)
 
 
-@pytest.mark.parametrize("baseline, kept", [(1, 0), (2, 1), (4, 3), (10, 9)])
+@pytest.mark.parametrize("baseline, kept", [(2, 1), (4, 3), (10, 9)])
 def test_the_line_is_exactly_one_run(baseline: int, kept: int) -> None:
     pair = _join(A, B)
     assert _shrink(pair, Table({pair: baseline, B: kept, A: kept - 1})) == B
     assert _shrink(pair, Table({pair: baseline, B: kept - 1, A: kept - 1})) == pair
 
 
-def test_a_candidate_that_never_failed_shrinks_as_far_as_it_can() -> None:
-    """0 of 4, and its removals are 0 of 4: the rule does not ask why it is here. It keeps removing and never reaches nothing."""
-    assert _shrink(_join(A, B, C), Table({}, other=0)) == C
+@pytest.mark.parametrize("baseline", [1, 2, 4])
+def test_a_smaller_change_that_never_failed_is_not_kept(baseline: int) -> None:
+    """One failure less one run is none, so the line alone would keep a change that never failed."""
+    pair = _join(A, B)
+    table = Table({pair: baseline, A: 0, B: 0})
+    assert _shrink(pair, table) == pair
+    assert table.asked == [pair, B, A] or table.asked == [pair, A, B]
+
+
+@pytest.mark.parametrize("baseline", [1, 2])
+def test_a_smaller_change_that_failed_once_is_kept(baseline: int) -> None:
+    pair = _join(A, B)
+    assert _shrink(pair, Table({pair: baseline, A: 0, B: 1})) == B
+
+
+def test_a_single_call_that_never_failed_does_not_replace_every_call() -> None:
+    every = "tool:a#*=error"
+    assert _shrink(every, Table({every: 1}), calls={"a": 3}) == every
+    assert _shrink(every, Table({every: 1, "tool:a#3=error": 1}), calls={"a": 3}) == "tool:a#3=error"
+
+
+def test_a_candidate_that_did_not_fail_again_stays_as_it_was_found() -> None:
+    """0 of 4 when it is run again, and its removals are 0 of 4: nothing smaller has failed, so nothing smaller is kept."""
+    assert _shrink(_join(A, B, C), Table({}, other=0)) == _join(A, B, C)
 
 
 # ---------------------------------------------------------------------------
@@ -141,8 +162,8 @@ def test_when_it_stops_no_removal_of_what_is_left_survives() -> None:
         result = _shrink(full, Table(table))
         left = result.split(" + ")
         assert set(left) <= set(pick), seed
-        line = table[full] - 1
-        assert table[result] >= line, seed
+        line = max(1, table[full] - 1)
+        assert result == full or table[result] >= line, seed
         if len(left) > 1:
             for gone in left:
                 assert table[_join(*[x for x in left if x != gone])] < line, (seed, result)

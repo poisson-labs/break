@@ -1,6 +1,7 @@
 """A hunt, and the mix it would keep, where there is none to keep or the file that holds it cannot be read.
 
-- BD.48  a hunt with nothing to vary has no mix, and runs as it did before there was one to keep
+- BD.48  a hunt with nothing to vary would try nothing, so it is refused before any run, and `doctor` is not ready;
+  one that is already there still opens
 - BD.49  a new hunt is refused where `[rate] mix` names a file that is missing or bad, in the words `rate` uses
 - BD.50  a hunt or a rate that is already there keeps the mix it was made with, so a file lost or spoiled since stops
   none of the commands that read or finish it; only `rate --again`, which needs the file, is refused
@@ -17,17 +18,15 @@ import pytest
 from tests.commands_support import (Project, cases, cli, errors, files_under, hunt_names, json_document, nexts, notes,
                                     refused_once, store_runs, stored)
 from tests.commands_support import project as plain_project
+from tests.commands_support import settings_text
 from tests.hunt_commit_support import CONFIRMED_CASES, CONFIRMED_SETTINGS, with_a_finding
-from tests.rate_support import (AGAIN, RATE, WEIGHTS, about, document_of, drawn, expected, hunt_file, module, project, rate, rows,
+from tests.rate_support import (AGAIN, RATE, WEIGHTS, about, document_of, drawn, expected, hunt_file, project, rate, rows,
                                 said, script)
 
 NOTHING_TO_VARY: dict[str, dict[str, Any]] = {
     "no fault and no operator": {"vary": {"tools": [], "inputs": []}},
     "every tool off": {"tools": {"lookup_order": "off", "check_policy": "off"}},
 }
-#: What such a hunt stored before a hunt kept a mix: its control, run twice on each of three cases, and nothing else.
-ROWS = [("k1", 1467971249, "failed"), ("k1", 2969759836, "failed"), ("k2", 1766094360, "ok"),
-        ("k2", 3593368972, "failed"), ("k3", 2128894129, "failed"), ("k3", 3356718482, "ok")]
 #: A mix file that was read once and cannot be now.
 SPOILED = {"gone": None, "not a mix": "[weights\n", "a tool the settings do not name": """\
 schema = "poisson_break.distribution/1"
@@ -56,30 +55,45 @@ def kept(hunt: str, mix: str, draws: int) -> str:
 
 
 @pytest.mark.parametrize("settings", NOTHING_TO_VARY.values(), ids=NOTHING_TO_VARY)
-def test_bd48_a_hunt_with_nothing_to_vary_runs_as_it_did(tmp_path: Path, settings: dict[str, Any]) -> None:
-    """BD.48. The same verdict, exit code and rows, and a file that says there is no mix."""
+def test_bd48_a_hunt_with_nothing_to_vary_is_refused(tmp_path: Path, settings: dict[str, Any]) -> None:
+    """BD.48. Before any run, with no folder left, and `doctor` says the same and is not ready."""
     p = plain_project(tmp_path, cases(3, rate=0.5), **settings)
-    ran = cli(p, "hunt", "--yes")
-    assert ran.exit == 0 and errors(ran) == []
-    assert "\nnothing found  no condition failed more than the control in 6 runs\n" in ran.out
-    assert store_runs(p, "desk-1") == ["desk-1-control"]
-    assert sorted((row["meta"]["poisson_break"]["case"], int(row["seed"]), row["outcome"])
-                  for row in stored(p, "desk-1", "control")) == ROWS
-
-    held = hunt_file(p, "desk-1")
-    assert (held["kind"], held["distribution"]) == ("hunt", None)
-    assert module().distribution_of(p.hunt("desk-1")) is None
-    for row in stored(p, "desk-1", "control"):
-        answer = module().base_probability(row["meta"]["poisson_break"], p.hunt("desk-1"))
-        assert (answer.state, answer.weight, answer.total, answer.distribution, answer.kind, answer.probability_kind) \
-            == ("no_mix", None, None, None, None, "not_drawn")
+    for words in (("--yes",), ("--dry-run",), ("--yes", "--name", "mine")):
+        ran = cli(p, "hunt", *words)
+        line = refused_once(ran, 1)
+        assert "[vary]" in line and "nothing found" not in ran.out, ran
+        assert nexts(ran) == ["poisson-break doctor"]
+    assert p.runs() == [] and hunt_names(p) == []
+    asked = cli(p, "doctor")
+    assert asked.exit == 4, asked
+    assert f"not ready  {line.removeprefix('error: ')}\n" in asked.out
 
 
-def test_bd48_a_mix_that_is_named_is_kept_with_nothing_to_vary(tmp_path: Path) -> None:
-    """BD.48 is for a hunt with no mix named. One of "no change" alone needs nothing to vary."""
+@pytest.mark.parametrize("vary", [{"tools": ["error"], "inputs": []}, {"tools": [], "inputs": ["typos"]}],
+                         ids=["one fault", "one operator"])
+def test_bd48_one_thing_to_vary_is_enough(tmp_path: Path, vary: dict[str, Any]) -> None:
+    p = plain_project(tmp_path, cases(3, rate=0.5), vary=vary)
+    assert cli(p, "doctor").exit == 0
+    assert cli(p, "hunt", "--dry-run").exit == 0
+
+
+def test_bd48_a_hunt_that_is_there_still_opens_with_nothing_to_vary(tmp_path: Path) -> None:
+    """Everything is turned off after the hunt has ended: it says what it found, and runs nothing."""
+    p = plain_project(tmp_path, cases(3, weak_to=["error"]), vary={"tools": ["error"], "inputs": []})
+    first = cli(p, "hunt", "--yes")
+    assert first.exit == 0 and "\nfound  1 candidate" in first.out, first
+    made = len(p.runs())
+    p.write(settings_text(vary={"tools": [], "inputs": []}))
+    again = cli(p, "hunt", "--hunt", "desk-1", "--yes")
+    assert again.exit == 0 and "\nfound  1 candidate" in again.out, again
+    assert len(p.runs()) == made
+
+
+def test_bd48_a_named_mix_with_nothing_to_vary_is_for_a_rate_alone(tmp_path: Path) -> None:
+    """A mix of "no change" alone needs nothing to vary, so `rate` measures it; a hunt would still try nothing."""
     p = project(tmp_path, weights={"no change": "1"}, vary={"tools": []})
-    assert cli(p, "hunt", "--yes").exit == 0
-    assert hunt_file(p, "desk-1")["distribution"] == document_of({"no change": "1"})
+    assert "[vary]" in refused_once(cli(p, "hunt", "--yes"), 1)
+    assert rate(p, "--yes").exit == 0
 
 
 # ---------------------------------------------------------------------------

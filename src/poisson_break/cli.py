@@ -911,6 +911,15 @@ def _spent_text(settings: Settings, spent: Any) -> str:
     return f" (at least {total}: {silent})" if spent.no_token_count else f" ({total})"
 
 
+def _spent_rows(settings: Settings, hunt: Any) -> list[look.Row]:
+    """What every run the hunt has stored cost, for a stage's result: no row without prices."""
+    if not _priced(settings):
+        return []
+    made = sum(hunt.stored().values())
+    return [look.Row("spent", f"{_n(made, 'run')}{_spent_text(settings, hunt.budget())}, "
+                              "the whole hunt's")]
+
+
 def _money_data(settings: Settings, spent: Any) -> dict[str, Any]:
     """What the stored runs cost, as a result's document says it where prices are set: ``dollars``,
     null where nobody could price them, and ``no_token_count`` when it is not 0. Nothing without
@@ -982,6 +991,7 @@ def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int
 def _hunt(call: _Call) -> int:
     from poisson_break.hunt import (
         HuntStopped,
+        check_changes,
         check_control,
         check_counted,
         control,
@@ -1009,6 +1019,9 @@ def _hunt(call: _Call) -> int:
     try:
         # the target's module is imported now, and with it any fault of the user's own
         check_registered(settings.vary.tools)
+        if not resumed and args.dry_run:
+            # a new hunt is refused so when it is opened, and a dry run opens none
+            check_changes(settings, target.capabilities())
         if not resumed and settings.rate.mix is not None:
             # a new hunt keeps the mix the settings name, so a dry run says it cannot be read too
             mix_in_force(settings, target)
@@ -1322,7 +1335,7 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
     failed = [condition for _, _, _, condition in scored]
     held = {(condition_name(row.condition), row.case): row for row in hunt.rows("shrink")}
 
-    def shrunk(condition: Condition) -> Condition:
+    def shrunk(condition: Condition, over: int = 0) -> Condition:
         cases = tuple(dict.fromkeys(row.case for row in seen.runs if row.condition == condition))
 
         def failures(smaller: Condition) -> int:
@@ -1339,19 +1352,26 @@ def _candidates(hunt: Any, settings: Settings, seen: Any, summary: Any,
                                  cases=lacking)
                 for row in run_search(hunt, [entry], stage="shrink"):
                     held[text, row.case] = row
-            return sum(held[text, case].outcome == "failed" for case in cases)
+            failed_in: int = sum(held[text, case].outcome == "failed" for case in cases)
+            return failed_in + over
 
         return shrink(condition, failures=failures, calls=reach)
 
     if kept is not None:
         names = {condition_name(one) for one in kept}
+
+        def became_one(condition: Condition) -> bool:
+            # Break 0.3.7 and earlier kept a smaller condition that never failed where the
+            # candidate failed once or not at all: one failure more on every count is that rule.
+            for over in (0, 1):
+                with contextlib.suppress(_NotHeld):
+                    if condition_name(shrunk(condition, over)) in names:
+                        return True
+            return False
+
         taken = 0
         for condition in failed:
-            try:
-                if condition_name(condition) not in names \
-                        and condition_name(shrunk(condition)) not in names:
-                    break
-            except _NotHeld:
+            if condition_name(condition) not in names and not became_one(condition):
                 break
             taken += 1
         shrink_rows.extend(held.values())
@@ -1750,6 +1770,7 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
         detail.append(look.Row("findings" if already else "wrote", ", ".join(paths)))
         reference_runs = len(done.findings) * done.design.reference_per_finding
         detail.append(look.Row("reference", _n(reference_runs, "run")))
+    detail += _spent_rows(settings, hunt)
     shown = "" if control_rate is None else f" ({look.fmt_rate(control_rate)})"
     verdict = "confirmed" if done.findings else "nothing confirmed"
     nexts = ((_ours(call.prog, "findings", str(done.findings[0].number)),)
@@ -1972,30 +1993,6 @@ def _replay(call: _Call) -> int:
 # ---------------------------------------------------------------------------
 
 
-def _recheck_left(hunt: Any, findings: Sequence[Any]) -> tuple[int, int, bool] | None:
-    """A recheck that stopped short, if the store holds one: its number, the runs it has left
-    over these findings, and whether it was begun with the old agent beside the new one, read
-    from the arms the runs module says the store holds. The confirm module finishes such a
-    recheck before it begins another, but for one that stopped at an arm with none of its runs
-    counted, which is over."""
-    held = hunt.stored()
-    number = max(_recheck_numbers(held), default=0)
-    if not number:
-        return None
-    prefix = f"recheck-{number}-"
-    with_old = any(word.startswith(prefix) and word.endswith("-old") for word in held)
-    left = 0
-    for finding in findings:
-        cells = len(finding.cases) * finding.repeats
-        now = f"{prefix}{finding.number}"
-        for word in (f"{now}-old", now) if with_old else (now,):
-            if held.get(word, 0) < cells:
-                left += cells - held.get(word, 0)
-            elif hunt.none_counted(word):
-                return None
-    return (number, left, with_old) if left else None
-
-
 def _recheck_numbers(held: Mapping[str, int]) -> list[int]:
     """The number of every recheck an arm of the store is of, from its words."""
     numbers = []
@@ -2007,8 +2004,17 @@ def _recheck_numbers(held: Mapping[str, int]) -> list[int]:
     return numbers
 
 
+def _not_rechecked(left_out: Iterable[tuple[Any, str]]) -> tuple[list[look.Row], dict[str, Any]]:
+    """The findings a recheck could not compare, each with why: their rows, and what a document
+    says of them."""
+    listed = [{"number": finding.number, "condition": finding.condition, "why": why}
+              for finding, why in left_out]
+    return ([look.Row("not rechecked", f"{one['number']} {one['condition']}: {one['why']}")
+             for one in listed], {"not_rechecked": listed} if listed else {})
+
+
 def _recheck(call: _Call) -> int:
-    from poisson_break.confirm import read_findings, recheck
+    from poisson_break.confirm import planned_recheck, read_findings, recheck
     from poisson_break.hunt import HuntStopped
 
     args = call.args
@@ -2026,22 +2032,25 @@ def _recheck(call: _Call) -> int:
         old = _target(call, dataclasses.replace(
             settings, target=dataclasses.replace(settings.target, entry=str(args.old))))
 
-    total = sum(len(finding.cases) * finding.repeats for finding in findings)
-    runs = total * (2 if old is not None else 1)
+    try:
+        planned = planned_recheck(hunt, beside_old=old is not None)
+    except _refusals() as wrong:
+        raise look.Refused(_one_line(wrong), nexts=(_ours(
+            call.prog, "findings", "--hunt", hunt.name),)) from None
+    findings, runs, number = planned.findings, planned.runs, planned.number
+    # a finding with nothing to compare with: no run is made for it, and the plan and the result
+    # name it with why, on a document too
+    apart, named = _not_rechecked(planned.left_out)
     rows: list[look.Row | look.Line | look.Table] = [
         look.Row("findings", ", ".join(f"{finding.number} {finding.condition}"
-                                       for finding in findings))]
+                                       for finding in findings)), *apart]
     data: dict[str, Any] = {"dollars": None, "hunt": hunt.name,
                             "findings": [finding.number for finding in findings],
-                            "runs": runs, "old": args.old}
-    pending = _recheck_left(hunt, findings)
-    number = max(_recheck_numbers(hunt.stored()), default=0) + 1
-    if pending is not None:
-        number, left, with_old = pending
+                            "runs": runs, "old": args.old, **named}
+    if planned.goes_on:
         sentence = f"go on with recheck {look.fmt_count(number)} of {hunt.name}, as it was begun"
-        rows.append(look.Row("left", _n(left, "run")))
-        runs = left
-        data.update(recheck=number, runs=left)
+        rows.append(look.Row("left", _n(runs, "run")))
+        data.update(recheck=number)
     else:
         sentence = (f"recheck {_n(len(findings), 'finding')} on the agent as it is now"
                     + (", beside the agent as it was" if old is not None else ""))
@@ -2080,6 +2089,12 @@ def _recheck(call: _Call) -> int:
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
 
+    # with those it ran and could not compare: no case has a counted run on both sides
+    compared = {one.finding for one in done}
+    apart, named = _not_rechecked(sorted(
+        [*planned.left_out, *((finding, planned.nothing_shared(hunt, finding))
+                              for finding in findings if finding.number not in compared)],
+        key=lambda one: one[0].number))
     detail: list[look.Row | look.Line | look.Table] = []
     listed = []
     table = []
@@ -2095,20 +2110,22 @@ def _recheck(call: _Call) -> int:
                        "gap_days": None if one.gap_days is None else float(_days(one.gap_days)),
                        "before": one.before, "now": one.now, "trace": one.trace,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
-    detail.append(look.Table(("", "condition", "verdict", "numbers"), tuple(table)))
+    detail += [look.Table(("", "condition", "verdict", "numbers"), tuple(table)), *apart]
     gaps = [one.gap_days for one in done if one.gap_days is not None]
     if gaps and old is None:
         detail.append(look.Row("gap", f"{_days(max(gaps))} days since the reference runs"))
+    detail += _spent_rows(settings, hunt)
     less = sum(one.phrase == "fails less" for one in done)
     failing = {"fails more"} | ({"too small to tell"} if args.strict else set())
-    code = EXIT_CHECK if args.check and any(one.phrase in failing for one in done) else EXIT_DONE
+    failed = any(one.phrase in failing for one in done) or bool(args.strict and apart)
+    code = EXIT_CHECK if args.check and failed else EXIT_DONE
     fail = "fails" if less == 1 else "fail"
     look.show(look.Result("rechecked", f"{look.fmt_count(less)} of {_n(len(done), 'finding')} "
                                        f"now {fail} less",
                           detail=tuple(detail),
                           nexts=tuple(_trace_line(call, one.trace) for one in done),
                           schema=_schema("recheck"),
-                          data={"hunt": hunt.name, "findings": listed, "old": args.old,
+                          data={"hunt": hunt.name, "findings": listed, **named, "old": args.old,
                                 "check": bool(args.check), "strict": bool(args.strict),
                                 "passed": code == EXIT_DONE,
                                 **_money_data(settings, hunt.budget())}))
@@ -2205,7 +2222,7 @@ def _trace_note() -> tuple[str | None, str | None]:
 
 
 def _doctor(call: _Call) -> int:
-    from poisson_break.hunt import check_loads, check_vary, new_rate, run_once
+    from poisson_break.hunt import check_changes, check_loads, check_vary, new_rate, run_once
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -2240,6 +2257,7 @@ def _doctor(call: _Call) -> int:
         capabilities = target.capabilities()
         check_vary(settings, capabilities, kind=getattr(target, "kind", None))
         check_loads(settings, capabilities)
+        check_changes(settings, capabilities)
     except NeedsAdapter as wrong:
         return problem(_one_line(wrong), _cannot_nexts(call, settings, cases, wrong))
     except _refusals() as wrong:
@@ -2542,14 +2560,20 @@ def _mix_data(mix: Mapping[str, Any]) -> dict[str, Any]:
             "no_change": None if clean is None else f"{clean[0]}/{clean[1]}"}
 
 
-def _rate_data(settings: Settings, rate: Any, earlier: list[dict[str, str]],
-               notes: list[str]) -> dict[str, Any]:
+def _rate_spent(settings: Settings, rate: Any) -> Any:
+    """What a rate's stored runs have cost, or ``None`` where the settings hold no prices."""
     from poisson_break.hunt import HuntError, rate_spent
 
     try:
-        money = _money_data(settings, rate_spent(settings, rate)) if _priced(settings) else {}
+        return rate_spent(settings, rate) if _priced(settings) else None
     except HuntError:  # the result is in the rate's own file: rows that cannot be read hide no rate
-        money = {}
+        return None
+
+
+def _rate_data(settings: Settings, rate: Any, earlier: list[dict[str, str]],
+               notes: list[str]) -> dict[str, Any]:
+    spent = _rate_spent(settings, rate)
+    money = {} if spent is None else _money_data(settings, spent)
     return {"hunt": rate.name, "number": rate.number, "distribution": _mix_data(rate.mix),
             "state": rate.state, "result": None if rate.result is None else dict(rate.result),
             "earlier": earlier, "notes": list(notes), **money}
@@ -2562,15 +2586,17 @@ def _show_rate(call: _Call, settings: Settings, rate: Any, tell: Callable[[str],
     given = rate.state == "finished"
     earlier = _tell_earlier(settings, rate, tell)
     look.show(look.Result(
-        "measured" if given else "no rate", rate.result["sentence"], detail=_rate_rows(rate),
+        "measured" if given else "no rate", rate.result["sentence"],
+        detail=_rate_rows(rate, settings),
         nexts=() if given else (_ours(call.prog, "rate", "--again"),), schema=_schema("rate"),
         data=_rate_data(settings, rate, earlier, notes)))
     return EXIT_DONE if given else EXIT_STOPPED
 
 
-def _rate_rows(rate: Any) -> tuple[look.Row | look.Line, ...]:
-    """The counts under a rate's sentence, by what was drawn, and what the rate holds for. Every
-    count but the last is of runs that were counted, and none is given as a share."""
+def _rate_rows(rate: Any, settings: Settings) -> tuple[look.Row | look.Line, ...]:
+    """The counts under a rate's sentence, by what was drawn, what its runs cost where the settings
+    hold prices, and what the rate holds for. Every count but ``not counted`` and ``spent`` is of
+    runs that were counted, and none is given as a share."""
     counts = rate.result["counts"]
     clean, changed = counts["no_change"], counts["changed"]
     rows: list[look.Row | look.Line] = [
@@ -2594,6 +2620,10 @@ def _rate_rows(rate: Any) -> tuple[look.Row | look.Line, ...]:
     if rate.result["not_counted"]:
         rows.append(look.Row("not counted", f"{_whole(rate.result['not_counted'], 'run')}: Break, "
                                             "a stand-in or your check failed in them"))
+    spent = _rate_spent(settings, rate)
+    if spent is not None:
+        made = changed["runs"] + (clean or {"runs": 0})["runs"] + rate.result["not_counted"]
+        rows.append(look.Row("spent", _n(made, "run") + _spent_text(settings, spent)))
     if rate.state == "finished":
         rows.append(look.Line("The range is Prove's Wilson interval. It holds for this mix and "
                               "this case file, with each run starting clean."))
@@ -2861,6 +2891,8 @@ class _Dialogue:
         """Whether a case in the file is a conversation. The file is read line by line as JSON,
         not through the case reader, since this is asked before the settings are written and a
         file the reader would refuse still says whether its cases have turns."""
+        if not Path(cases_file).is_file():
+            return False
         try:
             lines = Path(cases_file).read_text(encoding="utf-8").splitlines()
         except (OSError, ValueError):
@@ -2870,7 +2902,7 @@ class _Dialogue:
                 continue
             try:
                 case = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if isinstance(case, dict) and "turns" in case:
                 return True

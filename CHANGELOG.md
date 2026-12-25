@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.3.8
+
+Small faults put right in `hunt`, `recheck` and `rate`, and stricter reading of files. Hunts and
+rates made by 0.3.7 and 0.3.6 are taken up as before, but for the first point below.
+
+### Coming from 0.3.7
+
+- **A hunt whose `store` is a link to a place outside the hunt's folder is refused,** exit 1, by
+  every command that opens it. Linking the hunt's whole folder, or the runs folder, still works:
+  move the store back, or link the folder in its place.
+- **A whole number above 2^63 − 1 in `break.toml` is refused.** No setting needs one.
+- **Exit codes and verdicts that moved:**
+
+  | Command | When | 0.3.7 | 0.3.8 |
+  |---|---|---|---|
+  | `hunt`, `doctor` | the settings let the hunt change nothing | `nothing found`, 0; `ready`, 0 | refused, 1; `not ready`, 4 |
+  | `hunt` | a strategy proposes a range of calls that ends past `max_call` | ran it | refused, 1 |
+  | `recheck` | one finding cannot be compared, and others can | refused after the runs, 1 | `rechecked`, 0; with `--check --strict`, 4 |
+  | `recheck --dry-run` | the recheck cannot be made | a plan, 0 | refused, 1 |
+
+### `hunt`
+
+- **Shrinking keeps a smaller change only where it failed (#118).** A candidate that failed once in
+  its own runs could be cut down to a change that never failed, and `confirm` then tested that one
+  and not the pair that did fail. A smaller change is now kept only when it also failed at least
+  once. A hunt that has its candidates keeps the ones it wrote.
+- **Settings that let a hunt change nothing are refused (#119).** The hunt ran its control and said
+  `nothing found`, which in CI reads as an agent nothing could break. It now stops before any run,
+  in a line that names `[vary]`. A hunt that is already there still opens.
+- **A strategy's range that ends past `max_call` is refused (#122),** as one that starts past it is.
+- **A long bad condition name is refused at once (#123).** A name of a few thousand characters took
+  seconds. A call number too long to read is refused as any other bad name is.
+- **`hunt.json` says `git failed` for a repository git does not answer about (#124),** such as one
+  owned by another user. It said `not a git repository`.
+
+### `confirm`, `recheck` and `rate`
+
+- **A finding `recheck` cannot compare no longer hides the others (#120, #128).** One whose reference
+  runs were none of them counted, or one left with no case counted in both sets of runs, ended the
+  whole recheck in an error after its runs. It is now named as `not rechecked`, with why, and the
+  others are compared and shown; under `--json` it is in `not_rechecked`.
+- **The plan of `recheck` gives the number of runs it makes (#121).** After a finished recheck and one
+  more confirmed finding it gave fewer.
+- **A recheck that cannot be made is refused in place of its plan (#127):** a finding's reference
+  runs are missing, or an earlier recheck stopped short and was begun the other way.
+- **The three print what their runs cost, where prices are set (#129, #130).** In `confirm` and
+  `recheck` it is the total of the whole hunt, the number `--json` holds as `dollars`.
+
+### Files and the library
+
+- **Files are checked more strictly when read:** the settings, the cases, logs, candidates, and the
+  files of a hunt and of a rate.
+- **New names:** `planned_recheck` and `PlannedRecheck` in `poisson_break.confirm`, what a recheck
+  would do now, and `check_changes` in `poisson_break.hunt`, which refuses settings that let a hunt
+  change nothing.
+
+### Changes 0.3.7 made that its own entry left out
+
+- **`findings` on a finding whose numbers are out of range exits 1,** in a line that names the file.
+  It was 3, an unexpected failure, or 0.
+- **`replay`, `recheck` and `reapply.chosen` refuse a finding whose store leads outside its hunt.**
+- **`findings N` on a hunt that was moved shows the store where the hunt is now,** in its `next:`
+  line and under `--json`. It showed the place the hunt was confirmed in.
+- **`trace` in the document of `findings N --json` can be null,** where the hunt no longer holds the
+  confirm stage the finding came from.
+
 ## 0.3.7 (2026-12-24)
 
 One new command, `rate`, says how often an agent fails under a mix of conditions. The rest puts

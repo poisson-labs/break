@@ -50,7 +50,8 @@ The stage returns a ``Stage``: the last ``Seen``, its own log, and why it stoppe
 
 ``score`` is how a condition did: its share of failed runs, less the control's share on the same
 cases, with runs not counted left out. ``shrink`` makes a candidate smaller, one change at a time,
-for as long as the smaller condition fails at least as often as the candidate did, less one run.
+for as long as the smaller condition fails at least as often as the candidate did, less one run,
+and at least once.
 ``coverage`` says what a hunt did not look at. Each takes what it needs as data or as a callable,
 so nothing here runs an agent, stores a run or reads a settings file.
 
@@ -66,7 +67,7 @@ import operator
 import os
 import random
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -77,7 +78,7 @@ from poisson_break.apply import Session, ToolRefused, _is_async
 from poisson_break.changes import Change, Condition, InstrumentError, NeedsAdapter
 from poisson_break.changes import name as _name_of
 from poisson_break.interfaces import STRATEGY_INTERFACE_VERSION, Capabilities, Strategy
-from poisson_break.records import Selection
+from poisson_break.records import Selection, plain_file
 
 __all__ = [
     "STRATEGY_INTERFACE_VERSION",
@@ -137,10 +138,16 @@ class SearchError(ValueError):
 # ---------------------------------------------------------------------------
 
 
+_LONGEST = 2 ** 63 - 1
+"""The largest whole number a refusal shows."""
+
+
 def _shown(value: object) -> str:
     """A value inside a refusal, on one line whatever it holds."""
     if isinstance(value, str):
         return json.dumps(value if len(value) <= 60 else value[:57] + "...")
+    if isinstance(value, int) and abs(value) > _LONGEST:
+        return "a number too long to show"
     if value is None or isinstance(value, bool | int | float):
         return repr(value)
     return type(value).__name__
@@ -883,7 +890,13 @@ def load_strategy(name_or_path: str) -> Strategy:
 def _plain(value: object) -> Any:
     """A refused proposal's reason or probability as JSON can hold it: itself when it is text, a
     whole number, true, false or nothing, or a number JSON has; its own text for a number JSON
-    has not; and its type's name in angle brackets for anything else."""
+    has not; and its type's name in angle brackets for anything else, or for a whole
+    number that has no text."""
+    if isinstance(value, int):
+        try:
+            str(value)
+        except ValueError:
+            return f"<{type(value).__name__}>"
     if value is None or isinstance(value, bool | int | str):
         return value
     if isinstance(value, float):
@@ -973,6 +986,16 @@ def _no_constant(word: str) -> Any:
     raise ValueError(f"{word} is not JSON")
 
 
+def _whole_number(text: str) -> int:
+    try:
+        return int(text)
+    except ValueError:
+        raise ValueError(_TOO_BIG) from None
+
+
+_TOO_BIG = "it holds a number too long to read, or lists nested too deep"
+
+
 def read_log(path: str | os.PathLike[str], *,
              env: Mapping[str, Sequence[object]] | None = None) -> tuple[LogEntry, ...]:
     """The proposals a log file holds, in order, as the entries the stage logged. A file that is
@@ -986,15 +1009,17 @@ def read_log(path: str | os.PathLike[str], *,
     which the name alone cannot tell from the start of its value."""
     where = Path(path)
     try:
-        text = where.read_text(encoding="utf-8")
+        text = plain_file(where).read_text(encoding="utf-8")
     except FileNotFoundError:
         return ()
+    except OSError as wrong:
+        raise SearchError(f"{where.name} could not be read: {wrong.strerror}") from None
     entries: list[LogEntry] = []
     for number, line in enumerate(text.split("\n"), 1):
         if not line.strip():
             continue
         try:
-            held = json.loads(line, parse_constant=_no_constant)
+            held = json.loads(line, parse_constant=_no_constant, parse_int=_whole_number)
             if not isinstance(held, dict):
                 raise ValueError("not a table")
             missing = sorted({"strategy", "condition", "reason", "probability", "state",
@@ -1013,9 +1038,10 @@ def read_log(path: str | os.PathLike[str], *,
                            else _condition_named(condition, env)),
                 reason=held["reason"], probability=held["probability"], state=held["state"],
                 cases=tuple(held["cases"])))
-        except ValueError as wrong:
+        except (ValueError, RecursionError) as wrong:
+            why = _TOO_BIG if isinstance(wrong, RecursionError) else " ".join(str(wrong).split())
             raise SearchError(f"line {number} of {where.name} is not a logged proposal: "
-                              f"{' '.join(str(wrong).split())}") from None
+                              f"{why}") from None
     return tuple(entries)
 
 
@@ -1127,6 +1153,9 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     before = () if path is None else _logged_before(path, seen.catalogue.env)
     taken = 0  # how many of the entries logged before have been made again or taken as made
     did_not_run = {_line(entry) for entry in before if entry.state != "run"}
+    # Break 0.3.7 and earlier ran a range that ends past max_call: one the log holds is taken.
+    ran = {_key(entry.condition) for entry in before
+           if entry.condition is not None and entry.state == "run"}
 
     runs = list(seen.runs)
     proposals = list(seen.proposals)
@@ -1229,7 +1258,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
         refusal: SearchError | None = None
         for item in batch:
             try:
-                read.append(_checked(item, name, seen.catalogue))
+                read.append(_checked(item, name, seen.catalogue, ran))
             except SearchError as wrong:
                 refusal = refusal or wrong
         if refusal is not None:
@@ -1301,7 +1330,7 @@ def _logged_before(path: Path, env: Mapping[str, Sequence[object]]) -> tuple[Log
     """What a stage's log already holds. A last line with no line end is a write cut short: it
     is taken off the file, and the stage writes that entry again if it makes it."""
     try:
-        with open(path, "rb+") as file:
+        with open(plain_file(path), "rb+") as file:
             text = file.read()
             if text and not text.endswith(b"\n"):
                 file.truncate(text.rfind(b"\n") + 1)
@@ -1309,6 +1338,8 @@ def _logged_before(path: Path, env: Mapping[str, Sequence[object]]) -> tuple[Log
                 os.fsync(file.fileno())
     except FileNotFoundError:
         return ()
+    except OSError as wrong:
+        raise SearchError(f"{path.name} could not be read: {wrong.strerror}") from None
     return read_log(path, env=env)
 
 
@@ -1334,9 +1365,12 @@ def _refused(item: object, name: str) -> LogEntry:
                     reason=reason, probability=probability, state="refused", cases=())
 
 
-def _checked(item: object, name: str, on: Allowed) -> tuple[Condition, str, float]:
+def _checked(item: object, name: str, on: Allowed,
+             ran: Collection[str]) -> tuple[Condition, str, float]:
     """One thing a strategy handed back, read as a proposal: its condition written canonically,
-    its reason and its probability, or the refusal of the first of them that is not right."""
+    its reason and its probability, or the refusal of the first of them that is not right. A
+    range of calls is held to ``max_call`` by its last call too, but for a condition in ``ran``,
+    the ones the stage's own log says were run."""
     missing = [field for field in ("condition", "reason", "probability")
                if not hasattr(item, field)]
     if missing:
@@ -1356,7 +1390,7 @@ def _checked(item: object, name: str, on: Allowed) -> tuple[Condition, str, floa
     except SearchError as wrong:
         raise SearchError(f"the strategy {_shown(name)} proposed something that is not a "
                           f"condition: {wrong}") from None
-    trouble = _outside(condition, on)
+    trouble = _outside(condition, on, whole=_key(condition) not in ran)
     if trouble is not None:
         raise SearchError(f"the strategy {_shown(name)} proposed {json.dumps(trouble[0])}, "
                           f"which is outside what the settings allow: {trouble[1]}")
@@ -1413,7 +1447,8 @@ def shrink(condition: Condition, *, failures: Callable[[Condition], int],
 
     ``failures(condition)`` runs a condition on the candidate's cases and returns how many of
     those runs failed. The candidate itself is asked about first, and the line is its count less
-    one run: the line stays there, however a smaller condition does. Then, round after round, each
+    one run, and never under one run: a smaller condition that did not fail is not kept. The line
+    stays there, however a smaller condition does. Then, round after round, each
     change is taken out in the condition's order, and the first smaller condition that fails at
     least as often as the line is kept. When no change can go, a fault on every call (``#*``) is
     tried as each single call of its tool, from 1 to ``calls[tool]``, and the first that holds the
@@ -1455,7 +1490,7 @@ def shrink(condition: Condition, *, failures: Callable[[Condition], int],
     if len(current.changes) < 2 and not every_call:
         return current
     try:
-        line = ask(current) - 1
+        line = max(1, ask(current) - 1)
         while True:
             kept: Condition | None = None
             if len(current.changes) > 1:

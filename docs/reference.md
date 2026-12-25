@@ -591,8 +591,8 @@ how a tool was reached: a tool wrapped at load writes the record a wrapped tool 
 
 **The mix a hunt was made under.** A new hunt's `hunt.json` holds `kind`, which is `hunt`, or
 `rate` for a folder that holds a rate, and `distribution`: the whole mix the settings gave when the
-hunt was made, the file `[rate] mix` names or Break's own stress mix, or `null` where no file is
-named and there is nothing to vary. A hunt runs as it would without it. It is there so that how
+hunt was made, the file `[rate] mix` names or Break's own stress mix, or `null` in a hunt an
+earlier Break made with nothing to vary. A hunt runs as it would without it. It is there so that how
 often a stored run's condition is met can be looked up later (Measuring a rate). A new hunt whose
 mix file is missing or bad is refused before anything is made. A hunt that is there keeps its own
 mix, and no command on it reads the file.
@@ -609,7 +609,8 @@ A detached `HEAD` is the commit checked out. When there is no commit to name, `s
 are `null` and `why_not` says why: "not a git repository" for a folder in no repository,
 "no commit yet" for a repository before its first commit, "git not found" when no git is on
 the path or it cannot be started, and "git failed" when git did not answer within ten seconds
-or answered something else. Git is optional: a hunt never stops, refuses or prints a line for
+or answered something else, as it does in a repository another user owns that it has not been told
+to trust. Git is optional: a hunt never stops, refuses or prints a line for
 want of it, and its own error output is dropped. Break runs only `rev-parse` and `status`, with
 no prompt and no network, and writes nothing into the repository. `commit` is written once,
 when the hunt is made. A hunt opened again reads the commit once, before its first run, and
@@ -621,8 +622,8 @@ until then, whose entries hold `at` (the time, UTC) and the same `sha`, `clean` 
 and writes `hunt.json`. Before it makes anything it refuses, in one line each: a control stage
 that leaves no room for one condition, a name that is not allowed or is taken, a tool your agent
 has that `[tools]` does not class, a tool fault in `[vary]` that no module has registered,
-something in `[vary]` your way in cannot do, a check of your
-own that cannot be loaded, and a stand-in that cannot be loaded. A name is letters, digits, `.`,
+something in `[vary]` your way in cannot do, a `[vary]` that lets a hunt change nothing, a check
+of your own that cannot be loaded, and a stand-in that cannot be loaded. A name is letters, digits, `.`,
 `_` and `-`, starting with a letter or a digit, at most 64 characters, and is used as given. With
 none, hunts are numbered from the last part of the target's entry: `refund-agent-1`, then
 `refund-agent-2`. `latest_hunt(settings)` names the hunt made last. `run_once(settings,
@@ -709,7 +710,8 @@ that one run. `confirm`, `recheck` and `rate` hold to the same, by every run the
 token count`, and one that nobody could price as `cost unknown`. Under `--json`, with prices set,
 the result of `hunt`, `confirm`, `recheck` and `rate` holds the total as `dollars`, over every run
 the hunt has stored and null where nobody could price them, and the number of runs with no count
-as `no_token_count` when it is not 0. The control's cost of a run is the mean of the runs
+as `no_token_count` when it is not 0; `confirm` and `recheck` print the same total on their
+`spent` row, after the number of runs the hunt has stored. The control's cost of a run is the mean of the runs
 that gave a count.
 
 **Stopping loses nothing, and the same calls go on.** A run is stored the moment it finishes, so
@@ -736,6 +738,7 @@ these. Each refusal is a `HuntError` of one line:
 | `h.none_counted(arm)` | whether the arm holds runs and none of them was counted |
 | `h.budget().no_token_count` | how many stored runs gave no token count and are priced by an estimate |
 | `check_loads(settings, capabilities)` | nothing, or the refusal of a check of your own or a stand-in that a run could not use |
+| `check_changes(settings, capabilities)` | nothing, or the refusal of settings that let a hunt change nothing |
 | `check_control(h)` | nothing, or `NotAsMade` where the control was made with other repeats than the settings ask for now |
 | `check_counted(h, arm)` | nothing, or `HuntStopped` where the arm holds runs and none of them was counted |
 | `refuse_a_rate(settings, name)` | nothing, or `HoldsARate`, whose `name` is the rate's, where that folder holds a rate |
@@ -830,7 +833,7 @@ can hold.
 - A bad proposal refuses its whole batch before any of it runs: no probability or one outside
   (0, 1], a reason that is not one line of text, a return that is not a list, a condition the
   catalogue could not have written, or a change outside what the settings allow, which the
-  refusal names. The batch is logged `refused` and the stage stops with what it had, in
+  refusal names. A range of calls is held to `max_call` by its last call too. The batch is logged `refused` and the stage stops with what it had, in
   `stage.stopped`.
 - A strategy that raises stops the stage with what it had. Ctrl-C passes through, and so does
   anything `run` raises.
@@ -899,7 +902,8 @@ in [Adding a strategy](extending/strategy.md), which is 1.
 **Shrinking.** `shrink(condition, failures=..., calls=...)` makes a candidate smaller.
 `failures(condition)` runs a condition on the candidate's cases and returns how many of those runs
 failed. Each change is taken out in turn, and the smaller condition is kept when it fails at least
-as often as the candidate did, less one run. The line stays at the candidate's own count, so a
+as often as the candidate did, less one run, and failed at least once: where nothing smaller
+failed, the candidate stays as it was found. The line stays at the candidate's own count, so a
 run lost at each step cannot add up. A fault on every call (`#*`) is tried as each single call the
 tool reaches, and the first that holds the line replaces it. `tries` caps the calls of `failures`.
 A candidate of one change that is not on every call costs no run.
@@ -1023,7 +1027,15 @@ phrases, read from Trace's verdict and direction: `fails less`, `fails more`,
 p-value at or under `q`. `gap_days` is the time between the two runs as Trace gives it, since a
 hosted model may have changed in between; `recheck(hunt, old=target)` runs the old and the new
 agent now, side by side (`recheck-<n>-<finding>-old`), and compares those two instead. A recheck
-that stopped is finished before a new one is begun.
+that stopped is finished before a new one is begun. A finding whose reference arm ended with none
+of its runs counted has nothing to be compared with: it is left out, with no run made for it, and
+the command names it as `not rechecked` in its plan and its result, under `--json` in
+`not_rechecked`. Where that is every finding, `recheck` is refused before any run. With `old` no
+finding is left out for its reference arm. A finding left with no case that has a counted run in
+both arms, once they ran, is named in the result the same way, and the others are compared; where
+that is every finding, `recheck` ends with the reason `trace answer`, its runs kept. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
+those left out and its number of runs, and runs and writes nothing; it is refused as `recheck` is
+where a reference arm has runs missing or an earlier recheck was begun the other way.
 
 **Trace is required, at 0.1.0 or later.** Before any run of `confirm` or `recheck`, Break asks
 Trace for its version and then for a check of two small runs it writes in a temporary folder.

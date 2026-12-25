@@ -93,7 +93,7 @@ from poisson_break.apply import tool_lines as _tool_lines
 from poisson_break.changes import CATALOG, ChangeError, Condition, marker, parse
 from poisson_break.changes import name as _name_of
 from poisson_break.changes import pieces as _pieces
-from poisson_break.records import Applied, Call
+from poisson_break.records import Applied, Call, leads_outside, plain_file
 from poisson_break.settings import Settings, SettingsError, ToolLine
 from poisson_break.settings import load as _load_settings
 
@@ -238,7 +238,7 @@ def _reads(piece: str) -> bool:
     """Whether the catalogue reads ``piece`` as one change."""
     try:
         return len(parse(piece).changes) == 1
-    except ValueError:  # a ChangeError, or a call number too long for Python to read
+    except ChangeError:
         return False
 
 
@@ -309,8 +309,6 @@ def _change_error(name: str) -> ChangeError:
         parse(name)
     except ChangeError as wrong:
         return wrong
-    except ValueError:
-        return ChangeError("a call number in it is too long to read")
     raise AssertionError(f'the catalogue reads "{name}"')
 
 
@@ -678,7 +676,7 @@ def _finding_fields(path: Path) -> tuple[int, str, str, tuple[str, ...], str, st
     number from 1, a hunt's name, an arm that is one plain name beginning with that hunt's, case
     ids that are not empty and not repeated, and a judged_by that is not empty."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = plain_file(path).read_text(encoding="utf-8")
     except FileNotFoundError:
         raise _unreadable(path, "is not there: there is no such file") from None
     except (OSError, ValueError) as wrong:
@@ -731,23 +729,13 @@ def _beside_its_hunt(path: Path, number: int, hunt: str) -> Path | None:
         return None
     folder = path.parent.parent
     try:
-        about = json.loads((folder / "hunt.json").read_text(encoding="utf-8"))
+        about = json.loads(plain_file(folder / "hunt.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return None
     if (not isinstance(about, dict) or about.get("schema") != _HUNT_SCHEMA
             or about.get("name") != hunt):
         return None
     return folder
-
-
-def _leads_outside(folder: Path, where: Path, arm: str) -> bool:
-    """Whether the store, or a part of the arm's run in it, is a link out of the hunt's folder. A
-    hunt's folder that is itself reached by a link is where that link leads."""
-    inside = Path(os.path.realpath(folder))
-    parts = [where, where / arm]
-    for at, folders, files in os.walk(where / arm):
-        parts += [Path(at) / name for name in (*folders, *files)]
-    return not all(Path(os.path.realpath(part)).is_relative_to(inside) for part in parts)
 
 
 def _arm_rows(path: Path, folder: Path, hunt: str, arm: str) -> list[tuple[str, int, str | None]]:
@@ -760,7 +748,7 @@ def _arm_rows(path: Path, folder: Path, hunt: str, arm: str) -> list[tuple[str, 
     where = folder / "store"
     if not os.path.lexists(where):
         return []
-    if _leads_outside(folder, where, arm):
+    if leads_outside(folder, where, arm):
         raise _unreadable(path, f"has its hunt beside it, and the store there, {where}, leads "
                                 "outside the hunt's folder, so it is not read")
     try:

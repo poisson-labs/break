@@ -363,9 +363,18 @@ def register(fault: object) -> None:
         needs_adapter=fault.surface != "tool", fault=fault))
 
 
+_LONG = 300
+"""The longest part of a name a refusal shows whole. A longer one is shown cut, and no nearest name
+is looked for in a longer name: that takes time by the square of the length."""
+
+
+def _cut(text: str) -> str:
+    return text if len(text) <= _LONG else text[:_LONG] + "..."
+
+
 def _shown(value: object) -> str:
     if isinstance(value, str):
-        return f'"{value}"'
+        return f'"{_cut(value)}"'
     if value is None or isinstance(value, bool | int | float):
         return str(value)
     return type(value).__name__
@@ -403,7 +412,7 @@ def parse(text: str, *, env: Mapping[str, Sequence[object] | object] | None = No
         return Condition(changes=())
     try:
         return _canonical([_parse_one(piece, env) for piece in pieces(text)])
-    except ChangeError:
+    except ValueError:  # a ChangeError, or a call number of more digits than Python reads
         pass  # a bad name: read below a piece at a time, to say what is wrong and what is near
     changes: list[Change] = []
     mended: list[str] = []
@@ -414,9 +423,10 @@ def parse(text: str, *, env: Mapping[str, Sequence[object] | object] | None = No
         try:
             changes.append(_parse_one(piece, env))
             mended.append(piece)
-        except ChangeError as wrong:
-            first = first or wrong
-            nearest = _nearest(piece, env)
+        except ValueError as wrong:
+            first = first or (wrong if isinstance(wrong, ChangeError) else ChangeError(
+                f'"{_cut(piece)}" holds a number of too many digits to be read'))
+            nearest = _nearest(piece, env) if len(text) <= _LONG else None
             if nearest is None:
                 mendable = False
             else:
@@ -449,10 +459,11 @@ def pieces(text: str) -> tuple[str, ...]:
 def _parse_one(piece: str, env: Mapping[str, Sequence[object] | object] | None) -> Change:
     if piece == "":
         raise ChangeError("an empty change stands between two joins")
-    if ":" not in piece:
+    surface, colon, rest = piece.partition(":")
+    piece = _cut(piece)  # from here on it is only quoted
+    if not colon:
         raise ChangeError(f'"{piece}" has no surface before a colon: a change starts with '
                           f"{_listed(SURFACES)}")
-    surface, rest = piece.split(":", 1)
     if surface == "tool":
         return _parse_tool(rest, piece)
     if surface == "input":
@@ -464,7 +475,7 @@ def _parse_one(piece: str, env: Mapping[str, Sequence[object] | object] | None) 
         return _parse_model(rest, piece)
     if surface == "env":
         return _parse_env(rest, piece, env)
-    raise ChangeError(f'"{piece}" starts with "{surface}", not one of {_listed(SURFACES)}')
+    raise ChangeError(f'"{piece}" starts with {_shown(surface)}, not one of {_listed(SURFACES)}')
 
 
 def _parse_tool(rest: str, piece: str) -> Change:
@@ -549,14 +560,15 @@ def _position(sigil: str, text: str, piece: str, *, rates: bool) -> str:
                               "0 and at most 1")
         rate = float(text)
         if not 0 < rate <= 1:
-            raise ChangeError(f'"{piece}" gives the rate {text}; a rate is above 0 and at most 1')
+            raise ChangeError(f'"{piece}" gives the rate {_cut(text)}; a rate is above 0 and at '
+                              "most 1")
         return f"~{_rate_text(rate)}"
     if text == "*":
         return "#*"
     if _WHOLE.fullmatch(text):
         call = int(text)
         if call < 1:
-            raise ChangeError(f'"{piece}" gives the call {text}; calls count from 1')
+            raise ChangeError(f'"{piece}" gives the call {_cut(text)}; calls count from 1')
         return f"#{call}"
     span = _RANGE.fullmatch(text)
     if span is not None:
@@ -564,7 +576,8 @@ def _position(sigil: str, text: str, piece: str, *, rates: bool) -> str:
         if first < 1:
             raise ChangeError(f'"{piece}" starts its range at {first}; calls count from 1')
         if last < first:
-            raise ChangeError(f'"{piece}" gives the range {first}-{last}; a range runs upward')
+            span_text = _cut(f"{first}-{last}")
+            raise ChangeError(f'"{piece}" gives the range {span_text}; a range runs upward')
         return f"#{first}" if first == last else f"#{first}-{last}"
     raise ChangeError(f'"{piece}" gives the position {_shown(text)}; a call is #<n>, #<n>-<m> '
                       "or #*")

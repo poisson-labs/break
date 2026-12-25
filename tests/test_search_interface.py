@@ -174,6 +174,13 @@ BAD_PROBABILITIES = [0, 0.0, -0.1, -1, 1.0000001, 2, math.inf, -math.inf, math.n
 GOOD_PROBABILITIES = [1, 1.0, 0.5, 5e-324, 1 / 3]
 
 
+@pytest.mark.parametrize("bad", [10 ** 30, 10 ** 5000, -(10 ** 5000)], ids=["one", "another", "a third"])
+def test_a_whole_number_of_any_size_is_refused_as_a_probability(bad: int) -> None:
+    with pytest.raises(search().SearchError) as refused:
+        search().Proposal(condition=condition("tool:a#1=error"), reason="why", probability=bad)
+    assert str(refused.value) == "a proposal's probability is a number too long to show, not a number above 0 and at most 1"
+
+
 @pytest.mark.parametrize("bad", BAD_PROBABILITIES, ids=repr)
 def test_a_probability_outside_above_zero_to_one_is_refused_when_made(bad: Any) -> None:
     with pytest.raises(search().SearchError):

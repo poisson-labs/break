@@ -96,6 +96,10 @@ agent importable and name it with `--old MODULE:NAME`, as in `recheck --old
 agent_before:order_desk`. Break then runs the old agent and the new one now, on the same cases,
 and compares those two sets of runs.
 
+When none of a finding's reference runs could be counted, there is no "before" to compare with.
+`recheck` then makes no run for that finding and names it as `not rechecked`, with why; the others
+are rechecked. `--old` rechecks it too, since it runs both agents now.
+
 ## In CI
 
 `--check` makes the exit code carry the answer.
@@ -103,7 +107,7 @@ and compares those two sets of runs.
 | Command | Exits 4 when |
 |---|---|
 | `poisson-break recheck --yes --check` | a finding fails more than it did |
-| `poisson-break recheck --yes --check --strict` | a finding fails more, or is too small to tell |
+| `poisson-break recheck --yes --check --strict` | a finding fails more, is too small to tell, or was not rechecked |
 
 Without `--check` a recheck that ran exits 0 whatever it found. Under `--json` the document's
 `passed` says the same as the exit code.
