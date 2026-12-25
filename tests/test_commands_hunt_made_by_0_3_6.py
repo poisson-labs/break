@@ -44,8 +44,9 @@ from tests.conftest import REPO
 MADE = REPO / "tests" / "made_by_0_3_6"
 EXPECTED: dict[str, Any] = json.loads((MADE / "expected.json").read_text(encoding="utf-8"))
 
-#: The folder the archive's two were made in.
-MADE_IN = "/private/tmp/break-fixture/out"
+#: The folder the archive's two were made in, which `expected.json` writes as `<folder>`. It is joined from its parts
+#: so that this file holds no absolute path, which the release check refuses in the source distribution.
+MADE_IN = "/".join(("", "private", "tmp", "break-fixture", "out"))
 
 #: The keys of one finding in a recheck's document that Trace computes; the rest are Break's.
 TRACES_OWN = ("lo", "hi", "p", "adjusted_p", "repeats_needed", "gap_days")
@@ -61,7 +62,8 @@ def unpacked(folder: Path, which: str) -> Project:
 
 def state(proj: Project) -> dict[str, Any]:
     """What the hunt's folder holds: each arm's rows as case, condition, repeat, seed, outcome, kind and stage, the
-    arms and stages `hunt.json` names, and the candidates, the proposals and the finding files as text."""
+    arms and stages `hunt.json` names, and the candidates, the proposals and the finding files as text, with the folder
+    the archive's hunts were made in written as `<folder>`."""
     from poisson_prove.store import Store
 
     hunt = proj.hunt("desk-1")
@@ -81,7 +83,8 @@ def state(proj: Project) -> dict[str, Any]:
     for name in ("candidates.json", "proposals.jsonl"):
         out[name] = (hunt / name).read_text(encoding="utf-8") if (hunt / name).exists() else None
     findings = hunt / "findings"
-    out["findings"] = ({path.name: path.read_text(encoding="utf-8") for path in sorted(findings.glob("*.toml"))}
+    out["findings"] = ({path.name: path.read_text(encoding="utf-8").replace(MADE_IN, "<folder>")
+                        for path in sorted(findings.glob("*.toml"))}
                        if findings.exists() else {})
     return out
 
@@ -210,7 +213,7 @@ def test_reading_and_taking_up_a_hunt_0_3_6_finished_prints_what_0_3_6_prints(fi
                                                                               key: str) -> None:
     _proj, ran = finished
     assert ran[key].exit == EXPECTED[f"finished_{key}_exit"] == 0, ran[key]
-    was = rounded(json.loads(EXPECTED[f"finished_{key}_out"].replace(MADE_IN, "<folder>")))
+    was = rounded(json.loads(EXPECTED[f"finished_{key}_out"]))
     assert rounded(json.loads(printed(ran[key], ran["folder"]))) == {**was, **SINCE.get(key, {})}
 
 

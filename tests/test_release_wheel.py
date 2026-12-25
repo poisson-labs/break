@@ -26,6 +26,9 @@ Held here:
   `pyproject.toml` (and the `PKG-INFO` an sdist writes for itself).
 - 11A-26: `.gitignore` is allowed in the sdist too. Hatchling puts the repository's ignore file
   in every sdist, whatever the build settings say; it is tracked, and holds no private text.
+- The release workflow's own check of the two files (`.github/release/release_check.py dist`) passes on
+  what this tree builds, so a file it refuses, such as one that holds an absolute path of the machine it
+  was written on, is found before a tag is made.
 """
 
 from __future__ import annotations
@@ -33,7 +36,9 @@ from __future__ import annotations
 import datetime
 import email.parser
 import re
+import shutil
 import subprocess
+import sys
 import tarfile
 import zipfile
 from pathlib import Path
@@ -72,22 +77,22 @@ def test_the_wheel_installs_one_package_and_its_metadata(wheel: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_the_release_is_version_0_3_6_in_the_package_and_the_wheel(wheel: Path) -> None:
+def test_the_release_is_version_0_3_7_in_the_package_and_the_wheel(wheel: Path) -> None:
     import poisson_break
 
-    assert poisson_break.__version__ == "0.3.6"
-    assert metadata(wheel)["Version"] == "0.3.6"
+    assert poisson_break.__version__ == "0.3.7"
+    assert metadata(wheel)["Version"] == "0.3.7"
 
 
-def test_the_changelog_s_first_dated_section_is_0_3_6_with_at_most_one_undated_later_section_above() -> None:
-    """The first dated section is 0.3.6's. Above it may stand one section with no date, for a version after 0.3.6:
+def test_the_changelog_s_first_dated_section_is_0_3_7_with_at_most_one_undated_later_section_above() -> None:
+    """The first dated section is 0.3.7's. Above it may stand one section with no date, for a version after 0.3.7:
     the entry a change carries until its release dates it."""
     lines = (REPO / "CHANGELOG.md").read_text(encoding="utf-8").split("\n")
     sections = [line for line in lines if line.startswith("## ")]
     assert sections, "the changelog has no section"
     dated = [place for place, line in enumerate(sections) if re.search(r"\d{4}-\d{2}-\d{2}", line)]
     assert dated, sections
-    first = re.fullmatch(r"## 0\.3\.6\b\D*(\d{4}-\d{2}-\d{2})\D*", sections[dated[0]])
+    first = re.fullmatch(r"## 0\.3\.7\b\D*(\d{4}-\d{2}-\d{2})\D*", sections[dated[0]])
     assert first, sections[dated[0]]
     datetime.date.fromisoformat(first.group(1))
     above = sections[:dated[0]]
@@ -95,7 +100,7 @@ def test_the_changelog_s_first_dated_section_is_0_3_6_with_at_most_one_undated_l
     for line in above:
         later = re.fullmatch(r"## (\d+)\.(\d+)\.(\d+)\b\D*", line)
         assert later, line
-        assert tuple(int(part) for part in later.groups()) > (0, 3, 6), line
+        assert tuple(int(part) for part in later.groups()) > (0, 3, 7), line
     assert not any("unreleased" in line.lower() for line in sections), sections
 
 
@@ -133,3 +138,11 @@ def test_the_sdist_carries_only_files_git_tracks(sdist: list[str]) -> None:
     tracked = set(subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True,
                                  check=True).stdout.splitlines())
     assert [n for n in sdist if n != "PKG-INFO" and n not in tracked] == []
+
+
+def test_the_release_check_passes_on_the_wheel_and_the_sdist_of_this_tree(dist: Dist, tmp_path: Path) -> None:
+    for built in (dist.wheel, dist.sdist):
+        shutil.copy(built, tmp_path / built.name)
+    checked = subprocess.run([sys.executable, str(REPO / ".github" / "release" / "release_check.py"), "dist",
+                              str(tmp_path)], capture_output=True, text=True, timeout=300)
+    assert checked.returncode == 0, checked.stdout + checked.stderr

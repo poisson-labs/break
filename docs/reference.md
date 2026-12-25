@@ -111,6 +111,8 @@ change follows, and a setting is the one `[vary.env]` lists. So that a name stan
 condition only, the settings refuse a value or a setting's name that holds ` + ` followed by the
 start of a change, such as `1 + input:typos`, and two lines that give the same name, such as
 `"a=b" = ["c"]` beside `a = ["b=c"]`.
+`poisson_break.changes.pieces(text)` cuts a condition's name into its changes' names in this way, by
+its form alone.
 
 Ten tool faults at launch: `error`, `timeout`, `slow`, `rate_limited`, `empty`, `cut_off`,
 `malformed`, `stale`, `lost_reply` and `planted_instruction`. Each says what the agent sees and
@@ -149,6 +151,11 @@ with session:
 session.calls               # every tool call: the change that landed, whether the tool ran
 session.applied             # every change: whether it applied, and the first call it landed on
 ```
+
+`session.seen` holds one `poisson_break.apply.Seen` for each call: `args`, `saw` and `error`, what
+the call was made with and what the agent was handed back; `returned`, whether the real tool or its
+stand-in ran and returned; and `sent` and `answered`, when the call was made and when it was
+answered, as places in one order over the run, or `None` where nothing said.
 
 A wrapped tool with no run open is the tool itself, so the wrapping can stay in. Calls are
 numbered per tool, from 1. When two changes fall on one call, the first in the condition's order
@@ -273,7 +280,7 @@ the verdict carries one line saying why: `verdict.error`, which a stored run kee
 `verdict.shown`, the same line in full. They differ where the full line holds the text of an
 error, or of what a check, a stand-in, a fault or the target handed over, since that text often
 quotes what the agent read or said. The kept line names the type in its place: `your check raised
-ValueError`. The text shows on the terminal, in the line of a hunt that stops because its runs
+ValueError`. A `FinishedRun` holds the same pair for what stopped it, `error` and `shown`. The text shows on the terminal, in the line of a hunt that stops because its runs
 could not be counted and in `replay`, and Break writes it to no file. An `InstrumentError` your own way
 in raises is stored as you wrote it; give it `kept=`, the line to store, when its message holds
 something of the agent's.
@@ -386,6 +393,9 @@ settings = load("break.toml")       # frozen, and compared by what it holds
 settings.search.runs                # 400
 loads(dump(settings)) == settings   # True: dump writes the file above
 ```
+
+`settings.rate` is the `[rate]` table, a `RateTable` with `mix` and `draws`, each `None` where the
+file does not set it. `DEFAULT_DRAWS`, 200, is how many runs a rate then makes.
 
 **The file is strict.** A key or a table Break does not know is refused in one line, with the
 key's path, its line and the nearest known key within two edits:
@@ -717,6 +727,22 @@ shrinking, ends with the same runs, candidates and result as the same hunt left 
 `h.rows("search")` reads back only: the rows the hunt holds of one arm, whatever the settings
 say of their conditions now.
 
+**Asking a hunt, with nothing run.** Beside `open_hunt` and the stages, `poisson_break.hunt` has
+these. Each refusal is a `HuntError` of one line:
+
+| Name | What it gives |
+|---|---|
+| `h.kind` | `hunt`, or `rate` for a folder that holds a rate |
+| `h.tools` | each tool's line by the tool's name, as `allowed` takes it for `tools` |
+| `h.rows(arm)` | the stored rows of one arm, by its word |
+| `h.none_counted(arm)` | whether the arm holds runs and none of them was counted |
+| `h.budget().no_token_count` | how many stored runs gave no token count and are priced by an estimate |
+| `check_loads(settings, capabilities)` | nothing, or the refusal of a check of your own or a stand-in that a run could not use |
+| `check_control(h)` | nothing, or `NotAsMade` where the control was made with other repeats than the settings ask for now |
+| `check_counted(h, arm)` | nothing, or `HuntStopped` where the arm holds runs and none of them was counted |
+| `refuse_a_rate(settings, name)` | nothing, or `HoldsARate`, whose `name` is the rate's, where that folder holds a rate |
+| `control_cost(settings)` | what one control run of the target cost in the hunt made last, as the hunt's name and dollars, or `None` |
+
 **Your agent, as a plain Prove target.** `RolloutTarget(fn, tools=[...])` drives a function
 `fn(cfg, seed) -> Episode` whose tools are wrapped with `wrap`, and `load_target(settings)` makes
 one from `target.entry`. `cfg` is the case's own mapping, with none of Break's keys. The
@@ -767,7 +793,9 @@ tool and the most calls of it in one control run), every run so far with its con
 seed and outcome (`ok`, `failed` or `not counted`), every proposal so far, the runs left, what the
 settings allow, the cases set aside for failing every control run, and how many cases a condition
 runs on. `allowed` works out what the settings allow by asking a real session, so `lost_reply` is
-offered only on a tool that is safe to repeat and an `off` tool is not offered at all. `run` takes
+offered only on a tool that is safe to repeat and an `off` tool is not offered at all. Its
+`refuses(condition)` gives the line that says why the settings do not allow a condition, and `None`
+for one they do. `run` takes
 the entries to run, each with its `condition`, its `cases` and its `selection`, and returns one
 `SeenRun` for each run.
 
@@ -1200,6 +1228,36 @@ rate.state, rate.result["sentence"]                  # finished, and the line th
 read_rate(settings, latest_rate(settings))           # the same, from its files
 ```
 
+`new_rate`, `run_rate` and `read_rate` hand back a `Rate`: `name`, `folder`, `number`, `state`,
+`mix`, `draws`, `cases`, `seed`, `made`, `kind`, `entry` and `result`, with `state` and `result` as
+`rate.json` holds them. `open_rate` hands back the open hunt that `run_rate` takes, and
+`latest_rate` a name, or `None` where there is no rate. A stop is a `HuntStopped`, as a hunt's is, and `run_rate(h, on_progress=)` calls what it is
+given with the runs made and the runs planned. A mix that is missing or bad is a `MixError`, whose
+one line names the key at fault. The rest of what `rate` prints comes from these, which run nothing:
+
+| Name | What it gives |
+|---|---|
+| `mix_in_force(settings, target)` | the mix the settings give now, declared or Break's own, or `None` where there is nothing to vary |
+| `cannot_go_on(rate, settings, target=, cases=)` | why a rate that is not finished cannot be finished under these settings, or `None` when it can |
+| `earlier_rates(settings, rate)` | every earlier rate of the same target, oldest first, each as its name and state |
+| `rate_spent(settings, rate)` | what the rate may spend and has spent, as `h.budget()` gives it |
+| `rate_stopped(name, made, draws, why)` | the line of a rate that stopped before its last draw |
+| `faults_from_outside(mix)` | the faults of the mix that Break does not own, whose code the mix's id does not cover |
+
+`poisson_break.distribution` holds the mix itself, as one document of plain data, and runs nothing:
+
+| Name | What it gives |
+|---|---|
+| `load(path, allowed=)`, `loads(text, file=, allowed=)` | the document of a mix file, held to what the settings allow; `MixError` for one that is bad |
+| `default(allowed)` | Break's own stress mix, as the same document |
+| `canonical_text(document)` | the text whose SHA-256 is the mix's id |
+| `changes_digest(changes)` | the SHA-256 of what a condition changes, by which a stored run is found in the mix |
+| `draw(document, seed=, number=, k=, cases=)` | draw `k` of a rate: the condition's name, and the case's place from 0 |
+| `plan(document, seed=, number=, draws=, cases=)` | every draw of a rate, in order |
+| `statement(failed, counted, not_counted, draws)` | the numbers of a rate that has ended: `rate.json`'s `shown`, `rate`, `low`, `high`, `level` and `method` |
+| `sentence(result, document, cases=)` | the one line the command prints |
+| `SCHEMA`, `CATALOGUE_VERSION`, `PROBABILITY_KINDS` | the document's name, the number for what the names mean, and the words of `probability_kind` |
+
 A search picks its conditions, so its runs are no sample of anything. Beside a mix, each can still be
 asked how often its condition is met:
 
@@ -1214,7 +1272,9 @@ share.probability_kind                               # what selection.probabilit
 ```
 
 The condition is found by what it changes, never by its name. `not_in_mix` and `no_mix`, which is a
-hunt made by an older Break or with nothing to vary, have no weight: neither is a share of 0. Every
+hunt made by an older Break or with nothing to vary, have no weight: neither is a share of 0. The
+answer is a `BaseProbability`, which also holds `distribution`, the mix's id, and `kind`, `declared`
+or `default`, both `None` where there is no mix. Every
 row the hunt stored is answered, by the settings it was made with and each it ran under since. A
 record that is not the hunt's is refused with a `ValueError` of one line: one with a part missing;
 one of another hunt, of a case or an arm the hunt does not hold, or of another stage than its arm;
