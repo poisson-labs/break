@@ -1,15 +1,15 @@
 # Changelog
 
-## 0.3.8
+## 0.3.8 (2026-12-25)
 
-Small faults put right in `hunt`, `recheck` and `rate`, and stricter reading of files. Hunts and
-rates made by 0.3.7 and 0.3.6 are taken up as before, but for the first point below.
+Small faults put right in `hunt`, `recheck` and `rate`, and stricter reading of files. Hunts made
+by 0.3.7 and 0.3.6, and rates made by 0.3.7, are taken up as before, but for the first point below.
 
 ### Coming from 0.3.7
 
-- **A hunt whose `store` is a link to a place outside the hunt's folder is refused,** exit 1, by
-  every command that opens it. Linking the hunt's whole folder, or the runs folder, still works:
-  move the store back, or link the folder in its place.
+- **A hunt or a rate whose `store` is a link to a place outside its own folder is refused,** exit 1,
+  by every command that opens it. Linking its whole folder, or the runs folder, still works: move
+  the store back, or link the folder in its place.
 - **A whole number above 2^63 − 1 in `break.toml` is refused.** No setting needs one.
 - **Exit codes and verdicts that moved:**
 
