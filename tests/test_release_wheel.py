@@ -26,6 +26,9 @@ Held here:
   `pyproject.toml` (and the `PKG-INFO` an sdist writes for itself).
 - 11A-26: `.gitignore` is allowed in the sdist too. Hatchling puts the repository's ignore file
   in every sdist, whatever the build settings say; it is tracked, and holds no private text.
+- The release workflow's own check of the two files (`.github/release/release_check.py dist`) passes on
+  what this tree builds, so a file it refuses, such as one that holds an absolute path of the machine it
+  was written on, is found before a tag is made.
 """
 
 from __future__ import annotations
@@ -33,7 +36,9 @@ from __future__ import annotations
 import datetime
 import email.parser
 import re
+import shutil
 import subprocess
+import sys
 import tarfile
 import zipfile
 from pathlib import Path
@@ -133,3 +138,11 @@ def test_the_sdist_carries_only_files_git_tracks(sdist: list[str]) -> None:
     tracked = set(subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True,
                                  check=True).stdout.splitlines())
     assert [n for n in sdist if n != "PKG-INFO" and n not in tracked] == []
+
+
+def test_the_release_check_passes_on_the_wheel_and_the_sdist_of_this_tree(dist: Dist, tmp_path: Path) -> None:
+    for built in (dist.wheel, dist.sdist):
+        shutil.copy(built, tmp_path / built.name)
+    checked = subprocess.run([sys.executable, str(REPO / ".github" / "release" / "release_check.py"), "dist",
+                              str(tmp_path)], capture_output=True, text=True, timeout=300)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
