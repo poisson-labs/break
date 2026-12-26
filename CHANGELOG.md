@@ -3,8 +3,9 @@
 ## 0.3.9
 
 Every run Break stores says which function was called and, where another tool hands it over, which
-version of the agent that was. Three small faults are put right. Hunts and rates made by 0.3.8 and
-0.3.7, and hunts made by 0.3.6, are taken up as before.
+version of the agent that was. "Checking a fix" gives a CI gate that sees a fix taken out again, and
+small faults are put right. Hunts and rates made by 0.3.8 and 0.3.7, and hunts made by 0.3.6, are
+taken up as before.
 
 ### Coming from 0.3.8
 
@@ -13,6 +14,20 @@ version of the agent that was. Three small faults are put right. Hunts and rates
   it.
 - **Exit codes that moved:** `confirm --dry-run` and `recheck --dry-run`, where Trace is missing, too
   old or answers in a form Break does not read, exit 1. They printed a plan and exited 0.
+- **If your CI runs `recheck --yes --check`,** it passes a pull request that takes a fix out again.
+  Compare with the agent as it was before the pull request, as below.
+
+### A gate for pull requests
+
+- **"Checking a fix" gives a GitHub Actions workflow to copy (#136).** It loads the agent as it was
+  before the pull request and compares the two by `recheck --check --old`. The page offered
+  `recheck --check` alone, which compares with runs made while the agent still failed, so a fix
+  taken out again was no worse than that and passed. The workflow also writes `recheck`'s table to
+  the run's summary page, and ends with `recheck`'s exit code.
+- **The page says which files to commit, with a `.gitignore` for them,** and when `--strict` fits: once
+  every finding is fixed.
+- **Finding files with no `hunt.json` beside them are said to be that (#137).** Every command that
+  opens a hunt said "there is no hunt yet" and offered a new one. The exit code is 1, as it was.
 
 ### What a run's record holds
 
@@ -27,9 +42,15 @@ version of the agent that was. Three small faults are put right. Hunts and rates
 
 ### `confirm`, `recheck` and the settings
 
+- **`recheck` says "still fails" first (#141)** in the row of a finding that fails now, no less often
+  than before, where Trace does not say `fails more`: `still fails, too small to tell`. `--json` gives
+  the phrase alone, as before, and no exit code moves.
+- **A line under `recheck`'s table says how to give a finding the repeats that would decide (#138).**
 - **The old side of `recheck --old` is stored under its own function's name (#132).** Its manifest in
   the hunt's store gave the function in `break.toml` as `target_id`, for runs of the one `--old`
-  names.
+  names. Where both sides fail equally often on every case, Trace's own report now says that one run
+  may replay the other; the two sides run on seeds of their own, so neither does. Its verdict and
+  numbers are the same.
 - **A missing or old Trace is refused in place of the plan (#133).** `confirm` and `recheck` printed
   the whole plan and refused after it.
 - **A whole number above 9223372036854775807 is refused as that (#134).** The line said that it was
@@ -37,10 +58,15 @@ version of the agent that was. Three small faults are put right. Hunts and rates
 
 ### Files and the library
 
+- **A finding's file names no folder of your machine (#139).** Its `trace` line held the store's full
+  path. It is now the path from the folder `confirm` ran in, and the full path only where the store
+  is outside that folder. This version and 0.3.8 each read the other's files. `--json` and
+  `Finding.trace` keep the full path.
 - **Files are checked more strictly when read,** a hunt's log of proposals among them.
 - **New names:** `check_trace` in `poisson_break.confirm`, which refuses a Trace that `confirm` and
-  `recheck` would refuse, and `agent_version` on `open_hunt` and `open_rate`. From Python the
-  environment variable is not read.
+  `recheck` would refuse, `short_command` there, which gives a finding's Trace command with the short
+  path, and `agent_version` on `open_hunt` and `open_rate`. From Python the environment variable is
+  not read.
 
 ### Changes 0.3.8 made that its own entry left out
 
