@@ -12,7 +12,9 @@ that is not a whole number and a value of the wrong type, each with one plain se
 the field (``RecordError``). ``to_dict`` gives plain JSON data in the published order.
 ``from_dict`` reads it back: it refuses a missing field and a wrong value, and passes over a
 field it does not know, at every level, so a record a later version wrote with a field added
-reads as the record it is without it. ``to_json`` and ``from_json`` are the same through text.
+reads as the record it is without it. The two fields added since the shape was published,
+``agent_version`` and ``target``, are the only ones a record may lack: one an earlier version
+wrote reads with ``None`` for each. ``to_json`` and ``from_json`` are the same through text.
 No type here computes anything.
 
 The record in full::
@@ -32,6 +34,10 @@ The record in full::
     calls           one Call per tool call, in order
     judged_by       "break" or "your check"
     target_outcome  for a bare Prove target, the target's own outcome; else None
+    agent_version   the agent's version as another tool handed it to the command, 64 lowercase
+                    hexadecimal characters; else None
+    target          the function that was loaded and called for this run, module:name; None for
+                    a target a program made and handed over
 
 An ``Applied`` is one change of a condition: its surface (``tool``, ``input``, ``user``,
 ``model`` or ``env``), the tool it names (``None`` for an input or a conversation change; for a
@@ -48,8 +54,9 @@ import errno
 import json
 import math
 import os
+import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field, fields
+from dataclasses import MISSING, dataclass, field, fields
 from pathlib import Path
 from typing import Any, ClassVar, TypeVar
 
@@ -138,6 +145,25 @@ def _text(name: str, value: object, *, none: bool = False) -> None:
         raise RecordError(f"{name} is {_shown(value)}, not {what}")
 
 
+_AGENT_VERSION = re.compile(r"[0-9a-f]{64}")
+
+
+def is_agent_version(value: object) -> bool:
+    """Whether a value is an agent's version as a record holds one: 64 lowercase hexadecimal
+    characters and nothing around them."""
+    return isinstance(value, str) and _AGENT_VERSION.fullmatch(value) is not None
+
+
+def is_import_path(value: object) -> bool:
+    """Whether a value names something by its import path, ``module:name``, each side one or more
+    identifiers joined by dots."""
+    if not isinstance(value, str):
+        return False
+    module, colon, attribute = value.partition(":")
+    return bool(colon) and all(part.isidentifier()
+                               for part in (*module.split("."), *attribute.split(".")))
+
+
 def _flag(name: str, value: object) -> None:
     if not isinstance(value, bool):
         raise RecordError(f"{name} is {_shown(value)}, not true or false")
@@ -150,7 +176,8 @@ def _one_of(name: str, value: object, allowed: tuple[str, ...]) -> None:
 
 class _Record:
     """What every record type shares: the dict and JSON forms, in the published order, and a
-    reader that refuses a missing field and passes over one it does not know."""
+    reader that refuses a missing field, unless it has a default, and passes over one it does
+    not know."""
 
     _nested: ClassVar[dict[str, type[_Record]]] = {}
     _sequences: ClassVar[dict[str, type[_Record]]] = {}
@@ -173,7 +200,8 @@ class _Record:
         if not isinstance(data, Mapping):
             raise RecordError(f"a {cls.__name__} is read from a mapping, not {_shown(data)}")
         names = [f.name for f in fields(cls)]  # type: ignore[arg-type]
-        missing = [name for name in names if name not in data and name != "schema"]
+        missing = [f.name for f in fields(cls)  # type: ignore[arg-type]
+                   if f.name not in data and f.default is MISSING]
         if missing:
             raise RecordError(f"{cls.__name__} is missing {_listed(tuple(missing))}")
         values: dict[str, Any] = {}
@@ -335,6 +363,8 @@ class RunRecord(_Record):
     calls: tuple[Call, ...]
     judged_by: str
     target_outcome: str | None
+    agent_version: str | None = None
+    target: str | None = None
 
     def __post_init__(self) -> None:
         if self.schema != SCHEMA:
@@ -353,6 +383,12 @@ class RunRecord(_Record):
             raise RecordError("calls is not a tuple of Call")
         _one_of("judged_by", self.judged_by, JUDGED_BY)
         _text("target_outcome", self.target_outcome, none=True)
+        if self.agent_version is not None and not is_agent_version(self.agent_version):
+            raise RecordError(f"agent_version is {_shown(self.agent_version)}, not 64 lowercase "
+                              "hexadecimal characters or None")
+        if self.target is not None and not is_import_path(self.target):
+            raise RecordError(f"target is {_shown(self.target)}, not an import path, written "
+                              "module:name, or None")
 
 
 def plain_file(path: Path) -> Path:

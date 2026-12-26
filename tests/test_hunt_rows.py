@@ -521,6 +521,8 @@ poisson_break:
                null, real_ran
   judged_by:   "break" or "your check"
   target_outcome: for a bare Prove target, the target's own outcome; else null
+  agent_version: the agent's version another tool handed the command, 64 hexadecimal characters; else null
+  target:      module:name, the function that was loaded and called; null for a target a program handed over
 """
 
 
@@ -553,7 +555,7 @@ def test_the_copy_of_the_published_shape_is_the_record_types_own() -> None:
     key, top, nested = published()
     assert key == records().META_KEY == "poisson_break"
     assert top == ["schema", "hunt", "stage", "arm", "case", "condition", "failure", "selection", "calls",
-                   "judged_by", "target_outcome"]
+                   "judged_by", "target_outcome", "agent_version", "target"]
     assert nested == {"condition": ["name", "changes"], "failure": ["kind", "signals"],
                       "selection": ["strategy", "probability"]}
     assert f'"{records().SCHEMA}"' in PUBLISHED

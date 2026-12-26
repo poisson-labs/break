@@ -1764,7 +1764,8 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     _check_trace(hunt)
 
     old_hunt = None if old is None else open_hunt(
-        hunt.settings, target=old, cases=hunt.cases, name=hunt.name, existing=True)
+        hunt.settings, target=old, cases=hunt.cases, name=hunt.name, existing=True,
+        agent_version=hunt._agent_version)
     progress = _Progress(on_progress)
     progress.total = sum(sizes[one.number] * len(planned.sides(one)) for one in findings)
     for finding in findings:

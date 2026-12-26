@@ -25,6 +25,8 @@ from tests.rate_support import project
 from tests.test_hunt_distribution import ERROR, module, records
 
 OTHER = "tool:check_policy#1=error"
+#: The keys of a record that one made by 0.3.8 or before does not hold.
+SINCE_0_3_9 = ("agent_version", "target")
 SLOW, FAST = "env:MODE=slow", "env:MODE=fast"
 
 
@@ -84,7 +86,7 @@ def _wrong(good: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
     yield "a setting nobody varied", one(surface="env", tool="REGION", fault="slow", call=None)
     yield "a value nobody listed", one(surface="env", tool="MODE", fault="medium", call=None)
     for key in good:
-        if key != "schema":
+        if key not in ("schema", *SINCE_0_3_9):
             yield f"no {key}", {name: value for name, value in good.items() if name != key}
     for part in ("condition", "selection"):
         for key in good[part]:
@@ -96,6 +98,15 @@ def _wrong(good: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
         record = copy.deepcopy(good)
         del record["condition"]["changes"][0][key]
         yield f"a change with no {key}", record
+
+
+def test_a_row_made_before_0_3_9_is_answered_as_one_made_since(changed: Project) -> None:
+    """It holds neither the agent's version nor the function called, and the answer rests on neither."""
+    folder = changed.hunt("desk-1")
+    for record in records(changed, "desk-1", "search"):
+        earlier = {name: value for name, value in record.items() if name not in SINCE_0_3_9}
+        assert len(earlier) == len(record) - 2
+        assert module().base_probability(earlier, folder) == module().base_probability(record, folder)
 
 
 def test_a_row_that_is_not_the_hunts_is_refused_in_one_line(changed: Project) -> None:

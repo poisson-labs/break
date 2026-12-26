@@ -1564,6 +1564,18 @@ a row whose kind is `failed` it is the word of yours that `outcomes` under `[fai
 `None` when the target reported no outcome, or one that is not a string, and when the run never
 returned: the agent raised, or was stopped at its time limit.
 
+**The agent's version.** `meta["poisson_break"]["agent_version"]` is what the environment variable
+`POISSON_AGENT_VERSION` held as the command began, when that is 64 lowercase hexadecimal characters,
+and `None` otherwise. Another tool may hand them over; Break keeps them as given and makes nothing of
+them. A hunt taken up again under another version has, on each run, the one its own command was handed.
+From Python the variable is not read: `open_hunt` and `open_rate` take `agent_version`, `None` unless
+given.
+
+**The function that was called.** `meta["poisson_break"]["target"]` is the `module:name` that was loaded
+and called for this run: `target.entry`, or on the old side of `recheck --old` the one `--old` names. It
+is `None` for a target a program made itself and handed to Break. A row made by 0.3.8 or before has
+neither this key nor `agent_version`; read both as `None`.
+
 **What the signals count is not promised.** `meta["poisson_break"]["failure"]["signals"]` holds
 Break's own counts of `gave_up`, `retry_storm` and `over_budget`. The key stays, like every key of
 `poisson_break.run/1`. What is not promised is which counts it holds and what each one counts:

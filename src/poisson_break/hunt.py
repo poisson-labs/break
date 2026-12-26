@@ -16,6 +16,11 @@ the applier and the failure check, and its row's outcome is ``ok`` or ``failed``
 raises and a run past its limit are failed rows with their kind. Only a run that is not counted
 has no outcome, and it carries one line saying why.
 
+**What a run was made with.** Its record names the function that was called, ``target``, which is
+the one ``load_target`` loaded and not the one the settings name: a recheck beside the old agent
+runs two. It also holds ``agent_version``, the agent's version as another tool handed it over and
+as ``open_hunt`` or ``open_rate`` was given it. Nothing here reads either back.
+
 **What a row holds.** Its cell is the case, ``{"case": <id>}``, so arms line up case for case;
 a search or shrink row's is the case and the condition by name. Its extra facts hold the run's
 record under ``poisson_break`` and ``case_id``, and nothing of the target's own. Its seed is
@@ -469,7 +474,8 @@ class RolloutTarget:
 
     ``reached`` says how each tool is reached, one ``Reached`` a tool, as ``load_target`` found
     it when it loaded the agent; a target made by hand has none. It is this way in's own, and no
-    part of what a way in must give."""
+    part of what a way in must give. So is the import path ``load_target`` loaded it by, which
+    each run's record names; a target made by hand has none, whatever the settings say."""
 
     kind = "rollout"
     framework_versions: Sequence[str] = ()
@@ -492,6 +498,7 @@ class RolloutTarget:
                                 f"{_shown(tool)}")
         self._fn = fn
         self._tools = names
+        self._loaded_by: str | None = None
         self.reached: tuple[Reached, ...] = tuple(reached)
 
     def tools(self) -> list[ToolInfo]:
@@ -540,12 +547,10 @@ def way_in_can(kind: str) -> Capabilities | None:
     return None if way_in is None else way_in.CAN
 
 
-def _is_import_path(text: str) -> bool:
-    module, colon, attribute = text.partition(":")
-    if not colon:
-        return False
-    return (all(part.isidentifier() for part in module.split("."))
-            and all(part.isidentifier() for part in attribute.split(".")))
+def _loaded_by(target: object) -> str | None:
+    """The import path ``load_target`` loaded a target by, or ``None`` for one a program made and
+    handed over: nothing says what that one is called, and the settings may name another."""
+    return target._loaded_by if isinstance(target, RolloutTarget) else None
 
 
 def load_target(settings: Settings) -> Target:
@@ -566,7 +571,7 @@ def load_target(settings: Settings) -> Target:
     if kind != "rollout":
         raise HuntError(f'target.kind is "{kind}", and this loads the rollout kind: a way in '
                         "of another kind is made by its own module and handed to open_hunt")
-    if not _is_import_path(entry):
+    if not records.is_import_path(entry):
         raise HuntError(f'target.entry is "{entry}", and a rollout target is named by its '
                         "import path, written module:name")
     module_name, _, attribute = entry.partition(":")
@@ -586,7 +591,9 @@ def load_target(settings: Settings) -> Target:
     if _is_async(found):
         raise HuntError(_async_refusal(f'the target "{entry}"', found))
     reached = _how_reached(settings.tools)
-    return RolloutTarget(found, tools=[tool.name for tool in settings.tools], reached=reached)
+    made = RolloutTarget(found, tools=[tool.name for tool in settings.tools], reached=reached)
+    made._loaded_by = entry
+    return made
 
 
 # ---------------------------------------------------------------------------
@@ -611,7 +618,7 @@ class Hunt:
 
     __slots__ = ("name", "kind", "folder", "store", "proposals", "settings", "cases", "target",
                  "plan", "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
-                 "_since", "_why_not", "_commit")
+                 "_since", "_why_not", "_commit", "_agent_version")
 
     name: str
     kind: str
@@ -632,11 +639,12 @@ class Hunt:
     _since: dict[str, list[int]]
     _why_not: dict[str, str]
     _commit: list[dict[str, Any]]
+    _agent_version: str | None
 
     def __init__(self, *, name: str, folder: Path, settings: Settings,
                  cases: tuple[Mapping[str, Any], ...], target: Target, plan: HuntPlan,
                  listed: tuple[str, ...], capabilities: Capabilities,
-                 kind: str = "hunt") -> None:
+                 kind: str = "hunt", agent_version: str | None = None) -> None:
         held: dict[str, Any] = {
             "name": name,
             "kind": kind,
@@ -665,6 +673,9 @@ class Hunt:
             # The commit this opening of the hunt runs on, read once: a new hunt holds the
             # reading it was made with; a hunt opened again reads it before its first run.
             "_commit": [],
+            # What this opening of the hunt was handed as the agent's version, for the runs it
+            # makes. It is kept nowhere else: another opening may be handed another.
+            "_agent_version": agent_version if records.is_agent_version(agent_version) else None,
         }
         for field, value in held.items():
             object.__setattr__(self, field, value)
@@ -1128,7 +1139,8 @@ def refuse_a_rate(settings: Settings, name: str) -> None:
 
 
 def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]],
-              name: str | None = None, existing: bool = False) -> Hunt:
+              name: str | None = None, existing: bool = False,
+              agent_version: str | None = None) -> Hunt:
     """Make a new hunt, or with ``existing=True`` open one that is there. Nothing is run.
 
     ``target`` is the way in, already made, and is not compared with the settings' ``kind``.
@@ -1159,7 +1171,11 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     the order of ``cases`` on the hunt handed back. A ``[vary.env]`` value the hunt was made or
     run with stays readable in a condition's name after the settings drop it. A folder that holds
     a rate is not opened here: ``HoldsARate``, said before the settings, the cases or the plan
-    are held to anything, since none of what a hunt needs is asked of a rate."""
+    are held to anything, since none of what a hunt needs is asked of a rate.
+
+    ``agent_version`` is kept as given in the record of each run this opening makes, and nothing
+    else is made of it: 64 lowercase hexadecimal characters another tool may hand over. Anything
+    else is kept as ``None``. The environment is not read here: the command reads it."""
     if existing and name is not None:
         refuse_a_rate(settings, name)
     held = tuple(cases)
@@ -1202,7 +1218,8 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
             ids=ids, kind="hunt", mix=_mix_given(settings, capabilities))
     assert name is not None
     opened = Hunt(name=name, folder=folder, settings=settings, cases=held, target=target,
-                  plan=plan, listed=listed, capabilities=capabilities)
+                  plan=plan, listed=listed, capabilities=capabilities,
+                  agent_version=agent_version)
     if commit is not None:
         # A hunt made here runs on the reading it was made with and takes no second one.
         opened._commit.append(commit)
@@ -1741,6 +1758,8 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
         calls=finished.calls,
         judged_by=verdict.judged_by,
         target_outcome=finished.outcome if isinstance(finished.outcome, str) else None,
+        agent_version=hunt._agent_version,
+        target=_loaded_by(hunt.target),
     )
     tokens = (_number(finished.tokens_in), _number(finished.tokens_out))
     meta = {records.META_KEY: record.to_dict(), "case_id": cell.case}
@@ -2649,13 +2668,14 @@ def cannot_go_on(rate: Rate, settings: Settings, *, target: Target,
 
 
 def open_rate(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]],
-              name: str | None = None) -> Hunt:
+              name: str | None = None, agent_version: str | None = None) -> Hunt:
     """Make the next rate, or open the one named ``name`` to finish it. Nothing is run.
 
     A new one is refused as ``new_rate`` refuses it, and has its folder,
     ``<target>-rate-<number>``, its whole design in ``rate.json`` and its ``hunt.json``, all before
     its first run. One that is there is opened under the settings handed in, so a raised cap lets it
-    go on, and keeps its own mix and its own draws; one that ``cannot_go_on`` is ``NotAsMade``."""
+    go on, and keeps its own mix and its own draws; one that ``cannot_go_on`` is ``NotAsMade``.
+    ``agent_version`` is kept with each run this opening makes, as ``open_hunt`` keeps it."""
     held = tuple(cases)
     if name is None:
         planned, listed, capabilities = _planned_rate(settings, target=target, cases=held)
@@ -2677,7 +2697,7 @@ def open_rate(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
             planned.folder.parent, None, planned.name.rpartition("-")[0], settings=settings,
             target=target, ids=_case_ids(held), kind=_RATE, mix=planned.mix, beside=design)
         opened = _rate_hunt(made, folder, settings, held, target, planned.draws, listed,
-                            capabilities)
+                            capabilities, agent_version)
         opened._commit.append(commit)
         return opened
     rate = read_rate(settings, name)
@@ -2690,7 +2710,7 @@ def open_rate(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     # its own order, whatever order the cases came in: a draw is of a place among them
     by_id = dict(zip(_case_ids(held), held, strict=True))
     opened = _rate_hunt(name, rate.folder, settings, tuple(by_id[one] for one in data["cases"]),
-                        target, rate.draws, listed, capabilities)
+                        target, rate.draws, listed, capabilities, agent_version)
     object.__setattr__(opened, "_env", _env_known(settings, data))
     _asked(opened, (_resolved(opened, entry["condition"]) for entry in rate.mix["entries"]))
     return opened
@@ -2698,10 +2718,10 @@ def open_rate(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
 
 def _rate_hunt(name: str, folder: Path, settings: Settings, cases: tuple[Mapping[str, Any], ...],
                target: Target, draws: int, listed: tuple[str, ...],
-               capabilities: Capabilities) -> Hunt:
+               capabilities: Capabilities, agent_version: str | None) -> Hunt:
     return Hunt(name=name, folder=folder, settings=settings, cases=cases, target=target,
                 plan=HuntPlan(control_runs=0, search_runs=0, runs=draws), listed=listed,
-                capabilities=capabilities, kind=_RATE)
+                capabilities=capabilities, kind=_RATE, agent_version=agent_version)
 
 
 def run_rate(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = None) -> Rate:
