@@ -9,8 +9,8 @@ pull request. Only the step that installs is passed over: the Break under test i
 - It is so for an agent in one file, for one in a package whose fix is in another module than the agent's function,
   for one a folder down, and for tools reached by a `wrap` line and by `at` in `break.toml`.
 - The old agent is the first parent of the merge that is tested, wherever main is by the time the job runs.
-- With `--strict` a pull request that changes nothing is red while a finding is not fixed, and beside `--old` once it
-  is fixed too, until there are the repeats to tell: 3 are too few for the example, and 4 are enough.
+- With `--strict` a pull request that changes nothing is red until there are the repeats to tell: for the example, 8
+  while a finding is not fixed, and 4 once it is.
 - What the job printed is on the run's summary, as one block of text, and the job ends with Break's own exit code.
 - The files the page says to commit are the only ones there.
 """
@@ -313,25 +313,27 @@ def test_the_gate_is_red_when_a_fix_is_taken_out_and_green_when_nothing_changes(
         assert set(said(worse)) == {("fails more", "0.000 before · 1.000 now")}, worse.printed
 
 
-@pytest.mark.parametrize("repeats, code", [(3, 4), (4, 0)])
-def test_strict_is_for_when_every_finding_is_fixed_and_the_repeats_can_tell(repeats: int, code: int,
-                                                                            tmp_path: Path) -> None:
-    """The two counts are the ones the page gives for its example."""
+@pytest.mark.parametrize("repeats, before_the_fix, after_it", [(3, 4, 4), (4, 4, 0), (8, 0, 0)])
+def test_strict_is_for_when_every_finding_is_fixed_and_the_repeats_can_tell(repeats: int, before_the_fix: int,
+                                                                            after_it: int, tmp_path: Path) -> None:
+    """The three counts are the ones the page gives for its example."""
     page = " ".join((REPO / PAGE).read_text(encoding="utf-8").split())
     assert ("with the example's 3 a pull request that changes nothing is `too small to tell` and fails, and with 4 it is "
             "`no significant difference` and passes") in page
+    assert ("with repeats enough, 8 in the example, a finding nobody fixed is `no significant difference` and "
+            "passes") in page
     shape = SHAPES["the example, with a wrap line"]
     settings = shape.beside["break.toml"]
     assert settings.count("\nrepeats = 3\n") == 1, settings
     beside = {**shape.beside, "break.toml": settings.replace("\nrepeats = 3\n", f"\nrepeats = {repeats}\n")}
     hosted = Hosted(tmp_path, Shape(shape.broken, shape.mended, beside))
     unfixed = hosted.pull({"README.md": "The desk.\n"}, strict=True)
-    assert unfixed.exit == 4 and {phrase for phrase, _ in said(unfixed)} == {
-        "still fails, too small to tell"}, unfixed.printed
+    assert unfixed.exit == before_the_fix and {phrase for phrase, _ in said(unfixed)} == {
+        f"still fails, {'too small to tell' if before_the_fix else 'no significant difference'}"}, unfixed.printed
     hosted.write(shape.mended)
     hosted.commit("The fix")
     fixed = hosted.pull({"README.md": "The desk.\n"}, strict=True)
-    assert fixed.exit == code, fixed.printed
+    assert fixed.exit == after_it, fixed.printed
 
 
 def in_a_block(summary: str) -> str:

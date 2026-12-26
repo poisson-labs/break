@@ -128,10 +128,12 @@ are rechecked. `--old` rechecks it too, since it runs both agents now.
 Without `--check` a recheck that ran exits 0 whatever it found. Under `--json` the document's
 `passed` says the same as the exit code.
 
-With a finding that is not fixed yet, `--strict` fails every pull request, whatever it changes, so
-use it once every finding is fixed. Beside `--old` it then also needs the repeats to tell that
-nothing changed: with the example's 3 a pull request that changes nothing is `too small to tell` and
-fails, and with 4 it is `no significant difference` and passes.
+With a finding that is not fixed yet, `--strict` fails every pull request, whatever it changes, for
+as long as the runs are too few to tell, so use it once every finding is fixed. It does not hold
+anyone to a fix: with repeats enough, 8 in the example, a finding nobody fixed is
+`no significant difference` and passes. Beside `--old` it also needs the repeats to tell that
+nothing changed once the finding is fixed: with the example's 3 a pull request that changes nothing
+is `too small to tell` and fails, and with 4 it is `no significant difference` and passes.
 
 ### A gate for pull requests
 
