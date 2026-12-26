@@ -141,7 +141,8 @@ agent made with the change that landed on it. `--case ID` picks another of the f
 ## The file
 
 Each finding is a file, `break-runs/<hunt>/findings/<n>.toml`, plain TOML that can be committed
-and read by anything:
+and read by anything. Break itself reads it with the hunt's `hunt.json`, so commit both:
+[The files to commit](recheck.md#the-files-to-commit).
 
 ```toml
 schema = "poisson_break.finding/1"

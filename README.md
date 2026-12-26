@@ -225,7 +225,9 @@ whether each now fails less: [Checking a fix](https://github.com/poisson-labs/br
 
 ## Checking a fix
 
-A finding is a plain TOML file you can commit. When you have changed the agent,
+A finding is a plain TOML file you can commit, together with its hunt's `hunt.json`, which
+`recheck` reads too ([the files to commit](https://github.com/poisson-labs/break/blob/main/docs/recheck.md#the-files-to-commit)).
+When you have changed the agent,
 `poisson-break recheck` runs every finding again on the agent as it is now, over the cases and
 repeats of the finding's reference runs, and prints Trace's answer for each: `fails less`,
 `fails more`, `no significant difference` or `too small to tell`.

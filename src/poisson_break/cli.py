@@ -659,8 +659,24 @@ def _which(call: _Call, settings: Settings) -> str:
         return str(call.args.hunt)
     latest = latest_hunt(settings)
     if latest is None:
+        _refuse_findings_alone(settings)
         raise look.Refused("there is no hunt yet", nexts=(_ours(call.prog, "hunt"),))
     return latest
+
+
+def _refuse_findings_alone(settings: Settings, name: str | None = None) -> None:
+    """Finding files with no ``hunt.json`` beside them, in the hunt named or in any there is: what
+    a repository holds where only the finding files were committed. The refusal says so and names
+    no command, since a new hunt is not what is missing."""
+    root = Path(settings.output.folder)
+    with contextlib.suppress(OSError):  # a folder that cannot be listed: what opens it says so
+        folders = [root / name] if name is not None else sorted(root.iterdir())
+        alone = [folder.as_posix() for folder in folders
+                 if not (folder / "hunt.json").exists() and _finding_numbers(folder)]
+        if alone:
+            raise look.Refused(f"{_and(alone)} {'holds' if len(alone) == 1 else 'hold'} finding "
+                               "files and no hunt.json, which a hunt is opened by: put it back "
+                               "beside findings/, from where the hunt was made")
 
 
 def _refuse_a_rate(call: _Call, settings: Settings, name: str) -> None:
@@ -683,6 +699,7 @@ def _open(call: _Call, settings: Settings, *, name: str | None, existing: bool,
 
     if existing and name is not None:
         _refuse_a_rate(call, settings, name)
+        _refuse_findings_alone(settings, name)
     cases = _cases(call, settings)
     made = _target(call, settings) if target is None else target
     try:
@@ -1835,7 +1852,12 @@ def _finding_refused(call: _Call, settings: Settings, hunt: Any, wrong: Exceptio
 
 def _numbered(settings: Settings, hunt: Any) -> list[int]:
     """The numbers of the finding files a hunt has, in order."""
-    folder = Path(settings.output.folder) / hunt.name / "findings"
+    return _finding_numbers(Path(settings.output.folder) / hunt.name)
+
+
+def _finding_numbers(hunt_folder: Path) -> list[int]:
+    """The numbers of the finding files in a hunt's folder, in order."""
+    folder = hunt_folder / "findings"
     if not folder.is_dir():
         return []
     return sorted(int(path.stem) for path in folder.glob("*.toml")

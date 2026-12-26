@@ -220,6 +220,25 @@ What it covers:
 Each finding is run twice, once on each agent, so a recheck with `--old` makes twice the runs. A key
 your agent needs goes in the repository's secrets, as for any test that calls a model.
 
+### The files to commit
+
+`recheck` reads a hunt and not only its findings. Beside your agent, `break.toml` and the case file,
+commit two things from the hunt's folder, `break-runs/<hunt>/`: `hunt.json` and the `findings/`
+folder. With `--old` nothing more is needed. This `.gitignore` keeps those two and leaves out the
+rest, which is mostly the stored runs:
+
+```gitignore
+break-runs/*/*
+!break-runs/*/hunt.json
+!break-runs/*/findings/
+```
+
+Without `--old`, `recheck` also needs each finding's reference run, the folders
+`break-runs/<hunt>/store/<hunt>-reference-<n>`.
+
+`recheck` runs the findings of the hunt made last. Once you commit a newer hunt, name the one the
+gate is for with `--hunt NAME`, in one `recheck` for each hunt you want held.
+
 ## What a recheck does not show
 
 `fails less` is about one condition on your cases. It does not show that the agent now handles

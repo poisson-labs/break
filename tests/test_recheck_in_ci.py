@@ -139,10 +139,14 @@ SHAPES = {
 # ---------------------------------------------------------------------------
 
 
-def workflow() -> str:
-    """The one workflow of the page."""
-    (block,) = [b for b in docs.blocks((REPO / PAGE).read_text(encoding="utf-8"), PAGE) if b.language == "yaml"]
+def shown(language: str) -> str:
+    """The one block of a language the page shows."""
+    (block,) = [b for b in docs.blocks((REPO / PAGE).read_text(encoding="utf-8"), PAGE) if b.language == language]
     return "\n".join(block.lines) + "\n"
+
+
+def workflow() -> str:
+    return shown("yaml")
 
 
 def steps() -> list[str]:
@@ -206,6 +210,10 @@ class Hosted:
                                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
             assert done.returncode == 0, done.stdout + done.stderr
         self.commit("The agent, its hunt and its findings")
+        held = {Path(path).relative_to(shape.folder).parts[2:] for path in git(self.root, "ls-files").stdout.splitlines()
+                if "break-runs/" in path}
+        findings = {("findings", path.name) for path in self.folder.glob("break-runs/*/findings/*.toml")}
+        assert findings and held == {("hunt.json",), *findings}, held
 
     def write(self, files: dict[str, str]) -> None:
         for name, text in files.items():
@@ -258,8 +266,8 @@ class Hosted:
 
 
 def ignored() -> str:
-    """What the repository leaves out of its commits."""
-    return "__pycache__/\n"
+    """The `.gitignore` the page gives, and Python's own files."""
+    return shown("gitignore") + "__pycache__/\n"
 
 
 def said(job: Job) -> list[str]:
