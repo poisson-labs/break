@@ -201,10 +201,11 @@ def nearest(text: str, page: Page, commands: list[docs.Command]) -> str:
 def test_the_page_shows_the_blocks_of_output_this_test_holds(name: str) -> None:
     """A block of output added to a page, or one retagged so that it is no longer read as output, is seen here:
     each page shows the number of blocks written above, and no block of these pages is tagged for a terminal's
-    output in another way."""
+    output in another way. "Checking a fix" also shows one workflow, which `test_recheck_in_ci.py` runs."""
     blocks = docs.blocks((REPO / name).read_text(encoding="utf-8"), name)
     assert len([b for b in blocks if b.info in OUTPUT]) == PAGES[name]
-    assert sorted({b.info for b in blocks} - {"sh", "toml", *OUTPUT}) == []
+    others = [b.info for b in blocks if b.info not in {"sh", "toml", *OUTPUT}]
+    assert others == (["yaml"] if name == "docs/recheck.md" else [])
 
 
 @pytest.mark.parametrize("name", sorted(PAGES))

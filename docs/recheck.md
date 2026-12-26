@@ -96,6 +96,12 @@ agent importable and name it with `--old MODULE:NAME`, as in `recheck --old
 agent_before:order_desk`. Break then runs the old agent and the new one now, on the same cases,
 and compares those two sets of runs.
 
+Break has to reach the old agent's tools too. It does where both agents call the same functions, and
+where the old one has a `wrap` line of its own. It does not where the old agent is a copy of a file
+that defines a tool `break.toml` finds by `at`: the copy has a function of its own, its runs go
+without the fault, and its share under `before` reads as if it did not fail. The workflow
+[below](#a-gate-for-pull-requests) loads the old agent in a way that reaches either.
+
 When none of a finding's reference runs could be counted, there is no "before" to compare with.
 `recheck` then makes no run for that finding and names it as `not rechecked`, with why; the others
 are rechecked. `--old` rechecks it too, since it runs both agents now.
@@ -111,6 +117,92 @@ are rechecked. `--old` rechecks it too, since it runs both agents now.
 
 Without `--check` a recheck that ran exits 0 whatever it found. Under `--json` the document's
 `passed` says the same as the exit code.
+
+### A gate for pull requests
+
+`--check` alone cannot see a fix taken out again: its "before" is the reference run, made while the
+agent still failed, and an agent that fails as it did then has not got worse. A gate for pull
+requests compares with the agent as it was before the pull request, which `--old` names. Then a
+pull request that takes a fix out exits 4, and so does one that makes the agent fail every request.
+The fix itself exits 0, and so does a pull request that changes nothing.
+
+This workflow is that gate for a repository on GitHub. Save it as `.github/workflows/break.yml`.
+Where `break.toml` is at the top of the repository, the install line is all there is to change: add
+what your agent needs to it.
+
+```yaml
+name: break
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  recheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - run: pip install poisson-break
+      - name: Take the agent as it was before the pull request
+        run: |
+          mkdir before
+          git archive HEAD^1 | tar -x -C before
+          cat > agent_before.py <<'EOF'
+          import importlib, operator, sys, tomllib
+          from pathlib import Path
+
+          here, before = Path.cwd(), Path.cwd() / "before"
+          settings = tomllib.loads(Path("break.toml").read_text(encoding="utf-8"))
+          module, _, function = settings["target"]["entry"].partition(":")
+
+          # Forget each module the agent has loaded from this repository, so that the import below
+          # takes them from before/.
+          files = {name: Path(getattr(held, "__file__", None) or "/") for name, held in sys.modules.items()}
+          ours = {name.partition(".")[0] for name, file in files.items()
+                  if file.is_relative_to(here) and not file.is_relative_to(sys.prefix)}
+          ours = (ours | {module.partition(".")[0]}) - {__name__, "__main__"}
+          for name in files:
+              if name.partition(".")[0] in ours:
+                  del sys.modules[name]
+          sys.path[:0] = [str(before), str(before / "src")]
+          loaded = importlib.import_module(module)
+          if not Path(loaded.__file__).is_relative_to(before):
+              raise ImportError(f"{module} is not in before/")
+          agent = operator.attrgetter(function)(loaded)
+          EOF
+      - name: Recheck every finding
+        run: poisson-break recheck --yes --check --old agent_before:agent
+```
+
+For a pull request GitHub checks out a merge of it into main, and tests that. `HEAD^1`, the merge's
+first parent, is main as the pull request was merged into it; main itself may have moved on by the
+time the job runs. The second step writes that agent into `before/`, and `agent_before.py` loads it
+from there under its own module names, so that a package's modules, and the tools `break.toml` finds
+by `at`, are the old ones too.
+
+What it covers:
+
+- An agent in one file, in several, or in a package, at the top of the repository or under `src/`.
+  Install a package of your own with `-e`, as in `pip install poisson-break -e .`. For an agent in a
+  folder of the repository, with its `break.toml` in that folder, name the folder at
+  `defaults: run: working-directory:`.
+- Both sides run with the packages the pull request installs, so a new version of a library shows no
+  difference between them.
+- A file the agent opens by a path from the current folder, such as `prompts/system.md`, is the pull
+  request's on both sides, so a change to it is not seen. One it finds from its own code, with
+  `Path(__file__)`, is seen. A module of your own that is imported inside a function, once the agent
+  is running, is the old one on both sides, and a change to it is not seen either.
+- A finding that fails every time on main cannot fail more, so nothing about it can turn the build
+  red until its fix is merged.
+- A pull request that moves or renames the agent has no agent of that name before it. The job says
+  that `agent_before:agent` could not be loaded, and exits 1.
+
+Each finding is run twice, once on each agent, so a recheck with `--old` makes twice the runs. A key
+your agent needs goes in the repository's secrets, as for any test that calls a model.
 
 ## What a recheck does not show
 
