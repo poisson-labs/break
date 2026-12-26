@@ -68,6 +68,7 @@ stored: the same call again runs what is missing.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 import os
@@ -122,6 +123,7 @@ __all__ = [
     "write_finding",
     "read_finding",
     "read_findings",
+    "short_command",
     "reference",
     "replay",
     "Replayed",
@@ -531,6 +533,37 @@ def _command(old_run: str, new_run: str, store: Path | str, max_difference: floa
 
 def _shown_command(old_run: str, new_run: str, store: Path | str, max_difference: float) -> str:
     return shlex.join(["poisson-trace", *_command(old_run, new_run, store, max_difference)])
+
+
+def _from_here(store: Path) -> str | None:
+    """``store`` as a path from the folder the command runs in, when that folder holds it, else
+    ``None``. Folders are compared as the places they are, not by name, so one reached through a
+    symlink is the folder it leads to. A path of one word starts with ``./``: Trace's ``--store``
+    also takes the name of a store ``trace.toml`` names, and a name holds no slash. So does one
+    that opens with a dash, which would read as an option."""
+    if not store.is_absolute():
+        return None
+    with contextlib.suppress(OSError, RuntimeError):  # a loop of links, or a folder gone
+        for path in (store, store.resolve()):
+            for folder in path.parents:
+                short = path.relative_to(folder)
+                if ".." not in short.parts and folder.exists() and folder.samefile(Path()):
+                    bare = len(short.parts) > 1 and not str(short).startswith("-")
+                    return str(short) if bare else f"./{short}"
+    return None
+
+
+def short_command(command: str) -> str:
+    """Trace's command for a finding with the path after ``--store`` taken from the folder this
+    runs in, where that folder holds the store, and every other word as it was. Where it does
+    not, or the text holds no such path, the command as it was given."""
+    try:
+        words = shlex.split(command)
+        at = words.index("--store") + 1
+        short = _from_here(Path(words[at]))
+    except (ValueError, IndexError):
+        return command
+    return command if short is None else shlex.join([*words[:at], short, *words[at + 1:]])
 
 
 _REFUSALS = ("refused", "stopped")
@@ -1408,13 +1441,17 @@ def write_finding(hunt: Hunt, finding: Finding) -> Path:
 
     The file is plain TOML with ``schema`` first, then the finding field by field, the three
     counts as tables at its end. A value that is ``None`` is left out, since TOML has no null.
-    ``read_finding`` reads it back as the same finding. A finding of another hunt is refused
+    ``trace`` is written as :func:`short_command` gives it, so that a file which is committed
+    names no folder of this machine; ``read_finding`` takes that command from the hunt, and
+    reads the file back as the same finding. A finding of another hunt is refused
     (``unknown finding``)."""
     hunt = _of(hunt)
     _own(hunt, finding)
     lines = [f"schema = {_toml(FINDING_SCHEMA)}"]
     for field in fields(finding):
         value = getattr(finding, field.name)
+        if field.name == "trace":
+            value = short_command(value)
         if value is None or field.name in _TABLES:
             continue
         lines.append(f"{field.name} = {_toml(float(value) if field.name in _SHARES else value)}")

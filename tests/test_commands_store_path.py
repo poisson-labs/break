@@ -1,5 +1,5 @@
-"""The store's path on the `next:` lines that hold Trace's command: short where the folder the command runs in holds
-the store, whole everywhere else.
+"""The store's path in Trace's command, on the `next:` lines and in a finding's file: short where the folder the command
+runs in holds the store, whole everywhere else.
 
 `findings N` ends with the `poisson-trace fix-check` command behind the finding, and `recheck` with one for each
 finding rechecked. What is held here:
@@ -12,8 +12,11 @@ finding rechecked. What is held here:
 - a path that is one word is written `./store`: Trace's `--store` takes a folder or the name of a store `trace.toml`
   names, and a name never holds a slash;
 - a finding read on another machine has the store of the hunt it is read in;
-- **read by a program**, nothing moves: the finding's file, and under `--json` the `trace` of each finding and the
-  `next` list, hold the full path;
+- **the finding's file**, which a person commits, holds the line as `confirm` would print it: the short path, and no
+  folder of the machine it was made on, when the store is inside the folder; a file an earlier version wrote with the
+  full path is read as before;
+- **read by a program**, nothing moves: under `--json` the `trace` of each finding and the `next` list hold the full
+  path;
 - the printed line, run as printed from the folder it was printed in, gives what the full command gives, from the Trace
   installed beside Break, which is there on every Python.
 
@@ -83,6 +86,11 @@ def in_the_file(hunt: Path) -> str:
     return line
 
 
+def in_full(hunt: Path) -> str:
+    """The finding's `trace` line with the store's full path, whatever path its file holds."""
+    return shlex.join([*but_the_store(in_the_file(hunt)), str(hunt / "store")])
+
+
 def run_in(proj: Project, where: Path, *words: str, streams: Streams = PIPED) -> Ran:
     """The command in `where`, as a shell that has changed to it runs it: `PWD` is the name it was reached by."""
     return launch([sys.executable, "-m", "poisson_break", *words], child_env(proj, PWD=str(where)), streams, cwd=where,
@@ -132,8 +140,7 @@ def test_findings_gives_the_store_from_the_folder_it_runs_in(here: Project, stre
     assert ran.exit == CODES["done"], ran
     (line,) = trace_lines(ran)
     assert store_of(line) == SHORT, line
-    whole = in_the_file(here.hunt("desk-1"))
-    assert but_the_store(line) == but_the_store(whole)
+    assert line == in_the_file(here.hunt("desk-1"))
     assert str(here.folder) not in ran.out and str(here.folder.resolve()) not in ran.out, ran
 
 
@@ -151,10 +158,10 @@ def test_recheck_gives_the_store_from_the_folder_it_runs_in_and_the_line_runs(he
     assert asked(line, here.folder) == asked(whole, here.home)
 
 
-def test_the_line_of_findings_run_as_printed_is_the_file_s_command(here: Project) -> None:
+def test_the_line_of_findings_run_as_printed_is_the_whole_command(here: Project) -> None:
     (line,) = trace_lines(cli(here, "findings", "1"))
     before = files_under(here.folder)
-    assert asked(line, here.folder) == asked(in_the_file(here.hunt("desk-1")), here.home)
+    assert asked(line, here.folder) == asked(in_full(here.hunt("desk-1")), here.home)
     assert files_under(here.folder) == before
 
 
@@ -163,13 +170,16 @@ def test_the_line_of_findings_run_as_printed_is_the_file_s_command(here: Project
 # ---------------------------------------------------------------------------
 
 
-def test_the_file_and_the_json_of_both_keep_the_full_path(here: Project) -> None:
+def test_the_file_names_no_folder_of_the_machine_and_the_json_of_both_keeps_the_full_path(here: Project) -> None:
     store = here.hunt("desk-1") / "store"
-    assert Path(store_of(in_the_file(here.hunt("desk-1")))).samefile(store)
+    assert store_of(in_the_file(here.hunt("desk-1"))) == SHORT
+    text = (here.hunt("desk-1") / "findings" / "1.toml").read_text(encoding="utf-8")
+    assert str(here.folder) not in text and str(here.folder.resolve()) not in text, text
     held = files_under(here.hunt("desk-1") / "findings")
 
     shown = json_document(cli(here, "findings", "1", "--json"))
-    assert shown["finding"]["trace"] == in_the_file(here.hunt("desk-1"))
+    assert Path(store_of(shown["finding"]["trace"])).samefile(store) and Path(store_of(shown["finding"]["trace"])).is_absolute()
+    assert but_the_store(shown["finding"]["trace"]) == but_the_store(in_the_file(here.hunt("desk-1")))
     assert shown["next"][-1] == shown["finding"]["trace"]
 
     again = json_document(cli(here, "recheck", "--yes", "--json"))
@@ -211,10 +221,10 @@ def test_a_folder_reached_through_a_symlink_is_the_folder_itself(tmp_path: Path,
     link.symlink_to(tmp_path / "project", target_is_directory=True)
     names = {"the folder": tmp_path / "project", "the link": link}
     proj = confirmed(tmp_path, hunts=str(names[settings_say] / "break-runs"))
-    assert store_of(in_the_file(proj.hunt("desk-1"))) == str(names[settings_say] / SHORT)
+    assert store_of(in_the_file(proj.hunt("desk-1"))) == SHORT
     (line,) = trace_lines(run_in(proj, names[run_from], "findings", "1"))
     assert store_of(line) == SHORT, line
-    assert asked(line, names[run_from])["verdict"] == asked(in_the_file(proj.hunt("desk-1")), proj.home)["verdict"]
+    assert asked(line, names[run_from])["verdict"] == asked(in_full(proj.hunt("desk-1")), proj.home)["verdict"]
 
 
 def test_a_hunts_folder_that_is_a_link_to_another_place_is_inside_by_its_name(tmp_path: Path) -> None:
@@ -234,7 +244,8 @@ def test_a_space_in_a_folder_s_name_leaves_the_path_one_word(tmp_path: Path, str
     (line,) = trace_lines(cli(proj, "findings", "1", streams=streams))
     assert store_of(line) == "late hunts/desk-1/store", line
     assert line.endswith(" --store 'late hunts/desk-1/store'"), line
-    assert asked(line, proj.folder) == asked(in_the_file(proj.folder / "late hunts" / "desk-1"), proj.home)
+    assert line == in_the_file(proj.folder / "late hunts" / "desk-1")
+    assert asked(line, proj.folder) == asked(in_full(proj.folder / "late hunts" / "desk-1"), proj.home)
 
 
 def inside(proj: Project, where: Path, folder: str) -> None:
@@ -251,7 +262,7 @@ def test_from_inside_break_runs_the_path_starts_there(tmp_path: Path) -> None:
     inside(proj, proj.hunts, ".")
     (line,) = trace_lines(run_in(proj, proj.hunts, "findings", "1"))
     assert store_of(line) == "desk-1/store", line
-    assert asked(line, proj.hunts) == asked(in_the_file(proj.hunt("desk-1")), proj.home)
+    assert asked(line, proj.hunts) == asked(in_full(proj.hunt("desk-1")), proj.home)
 
 
 def test_a_path_of_one_word_is_never_read_as_a_store_s_name(tmp_path: Path) -> None:
@@ -262,7 +273,7 @@ def test_a_path_of_one_word_is_never_read_as_a_store_s_name(tmp_path: Path) -> N
     inside(proj, where, "..")
     (line,) = trace_lines(run_in(proj, where, "findings", "1"))
     assert store_of(line) == "./store", line
-    whole = asked(in_the_file(where), proj.home)
+    whole = asked(in_full(where), proj.home)
     assert asked(line, where) == whole
     (tmp_path / "another").mkdir()
     (where / "trace.toml").write_text(f'version = 1\n\n[store.store]\npath = "{tmp_path / "another"}"\n',
@@ -274,7 +285,8 @@ def test_a_folder_that_opens_with_a_dash_is_not_read_as_an_option(tmp_path: Path
     proj = confirmed(tmp_path, hunts="-hunts")
     (line,) = trace_lines(cli(proj, "findings", "1"))
     assert store_of(line) == "./-hunts/desk-1/store", line
-    assert asked(line, proj.folder) == asked(in_the_file(proj.folder / "-hunts" / "desk-1"), proj.home)
+    assert line == in_the_file(proj.folder / "-hunts" / "desk-1")
+    assert asked(line, proj.folder) == asked(in_full(proj.folder / "-hunts" / "desk-1"), proj.home)
 
 
 # ---------------------------------------------------------------------------
@@ -292,7 +304,7 @@ def test_a_folder_that_opens_with_a_dash_is_not_read_as_an_option(tmp_path: Path
 def test_a_finding_read_on_another_machine_has_the_store_it_is_read_in(tmp_path: Path, trace: str) -> None:
     proj = finished(tmp_path)
     file = proj.hunt("desk-1") / "findings" / "1.toml"
-    old = in_the_file(proj.hunt("desk-1"))
+    old, whole = in_the_file(proj.hunt("desk-1")), json_document(cli(proj, "findings", "1", "--json"))["finding"]["trace"]
     (line,) = trace_lines(cli(proj, "findings", "1"))
     text = file.read_text(encoding="utf-8")
     assert text.count(old) == 1, text
@@ -300,4 +312,21 @@ def test_a_finding_read_on_another_machine_has_the_store_it_is_read_in(tmp_path:
     ran = cli(proj, "findings", "1")
     assert ran.exit == CODES["done"], ran
     assert trace_lines(ran) == [line], ran
-    assert json_document(cli(proj, "findings", "1", "--json"))["finding"]["trace"] == old
+    assert json_document(cli(proj, "findings", "1", "--json"))["finding"]["trace"] == whole
+
+
+def test_a_finding_keeps_the_line_it_was_given_where_that_holds_no_store(tmp_path: Path) -> None:
+    """`write_finding`, from Python, with a `trace` of no form Break writes: it is written as it is, and read back as
+    the finding's own."""
+    import dataclasses
+
+    from poisson_break.confirm import read_finding, write_finding
+
+    proj = confirmed(tmp_path)
+    with contextlib.chdir(proj.folder):
+        h = opened(proj, "desk-1")
+        finding = read_finding(h, 1)
+        for trace in ("", "poisson-trace fix-check a b", "poisson-trace fix-check a b --store", "it's --store x"):
+            write_finding(h, dataclasses.replace(finding, trace=trace))
+            assert in_the_file(proj.hunt("desk-1")) == trace
+            assert read_finding(h, 1) == finding

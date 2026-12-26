@@ -47,7 +47,6 @@ import functools
 import json
 import os
 import random
-import shlex
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -150,36 +149,13 @@ def _ours(prog: str, *words: str) -> str:
     return look.command(prog, *(look.word(word) for word in words))
 
 
-def _from_here(store: Path) -> str | None:
-    """``store`` as a path from the folder the command runs in, when that folder holds it, else
-    ``None``. Folders are compared as the places they are, not by name, so one reached through a
-    symlink is the folder it leads to. A path of one word starts with ``./``: Trace's ``--store``
-    also takes the name of a store ``trace.toml`` names, and a name holds no slash. So does one
-    that opens with a dash, which would read as an option."""
-    if not store.is_absolute():
-        return None
-    with contextlib.suppress(OSError, RuntimeError):  # a loop of links, or a folder gone
-        for path in (store, store.resolve()):
-            for folder in path.parents:
-                short = path.relative_to(folder)
-                if ".." not in short.parts and folder.exists() and folder.samefile(Path()):
-                    bare = len(short.parts) > 1 and not str(short).startswith("-")
-                    return str(short) if bare else f"./{short}"
-    return None
-
-
 def _trace_line(call: _Call, command: str) -> str:
-    """Trace's command behind a finding, as its ``next:`` line prints it: the path after
-    ``--store`` short where :func:`_from_here` has one, and every other word as it was. Under
-    ``--json`` the command is left whole, so that a program can run it from any folder."""
-    if call.args.json:
-        return command
-    words = shlex.split(command)
-    at = words.index("--store") + 1
-    short = _from_here(Path(words[at]))
-    if short is None:
-        return command
-    return shlex.join([*words[:at], short, *words[at + 1:]])
+    """Trace's command behind a finding, as its ``next:`` line prints it: with the store's path
+    short, as :func:`~poisson_break.confirm.short_command` has it. Under ``--json`` the command
+    is left whole, so that a program can run it from any folder."""
+    from poisson_break.confirm import short_command
+
+    return command if call.args.json else short_command(command)
 
 
 def _n(count: int, noun: str) -> str:

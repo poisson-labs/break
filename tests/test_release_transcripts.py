@@ -26,8 +26,7 @@ then its result; a page may show the result alone). Nothing else may be left out
 end or in the middle. The blocks after one `sh` block show its commands in the commands' order.
 
 **The file the page shows.** "Reading a finding" shows a finding's file in a `toml` block. It
-must be the bytes of the file the commands wrote, with the store's full path, which the page
-cannot print, written as the page says it writes it.
+must be the bytes of the file the commands wrote, which hold no path of the machine.
 """
 
 from __future__ import annotations
@@ -52,8 +51,6 @@ PROBE = REPO / "tests" / "release_probe"
 PAGES = {"examples/README.md": 11, "docs/findings.md": 5, "docs/recheck.md": 2}
 #: The languages a block of output is tagged with.
 OUTPUT = ("text", "json")
-#: How "Reading a finding" writes the store's path in the file it shows.
-STORE_PLACEHOLDER = "<the hunt's store, as a full path>"
 
 
 # ---------------------------------------------------------------------------
@@ -236,14 +233,10 @@ def test_every_block_of_output_is_what_its_command_printed_byte_for_byte(name: s
 
 
 def test_the_finding_s_file_the_page_shows_is_the_file_written(pages: dict[str, Page]) -> None:
-    """ "Reading a finding" shows `break-runs/desk-1/findings/1.toml`: the block is the file's bytes, with the
-    store's full path written as the page says it writes it."""
+    """ "Reading a finding" shows `break-runs/desk-1/findings/1.toml`: the block is the file's bytes."""
     page = pages["docs/findings.md"]
     (block,) = [b for b in docs.blocks((REPO / page.name).read_text(encoding="utf-8"), page.name)
                 if b.info == "toml"]
     written = (page.folder / "break-runs" / "desk-1" / "findings" / "1.toml").read_bytes().decode("utf-8")
-    store = [path for path in (str((page.folder / "break-runs" / "desk-1" / "store").resolve()),
-                               str(page.folder / "break-runs" / "desk-1" / "store")) if path in written]
-    assert store, "the file names its store by its full path"
-    assert STORE_PLACEHOLDER in body(block)
-    assert body(block) == written.replace(store[0], STORE_PLACEHOLDER)
+    assert not any(str(path) in written for path in (page.folder, page.folder.resolve())), written
+    assert body(block) == written
