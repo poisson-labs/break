@@ -131,6 +131,7 @@ __all__ = [
     "PlannedRecheck",
     "ask_trace",
     "trace_installed",
+    "check_trace",
 ]
 
 TRACE_VERSION: Final = "0.1.0"
@@ -731,9 +732,12 @@ def _write_probe(store: Store) -> tuple[str, str]:
     return names
 
 
-def _check_trace(hunt: Hunt) -> None:
+def check_trace(hunt: Hunt) -> None:
     """Hold Trace to the versions and the schema this module reads, before any run: its
-    version first, then its answer to a check of two runs Break writes in a temporary folder."""
+    version first, then its answer to a check of two runs Break writes in a temporary folder.
+    ``confirm`` and ``recheck`` ask it themselves; it is here for a caller with something to say
+    before either is begun, as the command has its plan. Nothing of the hunt is run or stored.
+    Refused with the reason ``trace missing``, ``trace version`` or ``trace schema``."""
     found = _installed_version(hunt.folder)
     if found is None:
         raise ConfirmError("Trace is not installed beside Break, and confirming a finding and "
@@ -1256,11 +1260,11 @@ def confirm(hunt: Hunt, *, repeats: int | None = None,
 
     if repeats is None and stages:
         stage = stages[-1]
-        _check_trace(hunt)
+        check_trace(hunt)
     elif repeats is None:
         names = _candidate_names(hunt)
         _need_control(hunt, stored)
-        _check_trace(hunt)
+        check_trace(hunt)
         stage = _first_stage(names, hunt.settings, control(hunt))
         _write_stages(hunt, [stage])
     else:
@@ -1273,7 +1277,7 @@ def confirm(hunt: Hunt, *, repeats: int | None = None,
             raise ConfirmError(f"confirm stage {latest.number} of the hunt \"{hunt.name}\" has "
                                "runs missing: finish it before asking again",
                                reason="unfinished")
-        _check_trace(hunt)
+        check_trace(hunt)
         judged = _judge(hunt, latest, stored)
         small = [one for one in judged if one.verdict == "too small to tell"]
         if not small:
@@ -1322,7 +1326,7 @@ def finished_stage(hunt: Hunt) -> Confirmation | None:
         _need_control(hunt, stored)  # what the stage's answer reads the cost of a run from
     except ConfirmError:
         return None
-    _check_trace(hunt)
+    check_trace(hunt)
     tested = _answer(hunt, stage, stored)
     by_arm = {finding.arm: finding for finding in written}
     confirmed = [one.arm for one in tested if one.verdict == "confirmed"]
@@ -1761,10 +1765,11 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     planned = _plan_recheck(hunt, stored, findings, side_by_side)
     sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
     findings = list(planned.findings)
-    _check_trace(hunt)
+    check_trace(hunt)
 
     old_hunt = None if old is None else open_hunt(
-        hunt.settings, target=old, cases=hunt.cases, name=hunt.name, existing=True)
+        hunt.settings, target=old, cases=hunt.cases, name=hunt.name, existing=True,
+        agent_version=hunt._agent_version)
     progress = _Progress(on_progress)
     progress.total = sum(sizes[one.number] * len(planned.sides(one)) for one in findings)
     for finding in findings:

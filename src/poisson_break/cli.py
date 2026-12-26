@@ -98,6 +98,10 @@ EXIT_INTERRUPTED = look.EXIT["interrupted"]
 REAL = ("Break calls your tools for real: run it against a test environment, never against "
         "anything that matters")
 
+#: The variable another tool may hand the agent's version over in. It goes into the record of each
+#: run the command stores, and nothing else is made of it.
+_AGENT_VERSION = "POISSON_AGENT_VERSION"
+
 #: The look's own two options, which the lines `init` prints back leave out.
 _LOOKS_OWN = ("--plain", "--debug")
 #: The one placeholder a printed command may hold, where only the user knows the value.
@@ -523,8 +527,10 @@ def main(argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
     the user typed it."""
     prog = prog or DEFAULT_PROG
     words = list(sys.argv[1:] if argv is None else argv)
+    # read here and nowhere else, before any code of the user's is imported or run
+    agent_version = os.environ.get(_AGENT_VERSION)
     _folder_first()
-    return look.run(prog, words, lambda: _command(prog, words))
+    return look.run(prog, words, lambda: _command(prog, words, agent_version))
 
 
 def _folder_first() -> None:
@@ -539,11 +545,13 @@ def _folder_first() -> None:
 
 @dataclass(frozen=True)
 class _Call:
-    """One run of the command: its name, the words after it, and what the parser read."""
+    """One run of the command: its name, the words after it, what the parser read, and what the
+    environment held as the agent's version when it began."""
 
     prog: str
     words: tuple[str, ...]
     args: Any
+    agent_version: str | None
 
     @property
     def own_words(self) -> tuple[str, ...]:
@@ -552,7 +560,7 @@ class _Call:
         return tuple(word for word in self.words if word not in _LOOKS_OWN)
 
 
-def _command(prog: str, words: Sequence[str]) -> int:
+def _command(prog: str, words: Sequence[str], agent_version: str | None) -> int:
     """What the command does, under the look: a mistake on the command line is the look's
     ``Usage``, and anything unexpected is the look's one line."""
     parser = build_parser(prog)
@@ -572,7 +580,7 @@ def _command(prog: str, words: Sequence[str]) -> int:
     from poisson_break.hunt import HuntError
 
     try:
-        return _RUN[args.verb](_Call(prog, tuple(words), args))
+        return _RUN[args.verb](_Call(prog, tuple(words), args, agent_version))
     except _Exit as left:
         return left.code
     except HuntError as wrong:
@@ -678,7 +686,8 @@ def _open(call: _Call, settings: Settings, *, name: str | None, existing: bool,
     cases = _cases(call, settings)
     made = _target(call, settings) if target is None else target
     try:
-        return open_hunt(settings, target=made, cases=cases, name=name, existing=existing)
+        return open_hunt(settings, target=made, cases=cases, name=name, existing=existing,
+                         agent_version=call.agent_version)
     except HoldsARate as wrong:
         raise look.Refused(_one_line(wrong), nexts=(
             _ours(call.prog, "rate", "--hunt", wrong.name),)) from None
@@ -1564,6 +1573,7 @@ def _control_summary(call: _Call, settings: Settings, hunt: Any, verb: str) -> A
 def _confirm(call: _Call) -> int:
     from poisson_break.confirm import (
         ConfirmError,
+        check_trace,
         confirm,
         design,
         finished_stage,
@@ -1628,6 +1638,11 @@ def _confirm(call: _Call) -> int:
         if answered is not None:
             look.show(_confirm_result(call, settings, hunt, answered, already=True))
             return EXIT_DONE
+
+    try:
+        check_trace(hunt)  # no plan for what this Trace would refuse
+    except _refusals() as wrong:
+        raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
 
     rows: list[look.Row | look.Line | look.Table] = []
     data: dict[str, Any] = {"dollars": None, "hunt": hunt.name, "candidates": len(candidates)}
@@ -2014,7 +2029,7 @@ def _not_rechecked(left_out: Iterable[tuple[Any, str]]) -> tuple[list[look.Row],
 
 
 def _recheck(call: _Call) -> int:
-    from poisson_break.confirm import planned_recheck, read_findings, recheck
+    from poisson_break.confirm import check_trace, planned_recheck, read_findings, recheck
     from poisson_break.hunt import HuntStopped
 
     args = call.args
@@ -2037,6 +2052,18 @@ def _recheck(call: _Call) -> int:
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(_ours(
             call.prog, "findings", "--hunt", hunt.name),)) from None
+    resume_words = ["recheck", "--hunt", hunt.name]
+    if args.old is not None:
+        resume_words += ["--old", str(args.old)]
+    if args.check:
+        resume_words.append("--check")
+    if args.strict:
+        resume_words.append("--strict")
+    resume = _ours(call.prog, *resume_words)
+    try:
+        check_trace(hunt)  # no plan for what this Trace would refuse
+    except _refusals() as wrong:
+        raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
     findings, runs, number = planned.findings, planned.runs, planned.number
     # a finding with nothing to compare with: no run is made for it, and the plan and the result
     # name it with why, on a document too
@@ -2069,14 +2096,6 @@ def _recheck(call: _Call) -> int:
                                   schema=_plan_schema("recheck"), data=data)):
         return EXIT_DONE
 
-    resume_words = ["recheck", "--hunt", hunt.name]
-    if args.old is not None:
-        resume_words += ["--old", str(args.old)]
-    if args.check:
-        resume_words.append("--check")
-    if args.strict:
-        resume_words.append("--strict")
-    resume = _ours(call.prog, *resume_words)
     try:
         bar, tell = _progress("recheck", runs)
         with bar:
@@ -2381,7 +2400,7 @@ def _measure(call: _Call) -> int:
             _tell_moved(settings, target, rate, tell)
             # opened before its plan, which says what is left of its cap: opening writes nothing
             hunt = open_rate(settings, target=target, cases=_cases(call, settings),
-                             name=rate.name)
+                             name=rate.name, agent_version=call.agent_version)
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(doctor,)) from None
     tell_outside(rate.mix)
@@ -2393,7 +2412,8 @@ def _measure(call: _Call) -> int:
     stopped: tuple[str, int, tuple[str, ...]]
     try:
         if hunt is None:
-            hunt = open_rate(settings, target=target, cases=_cases(call, settings))
+            hunt = open_rate(settings, target=target, cases=_cases(call, settings),
+                             agent_version=call.agent_version)
         bar, moved = _progress("rate", rate.draws)
         with bar:
             rate = run_rate(hunt, on_progress=moved)

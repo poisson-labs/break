@@ -1003,21 +1003,19 @@ class _Check:
 
     def whole(self, table: str, key: str, default: int, least: int) -> int:
         value = self.get(table, key)
-        if value is _ABSENT:
-            return default
-        if not _is_whole(value) or not least <= value <= _LONGEST:
-            raise self.refuse((table, key),
-                              f"is {_shown(value)}, not a whole number of {least} or more")
+        return default if value is _ABSENT else self._counted((table, key), value, least)
+
+    def _counted(self, path: Sequence[str], value: Any, least: int) -> int:
+        if not _is_whole(value) or value < least:
+            raise self.refuse(path, f"is {_shown(value)}, not a whole number of {least} or more")
+        if value > _LONGEST:
+            raise self.refuse(path, "is above the largest whole number Break takes, "
+                                    f"{_LONGEST}")
         return int(value)
 
     def allowance(self, key: str) -> int | None:
         value = self.get("fails", key)
-        if value is _ABSENT:
-            return None
-        if not _is_whole(value) or not 0 <= value <= _LONGEST:
-            raise self.refuse(("fails", key),
-                              f"is {_shown(value)}, not a whole number of 0 or more")
-        return int(value)
+        return None if value is _ABSENT else self._counted(("fails", key), value, 0)
 
     def share(self, key: str, default: float) -> float:
         value = self.get("confirm", key)

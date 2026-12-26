@@ -529,6 +529,37 @@ def test_a_built_in_or_an_import_path_is_taken(value: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# a whole number above the largest one there is room for
+# ---------------------------------------------------------------------------
+
+LARGEST = 2**63 - 1
+WHOLE = [*AT_LEAST_ONE, ("search", "seed"), ("fails", "retry_storm_after"), ("fails", "max_tool_calls"),
+         ("fails", "max_tokens")]
+
+
+@pytest.mark.parametrize("table, key", WHOLE, ids=[f"{t}.{k}" for t, k in WHOLE])
+@pytest.mark.parametrize("value", [LARGEST + 1, 2**64, 10**100], ids=["one above", "2^64", "a hundred digits"])
+def test_a_whole_number_above_the_largest_is_refused_as_that(table: str, key: str, value: int) -> None:
+    """It is a whole number and of 0 or more, so the line says what is wrong with it, and gives the largest."""
+    said = str(refused_at(doc(**{table: f"{key} = {value}"}), f"{table}.{key}", f"{key} ="))
+    assert said.endswith(f" is above the largest whole number Break takes, {LARGEST}"), said
+    assert str(value) not in said
+
+
+@pytest.mark.parametrize("table, key", WHOLE, ids=[f"{t}.{k}" for t, k in WHOLE])
+def test_the_largest_itself_is_taken(table: str, key: str) -> None:
+    held = settings().loads(doc(**{table: f"{key} = {LARGEST}"}))
+    assert getattr(getattr(held, table), key) == LARGEST
+
+
+@pytest.mark.parametrize("table, key", WHOLE, ids=[f"{t}.{k}" for t, k in WHOLE])
+def test_one_as_far_below_nought_is_refused_as_below_its_least(table: str, key: str) -> None:
+    least = 1 if (table, key) in AT_LEAST_ONE else 0
+    said = str(refused_at(doc(**{table: f"{key} = {-LARGEST - 2}"}), f"{table}.{key}", f"{key} ="))
+    assert said.endswith(f", not a whole number of {least} or more"), said
+
+
+# ---------------------------------------------------------------------------
 # anything else malformed
 # ---------------------------------------------------------------------------
 

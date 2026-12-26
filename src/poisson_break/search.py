@@ -1014,6 +1014,9 @@ def read_log(path: str | os.PathLike[str], *,
         return ()
     except OSError as wrong:
         raise SearchError(f"{where.name} could not be read: {wrong.strerror}") from None
+    except UnicodeDecodeError as wrong:
+        at = wrong.object.count(b"\n", 0, wrong.start) + 1
+        raise SearchError(f"line {at} of {where.name} is not text in UTF-8") from None
     entries: list[LogEntry] = []
     for number, line in enumerate(text.split("\n"), 1):
         if not line.strip():

@@ -1044,7 +1044,9 @@ are compared in PEP 440's order, so `0.2.0rc1` is later than `0.1.0`, and `0.1.0
 The document Break reads is `poisson-trace.fix-check/2`, which Trace keeps stable: within that
 number no key is renamed or removed. Trace missing, older than 0.1.0, at a version Break cannot
 read (one with a local label such as `0.1.0+local` among them), or printing a document under
-another schema name is refused there, with nothing run and nothing stored. When Trace refuses
+another schema name is refused there, with nothing run and nothing stored. The two commands ask
+before they show their plan, so the refusal comes in its place, with `--dry-run` too.
+`check_trace(hunt)` asks the same on its own. When Trace refuses
 to compare two runs it prints nothing on stdout, or one document whose `verdict` is `refused` or
 `stopped`; Break reads either as the refusal, whatever that document's schema. A candidate with
 no case left to compare is then `nothing to compare`, and a refusal while there are cases to
@@ -1563,6 +1565,18 @@ target itself reported, or `None`. It is kept whatever Break decided, so an `ok`
 a row whose kind is `failed` it is the word of yours that `outcomes` under `[fails]` lists. It is
 `None` when the target reported no outcome, or one that is not a string, and when the run never
 returned: the agent raised, or was stopped at its time limit.
+
+**The agent's version.** `meta["poisson_break"]["agent_version"]` is what the environment variable
+`POISSON_AGENT_VERSION` held as the command began, when that is 64 lowercase hexadecimal characters,
+and `None` otherwise. Another tool may hand them over; Break keeps them as given and makes nothing of
+them. A hunt taken up again under another version has, on each run, the one its own command was handed.
+From Python the variable is not read: `open_hunt` and `open_rate` take `agent_version`, `None` unless
+given.
+
+**The function that was called.** `meta["poisson_break"]["target"]` is the `module:name` that was loaded
+and called for this run: `target.entry`, or on the old side of `recheck --old` the one `--old` names. It
+is `None` for a target a program made itself and handed to Break. A row made by 0.3.8 or before has
+neither this key nor `agent_version`; read both as `None`.
 
 **What the signals count is not promised.** `meta["poisson_break"]["failure"]["signals"]` holds
 Break's own counts of `gave_up`, `retry_storm` and `over_budget`. The key stays, like every key of

@@ -15,6 +15,8 @@ the page:
   reported none;
 - the signals beside the kind keep their key, like every key of `poisson_break.run/1`, and the page
   says which counts they hold and what each counts are not promised;
+- the agent's version and the function called are at `meta["poisson_break"]["agent_version"]` and
+  `meta["poisson_break"]["target"]`, each with its rule, and the page says what a row with neither key is;
 - the table of how Break's kinds read in Trace gives each of Break's kinds once, and no other word.
 """
 
@@ -49,6 +51,8 @@ def _part(lead: str) -> str:
 ROWS = "A row in a Prove store."
 WORD = "The target's own word."
 SIGNALS = "What the signals count is not promised."
+VERSION = "The agent's version."
+CALLED = "The function that was called."
 IN_TRACE = "How Break's kinds read in Trace."
 
 
@@ -91,6 +95,24 @@ def test_the_page_keeps_the_signals_key_and_says_what_it_counts_is_not_promised(
     assert "should read the kind instead" in part, part
     assert "does not cover" not in part and "private" not in part, part
     assert all(f"`{word}`" in part for word in records().SIGNALS), part
+
+
+def test_the_page_names_the_place_and_the_rule_of_the_agent_s_version() -> None:
+    part = _part(VERSION)
+    assert '`meta["poisson_break"]["agent_version"]`' in part, part
+    assert "`POISSON_AGENT_VERSION`" in part and "as the command began" in part, part
+    assert "64 lowercase hexadecimal characters" in part and "`None`" in part, part
+
+
+def test_the_page_names_the_place_and_the_rule_of_the_function_called() -> None:
+    part = _part(CALLED)
+    assert '`meta["poisson_break"]["target"]`' in part, part
+    assert "`module:name`" in part and "`--old`" in part and "`None`" in part, part
+
+
+def test_the_page_says_what_a_row_with_neither_key_is_and_which_breaks_refuse_them() -> None:
+    assert "0.3.8" in _part(CALLED), _part(CALLED)
+    assert "Break before 0.3.7 refuses a record or a line with a key added" in _part(ROWS), _part(ROWS)
 
 
 def test_the_table_of_trace_s_kinds_gives_each_of_break_s_kinds_once() -> None:

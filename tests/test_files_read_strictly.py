@@ -91,6 +91,41 @@ def test_a_log_line_that_cannot_be_read_is_refused_by_its_number(tmp_path: Path,
     _one_line_of_ours(str(refused.value))
 
 
+#: What a log's last line may hold that no reader takes.
+UNREAD = {"one": b"secret \xff\n", "two": b"secret \xe2\x82\n", "three": "secret \u20ac\n".encode("utf-16-le"),
+          "four": b"secret \xed\xa0\x80\n"}
+
+
+@pytest.mark.parametrize("held", UNREAD.values(), ids=UNREAD)
+@pytest.mark.parametrize("before", [0, 2])
+def test_a_log_no_reader_takes_is_refused_by_its_line(tmp_path: Path, held: bytes, before: int) -> None:
+    line = {"strategy": "screen", "condition": "tool:a#1=error", "reason": "caf\u00e9", "probability": 0.5, "state": "run",
+            "cases": ["k1"]}
+    path = tmp_path / "proposals.jsonl"
+    path.write_bytes((json.dumps(line, ensure_ascii=False) + "\n").encode("utf-8") * before + held)
+    with pytest.raises(search().SearchError) as refused:
+        search().read_log(path)
+    assert str(refused.value) == f"line {before + 1} of proposals.jsonl is not text in UTF-8"
+
+
+def test_a_hunt_with_such_a_log_is_refused_once_and_runs_nothing(tmp_path: Path) -> None:
+    p = project(tmp_path, WEAK_TO_ERROR)
+    assert cli(p, "hunt", "--yes").exit == 0
+    folder, ran = p.hunt("desk-1"), len(p.runs())
+    (folder / "candidates.json").unlink()
+    log = folder / "proposals.jsonl"
+    log.write_bytes(log.read_bytes() + b"secret \xff\n")
+    line = log.read_bytes().count(b"\n")
+    before = files_under(folder)
+    for words in (("--yes",), ("--yes", "--json")):
+        said = cli(p, "hunt", "--hunt", "desk-1", *words)
+        assert said.exit == 1, said
+        (one,) = errors(said)
+        assert f"line {line} of proposals.jsonl is not text in UTF-8" in one and "secret" not in said.out + said.err, said
+        assert "unexpected" not in said.err, said
+    assert (files_under(folder), len(p.runs())) == (before, ran)
+
+
 @pytest.fixture
 def with_candidates(tmp_path: Path) -> Project:
     p = project(tmp_path, WEAK_TO_ERROR)

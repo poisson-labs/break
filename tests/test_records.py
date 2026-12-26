@@ -35,6 +35,9 @@ from poisson_break.records import (
 # ---------------------------------------------------------------------------
 
 
+VERSION = "0123456789abcdef" * 4
+
+
 def full_record(**overrides: Any) -> RunRecord:
     changes = (
         Applied(surface="tool", tool="lookup_order", fault="timeout", call="#2",
@@ -57,6 +60,8 @@ def full_record(**overrides: Any) -> RunRecord:
         ),
         judged_by="break",
         target_outcome=None,
+        agent_version=VERSION,
+        target="my_app.agents:refund_agent",
     )
     fields.update(overrides)
     return RunRecord(**fields)
@@ -90,7 +95,7 @@ def test_run_record_fields_are_the_published_table_in_its_order() -> None:
     removed or renamed is `poisson_break.run/2`."""
     names = [f.name for f in dataclasses.fields(RunRecord)]
     assert names == ["schema", "hunt", "stage", "arm", "case", "condition", "failure",
-                     "selection", "calls", "judged_by", "target_outcome"]
+                     "selection", "calls", "judged_by", "target_outcome", "agent_version", "target"]
 
 
 def test_nested_fields_are_the_published_table() -> None:
@@ -150,7 +155,7 @@ def test_schema_is_the_first_key_at_the_top() -> None:
 def test_to_dict_keeps_the_published_order_everywhere() -> None:
     d = full_record().to_dict()
     assert list(d) == ["schema", "hunt", "stage", "arm", "case", "condition", "failure",
-                       "selection", "calls", "judged_by", "target_outcome"]
+                       "selection", "calls", "judged_by", "target_outcome", "agent_version", "target"]
     assert list(d["condition"]) == ["name", "changes"]
     assert list(d["condition"]["changes"][0]) == ["surface", "tool", "fault", "call", "applied",
                                                   "applied_call"]
@@ -361,6 +366,58 @@ def test_a_field_of_the_wrong_type_is_refused(field: str, value: Any) -> None:
     a name belongs is refused when written, not discovered when read."""
     with pytest.raises(RecordError):
         full_record(**{field: value})
+
+
+# ---------------------------------------------------------------------------
+# the agent's version and the function called, which records before 0.3.9 do not have
+# ---------------------------------------------------------------------------
+
+LATER = ("agent_version", "target")
+
+
+@pytest.mark.parametrize("gone", [LATER, LATER[:1], LATER[1:]], ids=["both", "the version", "the target"])
+def test_a_record_with_neither_key_reads_as_null(gone: tuple[str, ...]) -> None:
+    data = {key: value for key, value in full_record().to_dict().items() if key not in gone}
+    back = RunRecord.from_json(json.dumps(data))
+    assert back == full_record(**{key: None for key in gone})
+    assert {key: back.to_dict()[key] for key in gone} == {key: None for key in gone}
+
+
+def test_both_are_written_when_they_are_null() -> None:
+    made = {f.name: getattr(full_record(), f.name) for f in dataclasses.fields(RunRecord) if f.name not in LATER}
+    data = RunRecord(**made).to_dict()
+    assert {key: data[key] for key in LATER} == {"agent_version": None, "target": None}
+
+
+def test_only_the_two_may_be_missing() -> None:
+    whole = full_record().to_dict()
+    for key in whole:
+        less = {name: value for name, value in whole.items() if name != key}
+        if key in (*LATER, "schema"):
+            RunRecord.from_dict(less)
+            continue
+        with pytest.raises(RecordError, match=f"^RunRecord is missing {key}$"):
+            RunRecord.from_dict(less)
+
+
+@pytest.mark.parametrize("field, value", [
+    *(("agent_version", value) for value in (
+        "", VERSION.upper(), VERSION[:-1], VERSION + "0", VERSION + "\n", " " + VERSION, VERSION[:-1] + "g", 7,
+        True, [VERSION], {"digest": VERSION}, "\u0661" * 64)),
+    *(("target", value) for value in (
+        "", "refund_agent", ":", "my_app:", ":refund_agent", "my_app:a:b", "my app:refund_agent", "my_app:desk\n",
+        "my_app/agents.py:refund_agent", 7, False, ["my_app:desk"], {"entry": "my_app:desk"})),
+])
+def test_a_wrong_value_of_either_is_refused_where_it_is_written_and_where_it_is_read(field: str, value: Any) -> None:
+    with pytest.raises(RecordError, match=f"^{field} is "):
+        full_record(**{field: value})
+    with pytest.raises(RecordError, match=f"^{field} is "):
+        RunRecord.from_dict({**full_record().to_dict(), field: value})
+
+
+@pytest.mark.parametrize("target", ["desk_agent:desk", "my_app.agents:refund_agent", "my_app.agents:Desk.run"])
+def test_a_target_is_named_as_it_is_loaded(target: str) -> None:
+    assert RunRecord.from_json(full_record(target=target).to_json()).target == target
 
 
 def test_a_record_error_is_one_plain_sentence_naming_the_field() -> None:

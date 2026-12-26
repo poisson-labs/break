@@ -130,7 +130,8 @@ ENV = {"inventory": ["full", "empty"]}
 def test_a_way_ins_records_equal_the_rollout_kinds_for_the_same_scripted_agent(tmp_path: Path, agent: str) -> None:
     """BK5.15: the record a way in produces for a scripted agent equals the `rollout`
     kind's for the same agent. The same desk, reached as a way in and as a plain Prove target, over a control and
-    seven conditions on seven cases: every stored row agrees, cell, repeat, seed, outcome and the whole record."""
+    seven conditions on seven cases: every stored row agrees, cell, repeat, seed, outcome and the whole record, but
+    for `target`: only the plain one was loaded by a name."""
     cases = [{**one, "agent": agent} for one in SAME]
     over: dict[str, Any] = {"fails": {"outcomes": ["unresolved"], "max_tokens": 500}, "env": ENV}
     ids = [one["id"] for one in cases]
@@ -142,8 +143,10 @@ def test_a_way_ins_records_equal_the_rollout_kinds_for_the_same_scripted_agent(t
         hunt().run_search(h, entries)
         hunt().run_arm(h, "confirm-1", ids, condition(CONDITIONS[0]), repeats=2)
     for word, count in (("control", 14), ("search", 49), ("confirm-1", 14)):
-        assert whole(through, word) == whole(plain, word), word
+        assert whole(through, word, but=("target",)) == whole(plain, word, but=("target",)), word
         assert len(whole(through, word)) == count
+        assert {record(r).target for r in rows(through, word)} == {None}
+        assert {record(r).target for r in rows(plain, word)} == {plain.settings.target.entry}
     kinds = {record(r).failure.kind for word in ("control", "search") for r in rows(through, word)}
     assert {"crashed", "ran_out", "failed", "wrong", "forbidden_call"} <= kinds, "the comparison saw real failures"
 
@@ -191,7 +194,7 @@ def test_the_scripted_way_ins_records_equal_the_rollout_kinds_but_for_the_outcom
         tmp_path: Path) -> None:
     """Equal records again. `gives_up` makes the scripted way in's three calls with the same arguments, so
     where no call fails the two do the same thing; a plain Prove target always reports an outcome and this way in
-    reports none, which is the one field left out."""
+    reports none, and a plain one was loaded by a name and this one was not: the two fields left out."""
     entries = [entry(text, ["c1", "c2", "c3"]) for text in ("tool:check_policy#1=empty", "tool:lookup_order#2=cut_off",
                                                            "input:typos", "tool:issue_refund#1=error")]
     through = open_new(tmp_path / "way-in", target=way_in(), name="nightly")
@@ -200,7 +203,9 @@ def test_the_scripted_way_ins_records_equal_the_rollout_kinds_but_for_the_outcom
         hunt().control(h)
         hunt().run_search(h, entries)
     for word, count in (("control", 6), ("search", 12)):
-        assert whole(through, word, but=("target_outcome",)) == whole(plain, word, but=("target_outcome",))
+        left_out = ("target_outcome", "target")
+        assert whole(through, word, but=left_out) == whole(plain, word, but=left_out)
+        assert {record(r).target for r in rows(through, word)} == {None}
         assert len(whole(through, word)) == count
     assert {record(r).target_outcome for r in rows(plain, "search")} == {"done"}
     assert any(c.applied for r in rows(through, "search") for c in record(r).condition.changes)
