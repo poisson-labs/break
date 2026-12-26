@@ -328,3 +328,12 @@ def test_an_outcome_that_is_the_word_none_still_round_trips() -> None:
     text = doc(fails='outcomes = ["none"]')
     line = command(text)
     assert s.settings_from_init_args(words_of(line)) == s.loads(text), line
+
+
+@pytest.mark.parametrize("key", ["search.runs", "search.seed", "confirm.repeats", "fails.max_tokens", "vary.max_call"])
+def test_a_flag_with_a_whole_number_above_the_largest_is_refused_as_that(key: str) -> None:
+    flag = flag_for(key)
+    given = [word for chunk in chunks(words_of(command(doc()))) if flag_of(chunk) != flag for word in chunk]
+    with pytest.raises(settings().SettingsError) as refused:
+        settings().settings_from_init_args([*given, flag, str(2**63)])
+    assert str(refused.value) == f"{key} ({flag}) is above the largest whole number Break takes, {2**63 - 1}"
