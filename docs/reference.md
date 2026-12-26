@@ -1044,7 +1044,9 @@ are compared in PEP 440's order, so `0.2.0rc1` is later than `0.1.0`, and `0.1.0
 The document Break reads is `poisson-trace.fix-check/2`, which Trace keeps stable: within that
 number no key is renamed or removed. Trace missing, older than 0.1.0, at a version Break cannot
 read (one with a local label such as `0.1.0+local` among them), or printing a document under
-another schema name is refused there, with nothing run and nothing stored. When Trace refuses
+another schema name is refused there, with nothing run and nothing stored. The two commands ask
+before they show their plan, so the refusal comes in its place, with `--dry-run` too.
+`check_trace(hunt)` asks the same on its own. When Trace refuses
 to compare two runs it prints nothing on stdout, or one document whose `verdict` is `refused` or
 `stopped`; Break reads either as the refusal, whatever that document's schema. A candidate with
 no case left to compare is then `nothing to compare`, and a refusal while there are cases to

@@ -1573,6 +1573,7 @@ def _control_summary(call: _Call, settings: Settings, hunt: Any, verb: str) -> A
 def _confirm(call: _Call) -> int:
     from poisson_break.confirm import (
         ConfirmError,
+        check_trace,
         confirm,
         design,
         finished_stage,
@@ -1637,6 +1638,11 @@ def _confirm(call: _Call) -> int:
         if answered is not None:
             look.show(_confirm_result(call, settings, hunt, answered, already=True))
             return EXIT_DONE
+
+    try:
+        check_trace(hunt)  # no plan for what this Trace would refuse
+    except _refusals() as wrong:
+        raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
 
     rows: list[look.Row | look.Line | look.Table] = []
     data: dict[str, Any] = {"dollars": None, "hunt": hunt.name, "candidates": len(candidates)}
@@ -2023,7 +2029,7 @@ def _not_rechecked(left_out: Iterable[tuple[Any, str]]) -> tuple[list[look.Row],
 
 
 def _recheck(call: _Call) -> int:
-    from poisson_break.confirm import planned_recheck, read_findings, recheck
+    from poisson_break.confirm import check_trace, planned_recheck, read_findings, recheck
     from poisson_break.hunt import HuntStopped
 
     args = call.args
@@ -2046,6 +2052,18 @@ def _recheck(call: _Call) -> int:
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(_ours(
             call.prog, "findings", "--hunt", hunt.name),)) from None
+    resume_words = ["recheck", "--hunt", hunt.name]
+    if args.old is not None:
+        resume_words += ["--old", str(args.old)]
+    if args.check:
+        resume_words.append("--check")
+    if args.strict:
+        resume_words.append("--strict")
+    resume = _ours(call.prog, *resume_words)
+    try:
+        check_trace(hunt)  # no plan for what this Trace would refuse
+    except _refusals() as wrong:
+        raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
     findings, runs, number = planned.findings, planned.runs, planned.number
     # a finding with nothing to compare with: no run is made for it, and the plan and the result
     # name it with why, on a document too
@@ -2078,14 +2096,6 @@ def _recheck(call: _Call) -> int:
                                   schema=_plan_schema("recheck"), data=data)):
         return EXIT_DONE
 
-    resume_words = ["recheck", "--hunt", hunt.name]
-    if args.old is not None:
-        resume_words += ["--old", str(args.old)]
-    if args.check:
-        resume_words.append("--check")
-    if args.strict:
-        resume_words.append("--strict")
-    resume = _ours(call.prog, *resume_words)
     try:
         bar, tell = _progress("recheck", runs)
         with bar:
