@@ -5,19 +5,23 @@ the step that gives them, for the largest of those counts, since `recheck` runs 
 
 - The step, done as printed from the folder the line was printed in, leaves no finding too small to tell.
 - The line is there when a row names a count, plain and with `--old`, and not when every finding was decided.
+- Where the rows name different counts it gives the largest.
 - `--json` says nothing new, and the exit code is the same.
 """
 
 from __future__ import annotations
 
+import contextlib
 import re
 import shutil
 from pathlib import Path
 
 import pytest
 
-from tests.commands_support import CODES, REPO, Project, cli, json_document, project
+from tests.commands_support import CODES, REPO, Project, cases, cli, json_document, on, opened, prepared, project
 
+#: The words every form of the line holds.
+STEP = "under [confirm] in break.toml"
 LINE = re.compile(r"^  repeats +to run each case (\d+) times, set repeats = (\d+) under \[confirm\] in break\.toml, "
                   r"hunt and confirm again with the agent as it was before the fix, then recheck$", re.MULTILINE)
 
@@ -55,22 +59,37 @@ def test_the_step_done_as_printed_decides_every_finding(desk: Project) -> None:
     found(desk)
     again = cli(desk, "recheck", "--yes")
     assert again.exit == CODES["done"] and again.out.count("no significant difference") == 3, again
-    assert "too small to tell" not in again.out and not LINE.search(again.out), again
+    assert "too small to tell" not in again.out and STEP not in again.out, again
 
 
 def test_the_line_is_there_beside_the_old_agent_and_gone_once_a_fix_is_told(desk: Project) -> None:
     fixed = (desk.folder / "agent_fixed.py").read_text(encoding="utf-8")
     (desk.folder / "agent.py").write_text(fixed, encoding="utf-8")
     told = cli(desk, "recheck", "--yes", "--check")
-    assert told.exit == CODES["done"] and told.out.count("fails less") == 3 and not LINE.search(told.out), told
+    assert told.exit == CODES["done"] and told.out.count("fails less") == 3 and STEP not in told.out, told
     same = cli(desk, "recheck", "--yes", "--check", "--old", "agent_fixed:order_desk")
     assert same.exit == CODES["done"] and LINE.findall(same.out) == [("4", "4")], same
+
+
+def test_the_line_gives_the_largest_of_the_counts(tmp_path: Path) -> None:
+    from poisson_break.confirm import confirm
+
+    kinds = ["error", "timeout", "rate_limited"]
+    proj = project(tmp_path, cases(12, rate=0.1, weak=0.6, weak_to=kinds), confirm={"repeats": 4},
+                   search={"control_repeats": 3, "runs": 400})
+    prepared(proj, tuple(on(kind) for kind in kinds))
+    with contextlib.chdir(proj.folder):
+        assert len(confirm(opened(proj, "desk-1")).findings) == 3
+    ran = cli(proj, "recheck", "--yes")
+    counts = {int(count) for count in re.findall(r"(\d+) repeats would decide", ran.out)}
+    assert ran.exit == CODES["done"] and len(counts) > 1, ran
+    assert LINE.findall(ran.out) == [(str(max(counts)), str(max(counts)))], ran
 
 
 def test_a_program_reads_what_it_read(desk: Project) -> None:
     ran = cli(desk, "recheck", "--yes", "--json")
     document = json_document(ran)
-    assert ran.exit == CODES["done"] and "under [confirm]" not in ran.out + ran.err, ran
+    assert ran.exit == CODES["done"] and STEP not in ran.out + ran.err, ran
     assert {one["repeats_needed"] for one in document["findings"]} == {8}
     assert sorted(document) == sorted(["schema", "verdict", "sentence", "hunt", "findings", "old", "check", "strict",
                                        "passed", "next"]), sorted(document)

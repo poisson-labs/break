@@ -316,6 +316,10 @@ def test_the_gate_is_red_when_a_fix_is_taken_out_and_green_when_nothing_changes(
 @pytest.mark.parametrize("repeats, code", [(3, 4), (4, 0)])
 def test_strict_is_for_when_every_finding_is_fixed_and_the_repeats_can_tell(repeats: int, code: int,
                                                                             tmp_path: Path) -> None:
+    """The two counts are the ones the page gives for its example."""
+    page = " ".join((REPO / PAGE).read_text(encoding="utf-8").split())
+    assert ("with the example's 3 a pull request that changes nothing is `too small to tell` and fails, and with 4 it is "
+            "`no significant difference` and passes") in page
     shape = SHAPES["the example, with a wrap line"]
     settings = shape.beside["break.toml"]
     assert settings.count("\nrepeats = 3\n") == 1, settings
