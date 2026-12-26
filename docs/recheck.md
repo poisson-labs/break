@@ -80,6 +80,11 @@ share of runs that failed before and now.
 | `no significant difference` | Trace had the runs to see the difference you asked about and did not see one |
 | `too small to tell` | there were too few runs to decide; the line says how many repeats would |
 
+`still fails` comes before the phrase when the finding fails now, no less often than before, and
+Trace does not say `fails more`: `still fails, too small to tell` of an agent that nobody has fixed.
+A row without it, `too small to tell` with a lower share now, may be a fix that helps a little.
+`--json` gives the phrase alone.
+
 `recheck` runs a finding as often as `confirm` did. To give findings more repeats, set `repeats`
 under `[confirm]` in `break.toml` to the count the line says, then `hunt` and `confirm` again with
 the agent as it was before the fix, and `recheck` the agent as it is now. A line under the table

@@ -322,7 +322,8 @@ def test_strict_is_for_when_every_finding_is_fixed_and_the_repeats_can_tell(repe
     beside = {**shape.beside, "break.toml": settings.replace("\nrepeats = 3\n", f"\nrepeats = {repeats}\n")}
     hosted = Hosted(tmp_path, Shape(shape.broken, shape.mended, beside))
     unfixed = hosted.pull({"README.md": "The desk.\n"}, strict=True)
-    assert unfixed.exit == 4 and {phrase for phrase, _ in said(unfixed)} == {"too small to tell"}, unfixed.printed
+    assert unfixed.exit == 4 and {phrase for phrase, _ in said(unfixed)} == {
+        "still fails, too small to tell"}, unfixed.printed
     hosted.write(shape.mended)
     hosted.commit("The fix")
     fixed = hosted.pull({"README.md": "The desk.\n"}, strict=True)

@@ -103,7 +103,8 @@ _GREEN: Final = ("ok", "done", "passed", "wrote", "ready", "found", "confirmed",
                  "fails less", "measured")
 _YELLOW: Final = ("stopped", "refused", "too small to tell", "nothing found", "nothing confirmed",
                   "not confirmed", "no significant difference", "did not fail",
-                  "no rate")
+                  "no rate", "still fails, too small to tell",
+                  "still fails, no significant difference")
 _RED: Final = ("not ready", "fail", "failed", "fails more")
 _MEANING: Final[Mapping[str, str]] = MappingProxyType({
     **dict.fromkeys(_GREEN, "green"),
