@@ -80,6 +80,11 @@ share of runs that failed before and now.
 | `no significant difference` | Trace had the runs to see the difference you asked about and did not see one |
 | `too small to tell` | there were too few runs to decide; the line says how many repeats would |
 
+`recheck` runs a finding as often as `confirm` did. To give findings more repeats, set `repeats`
+under `[confirm]` in `break.toml` to the count the line says, then `hunt` and `confirm` again with
+the agent as it was before the fix, and `recheck` the agent as it is now. A line under the table
+says so whenever a finding is too small to tell.
+
 A difference stands only after the p-values are adjusted across the findings rechecked
 together, at the `q` in `[confirm]`.
 

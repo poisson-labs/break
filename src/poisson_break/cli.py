@@ -2152,6 +2152,15 @@ def _recheck(call: _Call) -> int:
                        "before": one.before, "now": one.now, "trace": one.trace,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
     detail += [look.Table(("", "condition", "verdict", "numbers"), tuple(table)), *apart]
+    short = [one.repeats_needed for one in done
+             if one.phrase == "too small to tell" and one.repeats_needed is not None]
+    if short:
+        # a finding is run as often as confirm ran it, so only another confirm stage gives it more
+        most = max(short)
+        detail.append(look.Row("repeats", f"to run each case {_n(most, 'time')}, set repeats = "
+                                          f"{most} under [confirm] in break.toml, hunt and "
+                                          "confirm again with the agent as it was before the fix, "
+                                          "then recheck"))
     gaps = [one.gap_days for one in done if one.gap_days is not None]
     if gaps and old is None:
         detail.append(look.Row("gap", f"{_days(max(gaps))} days since the reference runs"))
