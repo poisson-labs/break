@@ -1929,9 +1929,12 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
     spent = _spent(hunt, data)
     held = {row.key: row for row in spent.arms.get(run_id, ())}
 
-    # Seeds and the run's name are Prove's planner's: one plan for the cells of this call.
+    # Seeds and the run's name are Prove's planner's: one plan for the cells of this call. The run
+    # is named for the function it calls, which the settings do not name on a recheck's old side;
+    # a manifest needs a name, so a target a program made and handed over goes by the settings'.
     spec = SweepSpec.build([dict(cell.config) for cell in cells], replicates=repeats,
-                           target_id=hunt.settings.target.entry, t_unit=_TIME_UNIT)
+                           target_id=_loaded_by(hunt.target) or hunt.settings.target.entry,
+                           t_unit=_TIME_UNIT)
     with _store(f'the run "{run_id}" could not be planned in the hunt\'s store'):
         planned = replace(_plan_run(spec, store, backend=_BACKEND, run_salt=_salt(hunt, word)),
                           run_id=run_id)

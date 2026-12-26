@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from poisson_prove.store import Store
 
 from tests.commands_support import (
     MIXED,
@@ -344,3 +345,5 @@ def test_an_old_target_a_program_made_has_no_name_and_the_new_one_has_its_own(tm
         recheck(h, old=RolloutTarget(old_desk, tools=TOOLS))
     held = each(proj)
     assert (held["recheck-1-1-old"], held["recheck-1-1"]) == ({(None, None)}, {(None, DESK)})
+    store = Store(proj.hunt("desk-1") / "store")
+    assert store.manifest("desk-1-recheck-1-1-old").target_id == DESK, "a manifest needs a name: the settings' entry"

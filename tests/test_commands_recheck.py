@@ -216,6 +216,27 @@ def test_old_runs_the_old_and_the_new_agent_side_by_side(finding: Project) -> No
         "side by side, with no gap in days"
 
 
+def test_each_side_s_manifest_names_the_function_that_ran_there(tmp_path: Path) -> None:
+    """The old side's names `--old`'s, at the manifest's `target_id` and in the plan it keeps, and so does nothing else
+    the hunt stores."""
+    from poisson_prove.store import Store
+
+    here, old = "tests.commands_targets:desk", "tests.commands_targets:old_desk"
+    proj = with_a_finding(tmp_path)
+    ran = cli(proj, "recheck", "--yes", "--old", old)
+    assert ran.exit == CODES["done"], ran
+    store = Store(proj.hunt("desk-1") / "store")
+    manifests = {run: store.manifest(run) for run in store.runs()}
+    sides = [run for run in manifests if run.endswith("-old")]
+    assert sides and all(run[: -len("-old")] in manifests for run in sides), sorted(manifests)
+    assert {run: manifests[run].target_id for run in manifests} == {
+        run: old if run in sides else here for run in manifests}
+    planned = {run: made.environment["sweep"]["target_id"] for run, made in manifests.items()
+               if "sweep" in made.environment}
+    assert set(sides) <= set(planned)
+    assert planned == {run: manifests[run].target_id for run in planned}
+
+
 def test_the_note_follows_the_plan(finding: Project) -> None:
     ran = cli(finding, "recheck", "--yes", BREAK_TEST_MENDED="1")
     assert results(ran.out)[0][0].startswith("plan  ")
