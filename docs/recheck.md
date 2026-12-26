@@ -175,7 +175,12 @@ jobs:
           agent = operator.attrgetter(function)(loaded)
           EOF
       - name: Recheck every finding
-        run: poisson-break recheck --yes --check --old agent_before:agent
+        run: |
+          set -o pipefail
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          poisson-break recheck --yes --check --old agent_before:agent 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || code=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "${code:-0}"
 ```
 
 For a pull request GitHub checks out a merge of it into main, and tests that. `HEAD^1`, the merge's
@@ -183,6 +188,17 @@ first parent, is main as the pull request was merged into it; main itself may ha
 time the job runs. The second step writes that agent into `before/`, and `agent_before.py` loads it
 from there under its own module names, so that a package's modules, and the tools `break.toml` finds
 by `at`, are the old ones too.
+
+The last step writes what `recheck` prints to the run's summary page, which the failed check on the
+pull request links to, and ends with `recheck`'s own exit code. The table there says which finding
+fails more, and by how much:
+
+| Exit code | The job is | Because |
+|---|---|---|
+| 0 | green | no finding fails more than it did before the pull request |
+| 4 | red | a finding fails more |
+| 1 | red | `recheck` compared nothing, and its `error:` line says why |
+| 3 | red | it stopped partway, at a cap or on runs that could not be counted, or failed inside Break |
 
 What it covers:
 

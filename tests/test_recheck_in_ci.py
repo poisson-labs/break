@@ -9,6 +9,7 @@ pull request. Only the step that installs is passed over: the Break under test i
 - It is so for an agent in one file, for one in a package whose fix is in another module than the agent's function,
   for one a folder down, and for tools reached by a `wrap` line and by `at` in `break.toml`.
 - The old agent is the first parent of the merge that is tested, wherever main is by the time the job runs.
+- What the job printed is on the run's summary, as one block of text, and the job ends with Break's own exit code.
 - The files the page says to commit are the only ones there.
 """
 
@@ -298,6 +299,36 @@ def test_the_gate_is_red_when_a_fix_is_taken_out_and_green_when_nothing_changes(
         worse = hosted.pull(files)
         assert worse.exit == 4, worse.printed
         assert set(said(worse)) == {("fails more", "0.000 before · 1.000 now")}, worse.printed
+
+
+def in_a_block(summary: str) -> str:
+    """What the summary shows as one fenced block, and nothing beside it."""
+    lines = summary.splitlines()
+    assert lines[0] == lines[-1] == "```" and "```" not in lines[1:-1], summary
+    return "\n".join(lines[1:-1]) + "\n"
+
+
+def test_the_summary_of_the_run_says_which_finding_got_worse_and_the_exit_code_stays(tmp_path: Path) -> None:
+    """A red pull request, a green one, and one Break refuses: each one's summary is what Break printed, whole, and
+    the step ends as Break did."""
+    shape = SHAPES["one file, reached by at"]
+    hosted = Hosted(tmp_path, shape)
+    hosted.write(shape.mended)
+    hosted.commit("The fix")
+
+    red = hosted.pull(shape.broken)
+    assert red.exit == 4, red.printed
+    shown = in_a_block(red.summary)
+    assert re.search(r"^  1  tool:lookup_order#1=error  fails more  0\.000 before · 1\.000 now$", shown, re.MULTILINE), shown
+    assert red.printed.endswith(shown), red.printed
+
+    green = hosted.pull({"README.md": "The desk.\n"})
+    assert green.exit == 0, green.printed
+    assert green.printed.endswith(in_a_block(green.summary))
+
+    refused = hosted.pull({"cases.jsonl": CASES + '{"id": "order-1", "input": "1"}\n'})
+    assert refused.exit == 1, refused.printed
+    assert in_a_block(refused.summary).startswith("error: "), refused.summary
 
 
 def test_the_old_agent_is_the_one_the_pull_request_was_tested_against(tmp_path: Path) -> None:
