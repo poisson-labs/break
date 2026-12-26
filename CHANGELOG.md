@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.3.9
+
+Every run Break stores says which function was called and, where another tool hands it over, which
+version of the agent that was. Three small faults are put right. Hunts and rates made by 0.3.8 and
+0.3.7, and hunts made by 0.3.6, are taken up as before.
+
+### Coming from 0.3.8
+
+- **Break 0.3.6 and before cannot open a hunt this version has run in:** they refuse a record with a
+  key added, and most of their commands end in an unexpected failure, exit 3. 0.3.7 and 0.3.8 open
+  it.
+- **Exit codes that moved:** `confirm --dry-run` and `recheck --dry-run`, where Trace is missing, too
+  old or answers in a form Break does not read, exit 1. They printed a plan and exited 0.
+
+### What a run's record holds
+
+- **`agent_version` is new:** what the environment variable `POISSON_AGENT_VERSION` held as the
+  command began, when that is 64 lowercase hexadecimal characters, and null otherwise. Another tool
+  may hand them over; Break keeps them as given and makes nothing of them.
+- **`target` is new:** the `module:name` that was loaded and called for the run. On the old side of
+  `recheck --old` it is the one `--old` names. It is null for a target a program made and handed to
+  Break from Python.
+- Both are in the record at `meta["poisson_break"]` of each row in a hunt's store. Runs made before
+  have neither key, and read as null. No screen and no `--json` document changes for them.
+
+### `confirm`, `recheck` and the settings
+
+- **The old side of `recheck --old` is stored under its own function's name (#132).** Its manifest in
+  the hunt's store gave the function in `break.toml` as `target_id`, for runs of the one `--old`
+  names.
+- **A missing or old Trace is refused in place of the plan (#133).** `confirm` and `recheck` printed
+  the whole plan and refused after it.
+- **A whole number above 9223372036854775807 is refused as that (#134).** The line said that it was
+  not a whole number of 0 or more.
+
+### Files and the library
+
+- **Files are checked more strictly when read,** a hunt's log of proposals among them.
+- **New names:** `check_trace` in `poisson_break.confirm`, which refuses a Trace that `confirm` and
+  `recheck` would refuse, and `agent_version` on `open_hunt` and `open_rate`. From Python the
+  environment variable is not read.
+
+### Changes 0.3.8 made that its own entry left out
+
+- **A file that is a pipe, a device or a folder is refused at once:** a finding file, `hunt.json`,
+  `candidates.json`, `confirm.json`, `proposals.jsonl`, `break.toml`, the case file or `rate.json`. A
+  command waited on a pipe for ever.
+- **A `rate.json` nested too deep, and a log that may not be opened, exit 1** in one line. They were 3.
+- **A number too long, or lists too deep, for Python** in the settings, the cases, the candidates or a
+  log ends in one line that does not quote the file.
+
 ## 0.3.8 (2026-12-25)
 
 Small faults put right in `hunt`, `recheck` and `rate`, and stricter reading of files. Hunts made
