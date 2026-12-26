@@ -118,6 +118,11 @@ are rechecked. `--old` rechecks it too, since it runs both agents now.
 Without `--check` a recheck that ran exits 0 whatever it found. Under `--json` the document's
 `passed` says the same as the exit code.
 
+With a finding that is not fixed yet, `--strict` fails every pull request, whatever it changes, so
+use it once every finding is fixed. Beside `--old` it then also needs the repeats to tell that
+nothing changed: with the example's 3 a pull request that changes nothing is `too small to tell` and
+fails, and with 4 it is `no significant difference` and passes.
+
 ### A gate for pull requests
 
 `--check` alone cannot see a fix taken out again: its "before" is the reference run, made while the
