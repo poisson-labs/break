@@ -583,7 +583,10 @@ h.stored()                                           # each arm the store holds,
 
 **How each tool was reached.** For the rollout way in, `hunt.json` holds `reached`: for each tool
 that is not `off`, its `tool`, `how`, `at`, `places` and `held_elsewhere`, as the agent was
-loaded when the hunt was made, which is what `doctor` reports under the same key. A hunt opened
+loaded when the hunt was made. That is what `doctor` reports under the same key, but for one thing:
+a place in a dictionary or a list is `my_app.agents:TOOLS[...]` in `hunt.json`, once for each,
+with no key and no index, since a key is your agent's own data and may name a customer. Break 0.3.8
+and before wrote the key. A hunt opened
 again where any of that differs adds the new answer and the time to `later_reached` when it
 starts its first run under it, as `later_settings` holds settings that changed. The schema stays
 `poisson_break.hunt/1`, each line's `at` is in `settings` too, and a run's record says nothing of

@@ -58,6 +58,10 @@ taken up as before.
   path. It is now the path from the folder `confirm` ran in, and the full path only where the store
   is outside that folder. This version and 0.3.8 each read the other's files. `--json` and
   `Finding.trace` keep the full path.
+- **`hunt.json` leaves out the keys of a dictionary your agent keeps its tools in (#145).** For a tool
+  found by `at`, `places` held each key as it was, and a key can be a customer's name. It now says
+  `my_app.agents:TOOLS[...]`, once for each dictionary or list. A hunt made before keeps what it holds
+  and is taken up as it was. `doctor --json` and `Reached.places` still give the key.
 - **Files are checked more strictly when read,** a hunt's log of proposals among them.
 - **New names:** `check_trace` in `poisson_break.confirm`, which refuses a Trace that `confirm` and
   `recheck` would refuse, `short_command` there, which gives a finding's Trace command with the short

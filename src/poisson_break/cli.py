@@ -2172,8 +2172,9 @@ def _and(words: Sequence[str]) -> str:
 
 
 def _reached_data(target: object) -> list[dict[str, Any]]:
-    """How the rollout way in reached each tool, in the shape ``hunt.json`` holds it, read from
-    the target's public ``reached``; empty for a way in of another kind."""
+    """How the rollout way in reached each tool, in the shape ``hunt.json`` holds it and with the
+    key of each place in a dictionary, which that file leaves out, read from the target's public
+    ``reached``; empty for a way in of another kind."""
     from poisson_break.hunt import RolloutTarget
 
     if not isinstance(target, RolloutTarget):
