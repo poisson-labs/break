@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.9
+## 0.3.9 (2026-12-26)
 
 Every run Break stores says which function was called and, where another tool hands it over, which
 version of the agent that was. "Checking a fix" gives a CI gate that sees a fix taken out again, and
