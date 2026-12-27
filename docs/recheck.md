@@ -80,9 +80,10 @@ share of runs that failed before and now.
 | `no significant difference` | Trace had the runs to see the difference you asked about and did not see one |
 | `too small to tell` | there were too few runs to decide; the line says how many repeats would |
 
-`still fails` comes before the phrase when the finding fails now, no less often than before, and
+`still fails` comes before the phrase when the finding failed before, fails now no less often, and
 Trace does not say `fails more`: `still fails, too small to tell` of an agent that nobody has fixed.
-A row without it, `too small to tell` with a lower share now, may be a fix that helps a little.
+A row without it, `too small to tell` with a lower share now, may be a fix that helps a little, and
+one with 0.000 before and a share above that now is a failure that was not there before.
 `--json` gives the phrase alone.
 
 `recheck` runs a finding as often as `confirm` did. To give findings more repeats, set `repeats`

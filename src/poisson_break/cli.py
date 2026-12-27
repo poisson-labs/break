@@ -2119,9 +2119,9 @@ def _recheck(call: _Call) -> int:
         numbers = f"{look.fmt_rate(one.rate_before)} before · {look.fmt_rate(one.rate_now)} now"
         if one.phrase == "too small to tell" and one.repeats_needed is not None:
             numbers += f" · {_n(one.repeats_needed, 'repeat')} would decide"
-        # as often as before or more, and not so much more that Trace says so: the finding stands,
-        # which its phrase alone does not say
-        still = 0 < one.rate_now >= one.rate_before and one.phrase != "fails more"
+        # it failed before, and does now as often or more, and not so much more that Trace says so:
+        # the finding stands, which its phrase alone does not say
+        still = 0 < one.rate_before <= one.rate_now and one.phrase != "fails more"
         table.append((str(one.finding), one.condition,
                       f"still fails, {one.phrase}" if still else one.phrase, numbers))
         listed.append({"number": one.finding, "condition": one.condition, "phrase": one.phrase,

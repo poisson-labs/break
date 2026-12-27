@@ -136,8 +136,7 @@ def test_a_small_step_back_is_too_small_to_tell(desk: Project) -> None:
                                   + tried_again))
     ran = cli(desk, *BESIDE)
     assert ran.exit == CODES["done"], ran
-    ((phrase, numbers),) = said(ran)
-    assert phrase.endswith("too small to tell") and numbers == "0.000 before · 0.167 now", ran
+    assert said(ran) == {("too small to tell", "0.000 before · 0.167 now")}, ran
 
 
 # ---------------------------------------------------------------------------

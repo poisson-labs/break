@@ -38,9 +38,9 @@ taken up as before.
 
 ### `confirm`, `recheck` and the settings
 
-- **`recheck` says "still fails" first (#141)** in the row of a finding that fails now, no less often
-  than before, where Trace does not say `fails more`: `still fails, too small to tell`. `--json` gives
-  the phrase alone, as before, and no exit code moves.
+- **`recheck` says "still fails" first (#141)** in the row of a finding that failed before and fails
+  now, no less often, where Trace does not say `fails more`: `still fails, too small to tell`. `--json`
+  gives the phrase alone, as before, and no exit code moves.
 - **A line under `recheck`'s table says how to give a finding the repeats that would decide (#138).**
 - **The old side of `recheck --old` is stored under its own function's name (#132).** Its manifest in
   the hunt's store gave the function in `break.toml` as `target_id`, for runs of the one `--old`
