@@ -1,8 +1,8 @@
 """A finding that fails as often as it did is said to still fail, before Trace's phrase.
 
-- Where the share now is above zero and no lower than before, the row's verdict begins `still fails`, with Trace's
-  phrase after it, whether Trace had the runs to decide or not, and with `--old` as without.
-- It does not where the share fell, where nothing fails now, or where Trace says `fails more`.
+- Where the share before is above zero and the share now is no lower, the row's verdict begins `still fails`, with
+  Trace's phrase after it, whether Trace had the runs to decide or not, and with `--old` as without.
+- It does not where nothing failed before, where the share fell, or where Trace says `fails more`.
 - `--json` holds Trace's phrase alone, and no exit code moves.
 - At a terminal the verdict keeps the colour of Trace's phrase.
 """
@@ -60,6 +60,17 @@ def test_a_finding_neither_side_fails_is_not_said_to_still_fail(finding: Project
     assert ran.exit == CODES["done"], ran
     line, none = line_of(ran), written_rate(0.0)
     assert f"{none} before · {none} now" in line and "still fails" not in line, ran
+
+
+def test_a_failure_that_was_not_there_before_is_not_said_to_stand_still(finding: Project) -> None:
+    """The old agent is mended and the new one fails some of the time, too little for Trace to tell: what failed is
+    new, so the row has Trace's phrase alone."""
+    ran = cli(finding, "recheck", "--yes", "--old", "tests.commands_targets:mended_desk", BREAK_TEST_WEAK="0.1")
+    assert ran.exit == CODES["done"], ran
+    said = re.fullmatch(rf"  1  {re.escape(on('error'))}  (.+?)  0\.000 before · (0\.\d+) now(?: · \d+ repeats would "
+                        r"decide)?", line_of(ran))
+    assert said is not None and float(said[2]) > 0, ran
+    assert said[1] == SMALL, ran
 
 
 def test_the_old_agent_beside_one_that_fails_as_often(finding: Project) -> None:

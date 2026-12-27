@@ -809,12 +809,29 @@ def _settings_data(settings: Settings) -> dict[str, Any]:
     return data
 
 
+def _kept_places(places: Iterable[str]) -> list[str]:
+    """Each place that holds a tool, as ``hunt.json`` holds it: one in a dictionary or a list is
+    the name that holds it with ``[...]`` after it, once. A dictionary's key is the agent's own
+    data, which can be a customer's name, and the file is one that people commit."""
+    return list(dict.fromkeys(f"{name}[...]" if inside else name for name, inside, _ in
+                              (place.partition("[") for place in places)))
+
+
+def _as_kept(reached: Any) -> Any:
+    """What a hunt's file holds of how each tool was reached, as this version writes it: Break
+    0.3.8 and before wrote the keys. A value of another shape is handed back as it is."""
+    try:
+        return [{**one, "places": _kept_places(one["places"])} for one in reached]
+    except (TypeError, KeyError, AttributeError):
+        return reached
+
+
 def _reached_data(target: object) -> list[dict[str, Any]] | None:
     """How the rollout way in reached each tool, as ``hunt.json`` holds it; ``None`` for a way
     in of another kind, which says in its own words what it writes."""
     if not isinstance(target, RolloutTarget):
         return None
-    return [{"tool": one.tool, "how": one.how, "at": one.at, "places": list(one.places),
+    return [{"tool": one.tool, "how": one.how, "at": one.at, "places": _kept_places(one.places),
              "held_elsewhere": None if one.held_elsewhere is None else [
                  {"kind": held.kind, "where": held.where} for held in one.held_elsewhere]}
             for one in target.reached]
@@ -2070,7 +2087,7 @@ def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: st
         # The same for how each tool is reached: an agent loaded since with another answer.
         told = data.get("later_reached")
         before = told[-1].get("reached") if isinstance(told, list) and told else data.get("reached")
-        if reached != before:
+        if reached != _as_kept(before):
             data["later_reached"] = [*(told if isinstance(told, list) else []),
                                      {"from": datetime.datetime.now(datetime.UTC).isoformat(),
                                       "reached": reached}]

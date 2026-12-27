@@ -31,8 +31,8 @@ control's own share is in the first line, in brackets.
 A candidate gets one of three verdicts. `confirmed` means Trace found the two shares different,
 the candidate's higher, and the result held after the correction for testing several candidates
 together. `too small to tell` means the stage did not have the runs to decide, and the row says
-how many repeats would. `not confirmed` is anything else. Only a confirmed candidate becomes a
-finding.
+how many repeats would, where Trace gives a count. `not confirmed` is anything else. Only a confirmed
+candidate becomes a finding.
 
 ## The list
 
@@ -79,7 +79,9 @@ next: poisson-trace fix-check desk-1-confirm-control desk-1-confirm-1 --inputs a
 
 The last line is the `poisson-trace fix-check` command that prints Trace's whole report for this
 finding. Run it from the same folder: the path after `--store` starts there. When the hunts are
-kept outside that folder the line gives the store's full path, and `findings 1 --json` always does.
+kept outside that folder the line gives the store's full path, and `findings 1 --json` gives that
+wherever they are. Break makes the command from the hunt's `confirm.json`. In a checkout that has only
+`hunt.json` and `findings/` there is no such line, and under `--json` the finding's `trace` is null.
 
 | Line | What it says |
 |---|---|
@@ -182,8 +184,9 @@ over_budget = 0
 
 The path after `--store` in the `trace` line starts at the folder `confirm` ran in, so a file you
 commit names no folder of your machine. When the hunts are kept outside that folder it is the
-store's full path, as it was in every file before 0.3.9. Break reads either: it takes the store from
-the hunt the file is in, and not from this line.
+store's full path, as it was in every file before 0.3.9
+([a command takes it out of those](recheck.md#the-files-to-commit)). Break reads either: it takes the
+store from the hunt the file is in, and not from this line.
 
 The file's first key names its shape. `poisson_break.finding/1` is stable: within one schema
 number no key is renamed or removed, and keys are only added. A key keeps its meaning within

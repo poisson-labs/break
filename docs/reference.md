@@ -583,7 +583,10 @@ h.stored()                                           # each arm the store holds,
 
 **How each tool was reached.** For the rollout way in, `hunt.json` holds `reached`: for each tool
 that is not `off`, its `tool`, `how`, `at`, `places` and `held_elsewhere`, as the agent was
-loaded when the hunt was made, which is what `doctor` reports under the same key. A hunt opened
+loaded when the hunt was made. That is what `doctor` reports under the same key, but for one thing:
+a place in a dictionary or a list is `my_app.agents:TOOLS[...]` in `hunt.json`, once for each,
+with no key and no index, since a key is your agent's own data and may name a customer. Break 0.3.8
+and before wrote the key. A hunt opened
 again where any of that differs adds the new answer and the time to `later_reached` when it
 starts its first run under it, as `later_settings` holds settings that changed. The schema stays
 `poisson_break.hunt/1`, each line's `at` is in `settings` too, and a run's record says nothing of
@@ -963,7 +966,7 @@ is two of Trace's counts divided, and that is all the arithmetic in the module.
 - `confirmed`: Trace says *different*, the candidate's arm failed more, and the adjusted p-value
   is at or under `q`;
 - `too small to tell`: Trace says so, and `repeats_needed` is Trace's count of repeats that
-  would decide;
+  would decide, or `None` where it gives none;
 - `not confirmed`: anything else, with a `note` where there is something to say: `failed less`
   when the candidate's arm failed less than the control, `not after the correction` when Trace's
   *different* did not hold across the candidates, and `nothing to compare` when no case has an
@@ -993,7 +996,8 @@ is plain TOML that can be committed. Its Trace command holds the store's path fr
 `confirm` ran in, where that folder holds the store, and the full path where it does not;
 `short_command(command)` gives any such command that way. `read_finding(hunt, n)` reads the file
 back as the finding it was written from, with the full path in its `trace`, whichever of the two
-the file holds; `read_findings(hunt)` reads every finding the hunt has a file for, in number
+the file holds. That command is made from the hunt's `confirm.json`: without the file `trace` is `""`,
+and null under `--json`. `read_findings(hunt)` reads every finding the hunt has a file for, in number
 order, and one file that cannot be read as a finding refuses the whole call. A candidate that
 is not confirmed never gets a file. Each confirm stage is written to `confirm.json` with the
 `q` and `max_difference` it was begun under, and is judged under those however the settings
@@ -1573,6 +1577,8 @@ returned: the agent raised, or was stopped at its time limit.
 `POISSON_AGENT_VERSION` held as the command began, when that is 64 lowercase hexadecimal characters,
 and `None` otherwise. Another tool may hand them over; Break keeps them as given and makes nothing of
 them. A hunt taken up again under another version has, on each run, the one its own command was handed.
+Both sides of `recheck --old` have the one that command was handed, so on the old side it does not say
+which version the old agent is.
 From Python the variable is not read: `open_hunt` and `open_rate` take `agent_version`, `None` unless
 given.
 

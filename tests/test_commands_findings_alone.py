@@ -6,7 +6,8 @@ finding files and nothing else.
   nothing run and nothing written.
 - Where no hunt left a finding file, there is no hunt yet, and `hunt` is still the next command.
 - A folder of finding files beside a hunt that is whole takes nothing from it: the whole one is the latest.
-- With `hunt.json` put back and nothing else, `recheck --old` compares the two agents.
+- With `hunt.json` put back and nothing else, `recheck --old` compares the two agents, and `findings 1` has no Trace
+  command, which is made from `confirm.json`.
 """
 
 from __future__ import annotations
@@ -104,3 +105,15 @@ def test_hunt_json_and_the_finding_files_are_enough_beside_the_old_agent(tmp_pat
     assert both.exit == CODES["done"], both
     (one,) = json_document(both)["findings"]
     assert (one["before"], one["now"]) == ("desk-1-recheck-1-1-old", "desk-1-recheck-1-1")
+
+
+def test_with_no_confirm_json_a_finding_has_no_trace_command(tmp_path: Path) -> None:
+    proj = finished(tmp_path)
+    with_it = json_document(cli(proj, "findings", "1", "--json"))
+    assert with_it["finding"]["trace"].endswith(f" --store {proj.hunt('desk-1') / 'store'}"), with_it
+    (proj.hunt("desk-1") / "confirm.json").unlink()
+    without = json_document(cli(proj, "findings", "1", "--json"))
+    assert without["finding"] == {**with_it["finding"], "trace": None}
+    shown = cli(proj, "findings", "1")
+    assert shown.exit == CODES["done"] and "poisson-trace" not in shown.out, shown
+    assert without["next"] == nexts(shown) == ["poisson-break replay 1 --hunt desk-1"]

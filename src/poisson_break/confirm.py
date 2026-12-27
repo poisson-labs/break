@@ -1516,9 +1516,11 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
 
 def read_finding(hunt: Hunt, number: int) -> Finding:
     """Finding ``number`` of the hunt, read from its file: equal to the finding the file was
-    written from. A key the file holds that this version does not know is passed over, so a
-    file a later Break wrote with more keys still reads. A finding that is not there, or whose
-    file cannot be read as one, is a ``ConfirmError`` with the reason ``unknown finding``."""
+    written from, but for its ``trace`` where the hunt's ``confirm.json`` is not there or cannot be
+    read, which is then ``""``. A key the file holds that this version does not know is passed
+    over, so a file a later Break wrote with more keys still reads. A finding that is not there,
+    or whose file cannot be read as one, is a ``ConfirmError`` with the reason ``unknown
+    finding``."""
     hunt = _of(hunt)
     if isinstance(number, bool) or not isinstance(number, int) or number < 1:
         raise ConfirmError("a finding is read by its number, from 1", reason="unknown finding")
