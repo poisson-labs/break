@@ -47,7 +47,6 @@ import functools
 import json
 import os
 import random
-import shlex
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -150,36 +149,13 @@ def _ours(prog: str, *words: str) -> str:
     return look.command(prog, *(look.word(word) for word in words))
 
 
-def _from_here(store: Path) -> str | None:
-    """``store`` as a path from the folder the command runs in, when that folder holds it, else
-    ``None``. Folders are compared as the places they are, not by name, so one reached through a
-    symlink is the folder it leads to. A path of one word starts with ``./``: Trace's ``--store``
-    also takes the name of a store ``trace.toml`` names, and a name holds no slash. So does one
-    that opens with a dash, which would read as an option."""
-    if not store.is_absolute():
-        return None
-    with contextlib.suppress(OSError, RuntimeError):  # a loop of links, or a folder gone
-        for path in (store, store.resolve()):
-            for folder in path.parents:
-                short = path.relative_to(folder)
-                if ".." not in short.parts and folder.exists() and folder.samefile(Path()):
-                    bare = len(short.parts) > 1 and not str(short).startswith("-")
-                    return str(short) if bare else f"./{short}"
-    return None
-
-
 def _trace_line(call: _Call, command: str) -> str:
-    """Trace's command behind a finding, as its ``next:`` line prints it: the path after
-    ``--store`` short where :func:`_from_here` has one, and every other word as it was. Under
-    ``--json`` the command is left whole, so that a program can run it from any folder."""
-    if call.args.json:
-        return command
-    words = shlex.split(command)
-    at = words.index("--store") + 1
-    short = _from_here(Path(words[at]))
-    if short is None:
-        return command
-    return shlex.join([*words[:at], short, *words[at + 1:]])
+    """Trace's command behind a finding, as its ``next:`` line prints it: with the store's path
+    short, as :func:`~poisson_break.confirm.short_command` has it. Under ``--json`` the command
+    is left whole, so that a program can run it from any folder."""
+    from poisson_break.confirm import short_command
+
+    return command if call.args.json else short_command(command)
 
 
 def _n(count: int, noun: str) -> str:
@@ -659,8 +635,24 @@ def _which(call: _Call, settings: Settings) -> str:
         return str(call.args.hunt)
     latest = latest_hunt(settings)
     if latest is None:
+        _refuse_findings_alone(settings)
         raise look.Refused("there is no hunt yet", nexts=(_ours(call.prog, "hunt"),))
     return latest
+
+
+def _refuse_findings_alone(settings: Settings, name: str | None = None) -> None:
+    """Finding files with no ``hunt.json`` beside them, in the hunt named or in any there is: what
+    a repository holds where only the finding files were committed. The refusal says so and names
+    no command, since a new hunt is not what is missing."""
+    root = Path(settings.output.folder)
+    with contextlib.suppress(OSError):  # a folder that cannot be listed: what opens it says so
+        folders = [root / name] if name is not None else sorted(root.iterdir())
+        alone = [folder.as_posix() for folder in folders
+                 if not (folder / "hunt.json").exists() and _finding_numbers(folder)]
+        if alone:
+            raise look.Refused(f"{_and(alone)} {'holds' if len(alone) == 1 else 'hold'} finding "
+                               "files and no hunt.json, which a hunt is opened by: put it back "
+                               "beside findings/, from where the hunt was made")
 
 
 def _refuse_a_rate(call: _Call, settings: Settings, name: str) -> None:
@@ -683,6 +675,7 @@ def _open(call: _Call, settings: Settings, *, name: str | None, existing: bool,
 
     if existing and name is not None:
         _refuse_a_rate(call, settings, name)
+        _refuse_findings_alone(settings, name)
     cases = _cases(call, settings)
     made = _target(call, settings) if target is None else target
     try:
@@ -1835,7 +1828,12 @@ def _finding_refused(call: _Call, settings: Settings, hunt: Any, wrong: Exceptio
 
 def _numbered(settings: Settings, hunt: Any) -> list[int]:
     """The numbers of the finding files a hunt has, in order."""
-    folder = Path(settings.output.folder) / hunt.name / "findings"
+    return _finding_numbers(Path(settings.output.folder) / hunt.name)
+
+
+def _finding_numbers(hunt_folder: Path) -> list[int]:
+    """The numbers of the finding files in a hunt's folder, in order."""
+    folder = hunt_folder / "findings"
     if not folder.is_dir():
         return []
     return sorted(int(path.stem) for path in folder.glob("*.toml")
@@ -2121,7 +2119,11 @@ def _recheck(call: _Call) -> int:
         numbers = f"{look.fmt_rate(one.rate_before)} before · {look.fmt_rate(one.rate_now)} now"
         if one.phrase == "too small to tell" and one.repeats_needed is not None:
             numbers += f" · {_n(one.repeats_needed, 'repeat')} would decide"
-        table.append((str(one.finding), one.condition, one.phrase, numbers))
+        # as often as before or more, and not so much more that Trace says so: the finding stands,
+        # which its phrase alone does not say
+        still = 0 < one.rate_now >= one.rate_before and one.phrase != "fails more"
+        table.append((str(one.finding), one.condition,
+                      f"still fails, {one.phrase}" if still else one.phrase, numbers))
         listed.append({"number": one.finding, "condition": one.condition, "phrase": one.phrase,
                        "rate_before": one.rate_before, "rate_now": one.rate_now,
                        "difference": one.difference, "lo": one.lo, "hi": one.hi, "p": one.p,
@@ -2130,6 +2132,15 @@ def _recheck(call: _Call) -> int:
                        "before": one.before, "now": one.now, "trace": one.trace,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
     detail += [look.Table(("", "condition", "verdict", "numbers"), tuple(table)), *apart]
+    short = [one.repeats_needed for one in done
+             if one.phrase == "too small to tell" and one.repeats_needed is not None]
+    if short:
+        # a finding is run as often as confirm ran it, so only another confirm stage gives it more
+        most = max(short)
+        detail.append(look.Row("repeats", f"to run each case {_n(most, 'time')}, set repeats = "
+                                          f"{most} under [confirm] in break.toml, hunt and "
+                                          "confirm again with the agent as it was before the fix, "
+                                          "then recheck"))
     gaps = [one.gap_days for one in done if one.gap_days is not None]
     if gaps and old is None:
         detail.append(look.Row("gap", f"{_days(max(gaps))} days since the reference runs"))

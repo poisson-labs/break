@@ -79,8 +79,7 @@ next: poisson-trace fix-check desk-1-confirm-control desk-1-confirm-1 --inputs a
 
 The last line is the `poisson-trace fix-check` command that prints Trace's whole report for this
 finding. Run it from the same folder: the path after `--store` starts there. When the hunts are
-kept outside that folder the line gives the store's full path, and so do the finding's file and
-`findings 1 --json` always.
+kept outside that folder the line gives the store's full path, and `findings 1 --json` always does.
 
 | Line | What it says |
 |---|---|
@@ -141,7 +140,8 @@ agent made with the change that landed on it. `--case ID` picks another of the f
 ## The file
 
 Each finding is a file, `break-runs/<hunt>/findings/<n>.toml`, plain TOML that can be committed
-and read by anything:
+and read by anything. Break itself reads it with the hunt's `hunt.json`, so commit both:
+[The files to commit](recheck.md#the-files-to-commit).
 
 ```toml
 schema = "poisson_break.finding/1"
@@ -163,7 +163,7 @@ judged_by = "break"
 flagged = []
 reference = "desk-1-reference-1"
 replay = "poisson-break replay 1 --hunt desk-1"
-trace = "poisson-trace fix-check desk-1-confirm-control desk-1-confirm-1 --inputs all --event failed --max-mde 0.2 --store <the hunt's store, as a full path>"
+trace = "poisson-trace fix-check desk-1-confirm-control desk-1-confirm-1 --inputs all --event failed --max-mde 0.2 --store break-runs/desk-1/store"
 
 [kinds]
 failed = 18
@@ -180,7 +180,10 @@ over_budget = 0
 "no outcome on the new version" = 0
 ```
 
-The `trace` line holds the store's full path where `<...>` stands here.
+The path after `--store` in the `trace` line starts at the folder `confirm` ran in, so a file you
+commit names no folder of your machine. When the hunts are kept outside that folder it is the
+store's full path, as it was in every file before 0.3.9. Break reads either: it takes the store from
+the hunt the file is in, and not from this line.
 
 The file's first key names its shape. `poisson_break.finding/1` is stable: within one schema
 number no key is renamed or removed, and keys are only added. A key keeps its meaning within
