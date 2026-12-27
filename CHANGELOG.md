@@ -61,7 +61,8 @@ taken up as before.
 - **A finding's file names no folder of your machine (#139).** Its `trace` line held the store's full
   path. It is now the path from the folder `confirm` ran in, and the full path only where the store
   is outside that folder. This version and 0.3.8 each read the other's files. `--json` and
-  `Finding.trace` keep the full path.
+  `Finding.trace` keep the full path. Both are made from the hunt's `confirm.json`, as before, so with
+  only `hunt.json` and `findings/` there, `trace` is null.
 - **`hunt.json` leaves out the keys of a dictionary your agent keeps its tools in (#145).** For a tool
   found by `at`, `places` held each key as it was, and a key can be a customer's name. It now says
   `my_app.agents:TOOLS[...]`, once for each dictionary or list. A hunt made before keeps what it holds

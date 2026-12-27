@@ -79,7 +79,9 @@ next: poisson-trace fix-check desk-1-confirm-control desk-1-confirm-1 --inputs a
 
 The last line is the `poisson-trace fix-check` command that prints Trace's whole report for this
 finding. Run it from the same folder: the path after `--store` starts there. When the hunts are
-kept outside that folder the line gives the store's full path, and `findings 1 --json` always does.
+kept outside that folder the line gives the store's full path, and `findings 1 --json` gives that
+wherever they are. Break makes the command from the hunt's `confirm.json`. In a checkout that has only
+`hunt.json` and `findings/` there is no such line, and under `--json` the finding's `trace` is null.
 
 | Line | What it says |
 |---|---|

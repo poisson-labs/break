@@ -996,7 +996,8 @@ is plain TOML that can be committed. Its Trace command holds the store's path fr
 `confirm` ran in, where that folder holds the store, and the full path where it does not;
 `short_command(command)` gives any such command that way. `read_finding(hunt, n)` reads the file
 back as the finding it was written from, with the full path in its `trace`, whichever of the two
-the file holds; `read_findings(hunt)` reads every finding the hunt has a file for, in number
+the file holds. That command is made from the hunt's `confirm.json`: without the file `trace` is `""`,
+and null under `--json`. `read_findings(hunt)` reads every finding the hunt has a file for, in number
 order, and one file that cannot be read as a finding refuses the whole call. A candidate that
 is not confirmed never gets a file. Each confirm stage is written to `confirm.json` with the
 `q` and `max_difference` it was begun under, and is judged under those however the settings
