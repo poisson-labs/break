@@ -595,6 +595,8 @@ TWIN_CASES = [{"id": f"k{i}", "input": f"Where is order {i}? Please refund it.",
 VERBS: list[list[str]] = [["hunt", "--yes"], ["confirm", "--yes"], ["findings"], ["findings", "1"], ["replay", "1"],
                           ["recheck", "--yes"], ["rate", "--yes"]]
 TIME = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)?")
+_DURATION = r"(?:\d+ s|\d+ min \d+ s|[\d,]+ h \d+ min)"
+ESTIMATE = re.compile(rf"(?<=, about ){_DURATION}(?=; no prices)|(?<=the control stage's ){_DURATION}(?= a run)")
 
 
 def twin_project(root: Path, twin: Path) -> Project:
@@ -604,8 +606,10 @@ def twin_project(root: Path, twin: Path) -> Project:
 
 
 def normal(text: str, proj: Project) -> str:
-    """What two folders' outputs may differ in and still be the same: the folder's own path, and the clock."""
-    return TIME.sub("<time>", text.replace(str(proj.folder), "<project>").replace(str(proj.home), "<home>"))
+    """What two folders' outputs may differ in and still be the same: the folder's own path, and the clock, in a time
+    and in a plan's estimate of the seconds its runs take."""
+    text = text.replace(str(proj.folder), "<project>").replace(str(proj.home), "<home>")
+    return ESTIMATE.sub("<seconds>", TIME.sub("<time>", text))
 
 
 @pytest.fixture(scope="module")
@@ -657,6 +661,21 @@ def test_every_command_runs_on_the_bare_twin_end_to_end(twin_chains: dict[str, d
     for words, ran in zip(VERBS, bare["ran"], strict=True):
         assert ran.exit == CODES["done"], (words, ran)
     assert list((bare["plain"].hunt("desk-1") / "findings").glob("*.toml")), "the hunt confirmed nothing"
+
+
+def test_two_plans_that_differ_in_the_estimate_of_seconds_alone_read_the_same(tmp_path: Path) -> None:
+    """An estimate is timed from the control stage, so it can round to another second on a slow machine. The count of
+    runs beside it is no clock's and still has to agree."""
+    proj = project(tmp_path, write=False)
+
+    def plan(runs: int, whole: str, each: str) -> str:
+        return (f"  estimate  {runs} runs, about {whole}; no prices, so no dollars, "
+                f"from the control stage's {each} a run\n")
+
+    fast = normal(plan(54, "0 s", "0 s"), proj)
+    for whole, each in (("1 s", "0 s"), ("54 s", "1 s"), ("1 min 48 s", "2 s"), ("1 h 30 min", "1 min 40 s")):
+        assert normal(plan(54, whole, each), proj) == fast
+    assert normal(plan(55, "0 s", "0 s"), proj) != fast
 
 
 @pytest.mark.parametrize("n", range(len(VERBS)), ids=[" ".join(w) for w in VERBS])
