@@ -1577,6 +1577,8 @@ returned: the agent raised, or was stopped at its time limit.
 `POISSON_AGENT_VERSION` held as the command began, when that is 64 lowercase hexadecimal characters,
 and `None` otherwise. Another tool may hand them over; Break keeps them as given and makes nothing of
 them. A hunt taken up again under another version has, on each run, the one its own command was handed.
+Both sides of `recheck --old` have the one that command was handed, so on the old side it does not say
+which version the old agent is.
 From Python the variable is not read: `open_hunt` and `open_rate` take `agent_version`, `None` unless
 given.
 

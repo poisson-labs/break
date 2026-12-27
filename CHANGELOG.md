@@ -2,10 +2,10 @@
 
 ## 0.3.9
 
-Every run Break stores says which function was called and, where another tool hands it over, which
-version of the agent that was. "Checking a fix" says what a recheck in CI can and cannot see, and
-small faults are put right. Hunts and rates made by 0.3.8 and 0.3.7, and hunts made by 0.3.6, are
-taken up as before.
+Every run Break stores says which function was called and, where another tool hands one over, which
+version of the agent the command was given. "Checking a fix" says what a recheck in CI can and cannot
+see, and small faults are put right. Hunts and rates made by 0.3.8 and 0.3.7, and hunts made by 0.3.6,
+are taken up as before.
 
 ### Coming from 0.3.8
 
@@ -32,7 +32,9 @@ taken up as before.
 
 - **`agent_version` is new:** what the environment variable `POISSON_AGENT_VERSION` held as the
   command began, when that is 64 lowercase hexadecimal characters, and null otherwise. Another tool
-  may hand them over; Break keeps them as given and makes nothing of them.
+  may hand them over; Break keeps them as given and makes nothing of them. Both sides of
+  `recheck --old` hold the one the command was given, so on the old side it does not say which version
+  the old agent is.
 - **`target` is new:** the `module:name` that was loaded and called for the run. On the old side of
   `recheck --old` it is the one `--old` names. It is null for a target a program made and handed to
   Break from Python.
