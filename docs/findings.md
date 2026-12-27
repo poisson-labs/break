@@ -182,8 +182,9 @@ over_budget = 0
 
 The path after `--store` in the `trace` line starts at the folder `confirm` ran in, so a file you
 commit names no folder of your machine. When the hunts are kept outside that folder it is the
-store's full path, as it was in every file before 0.3.9. Break reads either: it takes the store from
-the hunt the file is in, and not from this line.
+store's full path, as it was in every file before 0.3.9
+([a command takes it out of those](recheck.md#the-files-to-commit)). Break reads either: it takes the
+store from the hunt the file is in, and not from this line.
 
 The file's first key names its shape. `poisson_break.finding/1` is stable: within one schema
 number no key is renamed or removed, and keys are only added. A key keeps its meaning within

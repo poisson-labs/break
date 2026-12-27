@@ -20,8 +20,11 @@ taken up as before.
 
 ### Checking a fix in CI
 
-- **The page says which files to commit, with a `.gitignore` for them,** and when `--strict` fits: once
-  every finding is fixed.
+- **The page says which files to commit, with a `.gitignore` for them,** and what they hold of your
+  own: `hunt.json` has every version of the settings the hunt ran under, a value you have since taken
+  out among them. It also says when `--strict` fits: once every finding is fixed.
+- **Finding files made by 0.3.8 and before hold the full path of their folder,** and this version leaves
+  them as they are. The page gives the command that takes it out.
 - **Finding files with no `hunt.json` beside them are said to be that (#137).** Every command that
   opens a hunt said "there is no hunt yet" and offered a new one. The exit code is 1, as it was.
 

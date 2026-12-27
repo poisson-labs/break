@@ -8,12 +8,17 @@
 - With `--strict` a change that leaves every finding as it was fails until there are the repeats to tell: for the
   example, 8 while a finding is not fixed, and 4 once it is.
 - The files the page says to commit are the only ones its `.gitignore` leaves in, and a clone with those rechecks.
+- They, and a reference run, hold what the page says they hold of the user's own, a setting taken out since included, and
+  no input, reply or tool's result.
+- The page's command takes the full path out of a finding's file that 0.3.8 wrote, and nothing else changes.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -23,6 +28,7 @@ from tests.commands_support import CODES, Project, cli, project
 from tests.conftest import REPO
 from tests.hunt_commit_support import git, shut_out
 from tests.look_support import Ran
+from tests.test_commands_made_by_0_3_8 import MADE_IN, records, unpacked
 
 PAGE = "docs/recheck.md"
 EXAMPLE = REPO / "examples" / "full-loop"
@@ -193,3 +199,97 @@ def test_a_clone_with_the_files_the_page_says_to_commit_rechecks(desk: Project, 
     assert said(ran) == {("fails more", "0.000 before · 1.000 now")}, ran
     alone = cli(clone, *CHECK)
     assert alone.exit == CODES["refused"], alone
+
+
+#: An agent, its check and its files, with a word in capitals wherever something of the user's own could be kept.
+OWN_FILES = {
+    "agent.py": """\
+from poisson_prove import Episode
+
+
+def lookup_order(order):
+    return "TOOL_RESULT"
+
+
+def desk(cfg, seed):
+    try:
+        found = "AN_ENV_VALUE" not in cfg.get("prompt", "") and lookup_order(cfg["input"])
+    except Exception:
+        found = None
+    return Episode(outcome="resolved" if found else "OUTCOME_WORD", t=1.0, horizon=1.0, meta={"reply": found or "THE_REPLY"})
+""",
+    "own_checks.py": """\
+def check(run):
+    return "CHECK_WORD" if run.outcome == "OUTCOME_WORD" else None
+""",
+    "mix.toml": """\
+schema = "poisson_break.distribution/1"
+name = "MIX_NAME"
+
+[weights]
+"no change" = 90.0
+"tool:lookup_order#1=error" = 10.0
+""",
+}
+
+
+def test_the_files_hold_what_the_page_says_they_hold(tmp_path: Path) -> None:
+    listed = [{"id": f"CASE_ID_{n}", "input": f"CASE_INPUT_{n}", "tier": "CASE_KEY"} for n in (1, 2, 3)]
+    desk = project(tmp_path, listed, entry="agent:desk", tools={"lookup_order": {"class": "read", "at": "agent:lookup_order"}},
+                   fails={"outcomes": [], "own": "own_checks:check"}, vary={"tools": ["error"]},
+                   env={"prompt": ["AN_ENV_VALUE", "ANOTHER_ENV_VALUE"]})
+    for name, text in OWN_FILES.items():
+        (desk.folder / name).write_text(text, encoding="utf-8")
+    settings = desk.settings.read_text(encoding="utf-8")
+    whole = settings.replace('"cases.jsonl"', json.dumps(str(desk.folder / "cases.jsonl")))
+    assert whole != settings
+    desk.settings.write_text(whole + '\n[rate]\nmix = "mix.toml"\n', encoding="utf-8")
+    ran = cli(desk, "hunt", "--yes")
+    assert ran.exit == CODES["done"], ran
+    # the prompts and the full path are taken out of the settings before anything is confirmed
+    desk.settings.write_text(settings[:settings.index("[vary.env]")], encoding="utf-8")
+    ran = cli(desk, "confirm", "--yes")
+    assert ran.exit == CODES["done"], ran
+
+    hunt = (desk.hunt("desk-1") / "hunt.json").read_text(encoding="utf-8")
+    findings = "".join(path.read_text(encoding="utf-8") for path in (desk.hunt("desk-1") / "findings").iterdir())
+    made = {run: found for run, found in records(desk).items() if "-reference-" in run}
+    manifests = [path.read_text(encoding="utf-8")
+                 for path in (desk.hunt("desk-1") / "store").glob("*-reference-*/manifest.json")]
+    assert len(made) == len(manifests) > 0
+    held = {"hunt.json": hunt, "findings": findings, "reference": json.dumps(made) + "".join(manifests)}
+    where = {word: [name for name, text in held.items() if word in text] for word in (
+        "CASE_ID_1", "ENV_VALUE", str(desk.folder), "MIX_NAME", "mix.toml", "own_checks", "agent:lookup_order",
+        "CHECK_WORD", "CASE_INPUT", "CASE_KEY", "TOOL_RESULT", "THE_REPLY", "OUTCOME_WORD")}
+    everywhere, only_the_hunt = ["hunt.json", "findings", "reference"], ["hunt.json"]
+    assert where == {
+        "CASE_ID_1": everywhere, "ENV_VALUE": everywhere, str(desk.folder): only_the_hunt, "MIX_NAME": only_the_hunt,
+        "mix.toml": only_the_hunt, "own_checks": only_the_hunt, "agent:lookup_order": only_the_hunt,
+        "CHECK_WORD": ["findings", "reference"], "CASE_INPUT": [], "CASE_KEY": [], "TOOL_RESULT": [], "THE_REPLY": [],
+        "OUTCOME_WORD": ["reference"]}
+
+
+@pytest.mark.parametrize("folder", [MADE_IN, "/home/ana/my agents/desk", "/home/o'brien/desk"])
+def test_the_page_s_command_takes_the_path_out_of_a_file_0_3_8_wrote(folder: str, tmp_path: Path) -> None:
+    from poisson_break.confirm import _shown_command, _toml
+
+    (block,) = [b for b in docs.blocks((REPO / PAGE).read_text(encoding="utf-8"), PAGE)
+                if b.info == "sh" and b.lines[0].startswith("perl ")]
+    old = unpacked(tmp_path)
+    file = old.hunt("desk-1") / "findings" / "1.toml"
+    made = file.read_text(encoding="utf-8")
+    arms = ("desk-1-confirm-control", "desk-1-confirm-1")
+    line = "trace = " + _toml(_shown_command(*arms, f"{MADE_IN}/break-runs/desk-1/store", 0.2))
+    assert made.count(line) == 1, made
+    made = made.replace(line, "trace = " + _toml(_shown_command(*arms, f"{folder}/break-runs/desk-1/store", 0.2)))
+    file.write_text(made, encoding="utf-8")
+    read = cli(old, "findings", "1", "--hunt", "desk-1", "--json")
+    assert read.exit == CODES["done"], read
+    for _ in range(2):  # and once more, which changes nothing
+        subprocess.run(["sh", "-c", "\n".join(block.lines)], cwd=old.folder, check=True, timeout=60)
+        now = file.read_text(encoding="utf-8")
+        assert [(a, b) for a, b in zip(made.splitlines(), now.splitlines(), strict=True) if a != b
+                and not a.startswith("trace = ")] == []
+        assert folder not in now and "--store break-runs/desk-1/store" in now.replace("'", ""), now
+        assert [path.name for path in file.parent.iterdir()] == ["1.toml"]
+    assert cli(old, "findings", "1", "--hunt", "desk-1", "--json").out == read.out

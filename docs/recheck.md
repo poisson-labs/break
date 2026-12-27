@@ -175,6 +175,40 @@ break-runs/*/*
 Without `--old`, `recheck` also needs each finding's reference run, the folders
 `break-runs/<hunt>/store/<hunt>-reference-<n>`.
 
+**Read what they hold before you commit them.** Neither file holds a case's input, a reply or what a
+tool returned. They do hold this of your own:
+
+- **`hunt.json` holds every version of the settings the hunt ran under,** each one whole. A value you
+  have taken out of `break.toml` since is still there. So are the values under `[vary.env]`, which can
+  be whole prompts, and the paths of the case file, the mix and the hunts' folder as you wrote them.
+- `hunt.json` also holds the case ids, the mix with its name, the ids of the commits the hunt ran on,
+  and the names of your tools and of the modules that hold them.
+- **A finding's file holds the ids of its cases and its condition.** The condition of a setting under
+  `[vary.env]` holds the value. Where a check of your own failed the runs, the file holds the word the
+  check gave.
+- A reference run holds the case ids, the condition, the tools called, the outcome your agent reported,
+  the word of a check of your own, and the system and the Python it ran on. One made by 0.3.6 or before
+  can also hold text of your agent's, in the error line of a run that was not counted.
+
+If one of these is not for the repository, such as a prompt or a case id that is a customer's address,
+take it out of `break.toml` or the case file, then `hunt` and `confirm` again with the agent as it was
+before the fix: a fixed agent gives no finding. Move the old hunt's folder out of `break-runs/` before you
+commit, since the `.gitignore` above keeps these files of every hunt there. What you have committed
+already stays in the repository's history.
+
+**A hunt made by 0.3.8 or before holds two things more.** Each finding's file has the full path of its
+folder in the `trace` line, and a later `confirm` leaves a file that is there as it is. This cuts the
+path down to where `break-runs/` starts, in every one of them; where `[output] folder` has another
+name, put that in its place. Break takes the store from the hunt the file is in, so nothing it reads
+changes:
+
+```sh
+perl -pi -e 's{--store (\x27?)/.*/break-runs/}{--store $1break-runs/}' break-runs/*/findings/*.toml
+```
+
+And for a tool that `break.toml` finds by `at`, its `hunt.json` has the key of each place in a
+dictionary that held the tool. If your keys name customers, make a new hunt.
+
 `recheck` runs the findings of the hunt made last. Once you commit a newer hunt, name the one you mean
 with `--hunt NAME`, in one `recheck` for each hunt you want held.
 
