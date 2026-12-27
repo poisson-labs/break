@@ -966,7 +966,7 @@ is two of Trace's counts divided, and that is all the arithmetic in the module.
 - `confirmed`: Trace says *different*, the candidate's arm failed more, and the adjusted p-value
   is at or under `q`;
 - `too small to tell`: Trace says so, and `repeats_needed` is Trace's count of repeats that
-  would decide;
+  would decide, or `None` where it gives none;
 - `not confirmed`: anything else, with a `note` where there is something to say: `failed less`
   when the candidate's arm failed less than the control, `not after the correction` when Trace's
   *different* did not hold across the candidates, and `nothing to compare` when no case has an

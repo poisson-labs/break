@@ -6,6 +6,7 @@ the step that gives them, for the largest of those counts, since `recheck` runs 
 - The step, done as printed from the folder the line was printed in, leaves no finding too small to tell.
 - The line is there when a row names a count, plain and with `--old`, and not when every finding was decided.
 - Where the rows name different counts it gives the largest.
+- Where Trace says "too small to tell" and gives no count, as it can of two cases, there is no line and no count.
 - `--json` says nothing new, and the exit code is the same.
 """
 
@@ -84,6 +85,28 @@ def test_the_line_gives_the_largest_of_the_counts(tmp_path: Path) -> None:
     counts = {int(count) for count in re.findall(r"(\d+) repeats would decide", ran.out)}
     assert ran.exit == CODES["done"] and len(counts) > 1, ran
     assert LINE.findall(ran.out) == [(str(max(counts)), str(max(counts)))], ran
+
+
+def test_with_no_count_from_trace_there_is_no_line(tmp_path: Path) -> None:
+    """The example with two of its cases, five times each, and the agent with the fix on both sides."""
+    proj = project(tmp_path, write=False)
+    for path in (REPO / "examples" / "full-loop").iterdir():
+        if path.is_file():
+            shutil.copy(path, proj.folder / path.name)
+    listed = proj.folder / "cases.jsonl"
+    listed.write_text("".join(listed.read_text(encoding="utf-8").splitlines(keepends=True)[:2]), encoding="utf-8")
+    text = proj.settings.read_text(encoding="utf-8")
+    for old, new in (("\nrepeats = 3\n", "\nrepeats = 5\n"), ("\ncases_per_condition = 3\n", "\ncases_per_condition = 2\n")):
+        assert text.count(old) == 1, text
+        text = text.replace(old, new)
+    proj.settings.write_text(text, encoding="utf-8")
+    found(proj)
+    shutil.copy(proj.folder / "agent_fixed.py", proj.folder / "agent.py")
+    words = ("recheck", "--yes", "--old", "agent_fixed:order_desk")
+    ran = cli(proj, *words)
+    assert ran.exit == CODES["done"] and "too small to tell  0.000 before · 0.000 now\n" in ran.out, ran
+    assert STEP not in ran.out and "would decide" not in ran.out, ran
+    assert {one["repeats_needed"] for one in json_document(cli(proj, *words, "--json"))["findings"]} == {None}
 
 
 def test_a_program_reads_what_it_read(desk: Project) -> None:

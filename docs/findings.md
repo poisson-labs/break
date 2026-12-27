@@ -31,8 +31,8 @@ control's own share is in the first line, in brackets.
 A candidate gets one of three verdicts. `confirmed` means Trace found the two shares different,
 the candidate's higher, and the result held after the correction for testing several candidates
 together. `too small to tell` means the stage did not have the runs to decide, and the row says
-how many repeats would. `not confirmed` is anything else. Only a confirmed candidate becomes a
-finding.
+how many repeats would, where Trace gives a count. `not confirmed` is anything else. Only a confirmed
+candidate becomes a finding.
 
 ## The list
 

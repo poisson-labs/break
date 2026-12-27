@@ -44,7 +44,8 @@ taken up as before.
 - **`recheck` says "still fails" first (#141)** in the row of a finding that failed before and fails
   now, no less often, where Trace does not say `fails more`: `still fails, too small to tell`. `--json`
   gives the phrase alone, as before, and no exit code moves.
-- **A line under `recheck`'s table says how to give a finding the repeats that would decide (#138).**
+- **A line under `recheck`'s table says how to give a finding the repeats that would decide (#138),**
+  where Trace gives a count of them.
 - **The old side of `recheck --old` is stored under its own function's name (#132).** Its manifest in
   the hunt's store gave the function in `break.toml` as `target_id`, for runs of the one `--old`
   names. Where both sides fail equally often on every case, Trace's own report now says that one run

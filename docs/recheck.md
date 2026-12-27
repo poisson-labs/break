@@ -78,7 +78,7 @@ share of runs that failed before and now.
 | `fails less` | Trace found the two shares different, and the new one lower |
 | `fails more` | Trace found them different, and the new one higher |
 | `no significant difference` | Trace had the runs to see the difference you asked about and did not see one |
-| `too small to tell` | there were too few runs to decide; the line says how many repeats would |
+| `too small to tell` | there were too few runs to decide; the row says how many repeats would, where Trace gives a count |
 
 `still fails` comes before the phrase when the finding failed before, fails now no less often, and
 Trace does not say `fails more`: `still fails, too small to tell` of an agent that nobody has fixed.
@@ -87,9 +87,10 @@ one with 0.000 before and a share above that now is a failure that was not there
 `--json` gives the phrase alone.
 
 `recheck` runs a finding as often as `confirm` did. To give findings more repeats, set `repeats`
-under `[confirm]` in `break.toml` to the count the line says, then `hunt` and `confirm` again with
+under `[confirm]` in `break.toml` to the count the row says, then `hunt` and `confirm` again with
 the agent as it was before the fix, and `recheck` the agent as it is now. A line under the table
-says so whenever a finding is too small to tell.
+gives this step where Trace gives a count. With very few cases it can give none, and there is then no
+line: add cases to the case file, and make a new hunt.
 
 A difference stands only after the p-values are adjusted across the findings rechecked
 together, at the `q` in `[confirm]`.
