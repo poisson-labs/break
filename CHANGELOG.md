@@ -48,11 +48,13 @@ are taken up as before.
   gives the phrase alone, as before, and no exit code moves.
 - **A line under `recheck`'s table says how to give a finding the repeats that would decide (#138),**
   where Trace gives a count of them.
-- **The old side of `recheck --old` is stored under its own function's name (#132).** Its manifest in
-  the hunt's store gave the function in `break.toml` as `target_id`, for runs of the one `--old`
-  names. Where both sides fail equally often on every case, Trace's own report now says that one run
-  may replay the other; the two sides run on seeds of their own, so neither does. Its verdict and
-  numbers are the same.
+- **The old side of `recheck --old` is stored under its own function's name (#132),** for each
+  finding whose old side this version begins. Its manifest in the hunt's store gave the function in
+  `break.toml` as `target_id`, for runs of the one `--old` names. An old side that 0.3.8 began keeps
+  that name when this version finishes it, and each run made since names its own function in `target`.
+  Where both sides fail equally often on every case, Trace's own report now says that one run may
+  replay the other; the two sides run on seeds of their own, so neither does. Its verdict and numbers
+  are the same.
 - **A missing or old Trace is refused in place of the plan (#133).** `confirm` and `recheck` printed
   the whole plan and refused after it.
 - **A whole number above 9223372036854775807 is refused as that (#134).** The line said that it was
