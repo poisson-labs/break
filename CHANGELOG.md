@@ -1,11 +1,12 @@
 # Changelog
 
-## 0.3.9 (2026-12-26)
+## 0.3.9 (2026-12-27)
 
-Every run Break stores says which function was called and, where another tool hands one over, which
-version of the agent the command was given. "Checking a fix" says what a recheck in CI can and cannot
-see, and small faults are put right. Hunts and rates made by 0.3.8 and 0.3.7, and hunts made by 0.3.6,
-are taken up as before.
+`recheck` says when a finding still fails, and how to give it the repeats that would decide. "Checking
+a fix" says what a recheck in CI can and cannot see, and which files to commit for one. Every stored
+run says which function was called and, where another tool hands one over, which version of the agent
+the command was given. Small faults are put right. Hunts and rates made by 0.3.8 and 0.3.7, and hunts
+made by 0.3.6, are taken up as before.
 
 ### Coming from 0.3.8
 
