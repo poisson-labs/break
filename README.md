@@ -232,11 +232,12 @@ When you have changed the agent,
 repeats of the finding's reference runs, and prints Trace's answer for each: `fails less`,
 `fails more`, `no significant difference` or `too small to tell`.
 `poisson-break recheck --yes --check` exits 4 when a finding fails more than it did, and
-`--strict` adds a finding that is too small to tell. In CI, name the agent as it was before the
-pull request with `--old`: without it, a pull request that takes a fix out again passes. The
+`--strict` adds a finding that is too small to tell. `--check` alone cannot see a fix taken out
+again, since it compares with runs made while the agent still failed. `--old MODULE:NAME` compares
+with an agent you keep importable:
+[what each can see](https://github.com/poisson-labs/break/blob/main/docs/recheck.md#a-fix-taken-out-again). The
 `full-loop` example goes round the whole loop, and
-[Checking a fix](https://github.com/poisson-labs/break/blob/main/docs/recheck.md) explains each part and has
-[a workflow to copy](https://github.com/poisson-labs/break/blob/main/docs/recheck.md#a-gate-for-pull-requests).
+[Checking a fix](https://github.com/poisson-labs/break/blob/main/docs/recheck.md) explains each part.
 
 ## The examples
 

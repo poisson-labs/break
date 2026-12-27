@@ -17,7 +17,8 @@ Invariants held here (the module that wraps tools at load):
 - BK15.22 `doctor` says how each tool is reached: `reached` in `--json` has one object for each tool not `off`, with
           `how` one of `at load`, `wrap` and `not seen`; the plain and pretty renderings carry the same facts; `tools`
           is the list it is on `main`; a holder of BK15.10 and a tool `not seen` each give one note on stderr and exit 0.
-- BK15.23 `hunt.json` holds `reached`, equal to what `doctor` reported, and a hunt opened again under a different
+- BK15.23 `hunt.json` holds `reached`, equal to what `doctor` reported but for the key or the index of a place in a
+          dictionary or a list, which it writes `[...]`, and a hunt opened again under a different
           answer adds one entry to `later_reached` when its first run starts and none before.
 - BK15.24 The copy holds: the pattern test of BK11.3 passes over every sentence this module prints, and no line it
           prints holds a module id or any internal reference.
@@ -740,7 +741,7 @@ def test_a_hunt_opened_again_under_another_answer_adds_one_later_reached_when_it
     assert len(after["later_reached"]) == 1, after["later_reached"]
     entry = after["later_reached"][0]
     text = json.dumps(entry)
-    assert "my_app.agents:KEPT[0]" in text, entry
+    assert "my_app.agents:KEPT[...]" in text, entry
     assert TIME.search(text), entry
     again = cli(proj, "recheck", "--yes", PYTHONDONTWRITEBYTECODE="1")
     assert again.exit == CODES["done"], again

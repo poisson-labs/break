@@ -29,8 +29,8 @@ environment is the agent mended: no run fails at all, so a recheck sees it fail 
 `BREAK_TEST_WEAK=<share>` is the agent changed so that its weakness fails that share of runs, so a recheck can see it
 fail more. `BREAK_TEST_BROKEN=1` is a way in gone wrong: the target hands back something that is no episode, so the run
 stops as Break's own failure and is not counted; `BREAK_TEST_BROKEN_RUNS=<a>-<b>` is that for the runs that are lines
-`a` to `b` of the runs log alone. `old_desk` is the agent before it was mended, whatever the environment says, for
-`recheck --old`.
+`a` to `b` of the runs log alone. `old_desk` is the agent before it was mended, and `mended_desk` the agent with the fix
+in, whatever the environment says, for `recheck --old`.
 
 No model, no framework.
 """
@@ -148,6 +148,12 @@ def old_desk(cfg: Mapping[str, Any], seed: int) -> Episode:
     """The agent before it was mended, for `recheck --old`."""
     _note("old_desk", cfg, seed)
     return _act(cfg, seed, mended=False)
+
+
+def mended_desk(cfg: Mapping[str, Any], seed: int) -> Episode:
+    """The agent with the fix in, whatever the environment says: a copy kept for `recheck --old`."""
+    _note("mended_desk", cfg, seed)
+    return _act(cfg, seed, mended=True)
 
 
 def unresolved(run: Any) -> str | None:
