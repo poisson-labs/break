@@ -3,7 +3,7 @@
 ## 0.3.9
 
 Every run Break stores says which function was called and, where another tool hands it over, which
-version of the agent that was. "Checking a fix" gives a CI gate that sees a fix taken out again, and
+version of the agent that was. "Checking a fix" says what a recheck in CI can and cannot see, and
 small faults are put right. Hunts and rates made by 0.3.8 and 0.3.7, and hunts made by 0.3.6, are
 taken up as before.
 
@@ -14,16 +14,12 @@ taken up as before.
   it.
 - **Exit codes that moved:** `confirm --dry-run` and `recheck --dry-run`, where Trace is missing, too
   old or answers in a form Break does not read, exit 1. They printed a plan and exited 0.
-- **If your CI runs `recheck --yes --check`,** it passes a pull request that takes a fix out again.
-  Compare with the agent as it was before the pull request, as below.
+- **If your CI runs `recheck --yes --check`,** it cannot see a fix taken out again. It compares with
+  runs made while the agent still failed, and a fix taken out is no worse than that. "Checking a fix"
+  now says so, and what `--old` can see instead.
 
-### A gate for pull requests
+### Checking a fix in CI
 
-- **"Checking a fix" gives a GitHub Actions workflow to copy (#136).** It loads the agent as it was
-  before the pull request and compares the two by `recheck --check --old`. The page offered
-  `recheck --check` alone, which compares with runs made while the agent still failed, so a fix
-  taken out again was no worse than that and passed. The workflow also writes `recheck`'s table to
-  the run's summary page, and ends with `recheck`'s exit code.
 - **The page says which files to commit, with a `.gitignore` for them,** and when `--strict` fits: once
   every finding is fixed.
 - **Finding files with no `hunt.json` beside them are said to be that (#137).** Every command that

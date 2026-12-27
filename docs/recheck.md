@@ -107,10 +107,9 @@ agent_before:order_desk`. Break then runs the old agent and the new one now, on 
 and compares those two sets of runs.
 
 Break has to reach the old agent's tools too. It does where both agents call the same functions, and
-where the old one has a `wrap` line of its own. It does not where the old agent is a copy of a file
-that defines a tool `break.toml` finds by `at`: the copy has a function of its own, its runs go
-without the fault, and its share under `before` reads as if it did not fail. The workflow
-[below](#a-gate-for-pull-requests) loads the old agent in a way that reaches either.
+where each has a `wrap` line of its own. It does not where the old agent is a copy of a file that
+defines a tool `break.toml` finds by `at`: the copy has a function of its own, its runs go without the
+fault, and its share under `before` reads as if it did not fail.
 
 When none of a finding's reference runs could be counted, there is no "before" to compare with.
 `recheck` then makes no run for that finding and names it as `not rechecked`, with why; the others
@@ -128,114 +127,36 @@ are rechecked. `--old` rechecks it too, since it runs both agents now.
 Without `--check` a recheck that ran exits 0 whatever it found. Under `--json` the document's
 `passed` says the same as the exit code.
 
-With a finding that is not fixed yet, `--strict` fails every pull request, whatever it changes, for
-as long as the runs are too few to tell, so use it once every finding is fixed. It does not hold
+With a finding that is not fixed yet, `--strict` fails every pull request that does not fix it, for as
+long as the runs are too few to tell, so use it once every finding is fixed. It does not hold
 anyone to a fix: with repeats enough, 8 in the example, a finding nobody fixed is
 `no significant difference` and passes. Beside `--old` it also needs the repeats to tell that
 nothing changed once the finding is fixed: with the example's 3 a pull request that changes nothing
 is `too small to tell` and fails, and with 4 it is `no significant difference` and passes.
 
-### A gate for pull requests
+### A fix taken out again
 
-`--check` alone cannot see a fix taken out again: its "before" is the reference run, made while the
-agent still failed, and an agent that fails as it did then has not got worse. A gate for pull
-requests compares with the agent as it was before the pull request, which `--old` names. Then a
-pull request that takes a fix out exits 4, and so does one that makes the agent fail every request.
-The fix itself exits 0, and so does a pull request that changes nothing.
+`--check` alone cannot see a fix taken out again. Its "before" is the reference run, made while the
+agent still failed, and an agent that fails as it did then has not got worse: the row says
+`still fails`, and the exit code is 0.
 
-This workflow is that gate for a repository on GitHub. Save it as `.github/workflows/break.yml`.
-Where `break.toml` is at the top of the repository, the install line is all there is to change: add
-what your agent needs to it.
+`--old MODULE:NAME` compares with an agent you keep importable instead, such as a copy of the agent's
+file made once the fix is in. In the example `agent_fixed.py` is that copy. With the fix taken out of
+`agent.py`, `recheck --yes --check --old agent_fixed:order_desk` finds that each finding `fails more`,
+0.000 before and 1.000 now, and exits 4. Each finding is run twice, once on each agent, so it makes
+twice the runs. What it can see depends on four things:
 
-```yaml
-name: break
-on: pull_request
-permissions:
-  contents: read
-jobs:
-  recheck:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: "3.12"
-      - run: pip install poisson-break
-      - name: Take the agent as it was before the pull request
-        run: |
-          mkdir before
-          git archive HEAD^1 | tar -x -C before
-          cat > agent_before.py <<'EOF'
-          import importlib, operator, sys, tomllib
-          from pathlib import Path
-
-          here, before = Path.cwd(), Path.cwd() / "before"
-          settings = tomllib.loads(Path("break.toml").read_text(encoding="utf-8"))
-          module, _, function = settings["target"]["entry"].partition(":")
-
-          # Forget each module the agent has loaded from this repository, so that the import below
-          # takes them from before/.
-          files = {name: Path(getattr(held, "__file__", None) or "/") for name, held in sys.modules.items()}
-          ours = {name.partition(".")[0] for name, file in files.items()
-                  if file.is_relative_to(here) and not file.is_relative_to(sys.prefix)}
-          ours = (ours | {module.partition(".")[0]}) - {__name__, "__main__"}
-          for name in files:
-              if name.partition(".")[0] in ours:
-                  del sys.modules[name]
-          sys.path[:0] = [str(before), str(before / "src")]
-          loaded = importlib.import_module(module)
-          if not Path(loaded.__file__).is_relative_to(before):
-              raise ImportError(f"{module} is not in before/")
-          agent = operator.attrgetter(function)(loaded)
-          EOF
-      - name: Recheck every finding
-        run: |
-          set -o pipefail
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          poisson-break recheck --yes --check --old agent_before:agent 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || code=$?
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          exit "${code:-0}"
-```
-
-For a pull request GitHub checks out a merge of it into main, and tests that. `HEAD^1`, the merge's
-first parent, is main as the pull request was merged into it; main itself may have moved on by the
-time the job runs. The second step writes that agent into `before/`, and `agent_before.py` loads it
-from there under its own module names, so that a package's modules, and the tools `break.toml` finds
-by `at`, are the old ones too.
-
-The last step writes what `recheck` prints to the run's summary page, which the failed check on the
-pull request links to, and ends with `recheck`'s own exit code. The table there says which finding
-fails more, and by how much:
-
-| Exit code | The job is | Because |
-|---|---|---|
-| 0 | green | no finding fails more than it did before the pull request |
-| 4 | red | a finding fails more |
-| 1 | red | `recheck` compared nothing, and its `error:` line says why |
-| 3 | red | it stopped partway, at a cap or on runs that could not be counted, or failed inside Break |
-
-What it covers:
-
-- An agent in one file, in several, or in a package, at the top of the repository or under `src/`.
-  Install a package of your own with `-e`, as in `pip install poisson-break -e .`. For an agent in a
-  folder of the repository, with its `break.toml` in that folder, name the folder at
-  `defaults: run: working-directory:`.
-- Both sides run with the packages the pull request installs, so a new version of a library shows no
-  difference between them.
-- A file the agent opens by a path from the current folder, such as `prompts/system.md`, is the pull
-  request's on both sides, so a change to it is not seen. One it finds from its own code, with
-  `Path(__file__)`, is seen. A module of your own that is imported inside a function, once the agent
-  is running, is the old one on both sides, and a change to it is not seen either.
-- A finding that fails every time on main cannot fail more, so nothing about it can turn the build
-  red until its fix is merged.
-- A pull request that moves or renames the agent has no agent of that name before it. The job says
-  that `agent_before:agent` could not be loaded, and exits 1.
-
-Each finding is run twice, once on each agent, so a recheck with `--old` makes twice the runs. A key
-your agent needs goes in the repository's secrets, as for any test that calls a model.
+- **The copy has the fix.** Beside a copy from before the fix, taking the fix out is no worse either. The
+  copy is a file like any other, so a pull request can change it too.
+- **The copy holds the code that was fixed.** Both agents run in one Python process and in one folder, so a
+  module both import, or a prompt file both open, is on both sides as it is now, and a fix taken out of
+  it is not seen. Nor is a copied file enough where `break.toml` finds a tool by `at`: see
+  [above](#what-the-before-is).
+- **Both sides are judged by the settings and the cases as they are now.** A pull request that changes
+  `[fails]`, or what a case asks or expects, changes how both are judged, and can hide a step back.
+- **There are the runs to tell.** A small step back can be `too small to tell`, which `--check` passes:
+  with the fix taken out for one order of the example's six, the row reads 0.000 before and 0.167 now,
+  and the exit code is 0.
 
 ### The files to commit
 
@@ -253,8 +174,8 @@ break-runs/*/*
 Without `--old`, `recheck` also needs each finding's reference run, the folders
 `break-runs/<hunt>/store/<hunt>-reference-<n>`.
 
-`recheck` runs the findings of the hunt made last. Once you commit a newer hunt, name the one the
-gate is for with `--hunt NAME`, in one `recheck` for each hunt you want held.
+`recheck` runs the findings of the hunt made last. Once you commit a newer hunt, name the one you mean
+with `--hunt NAME`, in one `recheck` for each hunt you want held.
 
 ## What a recheck does not show
 

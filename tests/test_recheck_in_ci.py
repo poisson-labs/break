@@ -1,416 +1,196 @@
-"""The workflow "Checking a fix" gives for CI does what the page says, run as the page prints it.
+"""What "Checking a fix" says of a recheck in CI is what the commands do, on the page's own example.
 
-The workflow is read out of `docs/recheck.md` and its `run:` steps are run in order, each in a `bash -e` of its own as
-GitHub runs them, in a clone two commits deep of a merge commit: what `actions/checkout` leaves on the runner for a
-pull request. Only the step that installs is passed over: the Break under test is the one installed.
-
-- The gate is red on a pull request that takes a merged fix out again and on one that makes the agent fail every
-  request, and green on the fix itself and on one that changes nothing, whether or not the finding is fixed yet.
-- It is so for an agent in one file, for one in a package whose fix is in another module than the agent's function,
-  for one a folder down, and for tools reached by a `wrap` line and by `at` in `break.toml`.
-- The old agent is the first parent of the merge that is tested, wherever main is by the time the job runs.
-- With `--strict` a pull request that changes nothing is red until there are the repeats to tell: for the example, 8
-  while a finding is not fixed, and 4 once it is.
-- What the job printed is on the run's summary, as one block of text, and the job ends with Break's own exit code.
-- The files the page says to commit are the only ones there.
+- `--check` alone passes a fix taken out again: the finding still fails, no more often than when it was confirmed.
+- `--old` beside a copy of the agent with the fix exits 4 on that, and 0 while the fix is in.
+- It does not see it beside a copy from before the fix, where the fix is in a module both agents import, or where the
+  settings that judge both agents changed with it.
+- A small step back is too small to tell, which `--check` passes.
+- With `--strict` a change that leaves every finding as it was fails until there are the repeats to tell: for the
+  example, 8 while a finding is not fixed, and 4 once it is.
+- The files the page says to commit are the only ones its `.gitignore` leaves in, and a clone with those rechecks.
 """
 
 from __future__ import annotations
 
 import re
 import shutil
-import subprocess
-import sys
-import textwrap
-from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
 from tests import release_docs as docs
-from tests.conftest import REPO, guarded_env
+from tests.commands_support import CODES, Project, cli, project
+from tests.conftest import REPO
 from tests.hunt_commit_support import git, shut_out
+from tests.look_support import Ran
 
 PAGE = "docs/recheck.md"
-
-SETTINGS = """\
-version = 1
-
-[target]
-kind = "rollout"
-entry = "{entry}"
-cases = "cases.jsonl"
-
-[tools]
-lookup_order = {{ class = "read", at = "{at}" }}
-
-[fails]
-outcomes = ["unresolved"]
-
-[vary]
-tools = ["error"]
-inputs = []
-max_call = 1
-
-[search]
-strategy = "screen"
-runs = 60
-control_repeats = 2
-cases_per_condition = 3
-seed = 7
-
-[confirm]
-candidates = 3
-repeats = 6
-"""
-CASES = "".join(f'{{"id": "order-{n}", "input": "{n}"}}\n' for n in (4821, 4822, 4823))
-TOOL = '''\
-ORDERS = {"4821": "shipped", "4822": "delivered", "4823": "packed"}
+EXAMPLE = REPO / "examples" / "full-loop"
+BROKEN = (EXAMPLE / "agent.py").read_text(encoding="utf-8")
+FIXED = (EXAMPLE / "agent_fixed.py").read_text(encoding="utf-8")
+#: The page's own command, beside the copy of the agent that has the fix.
+CHECK = ("recheck", "--yes", "--check")
+BESIDE = (*CHECK, "--old", "agent_fixed:order_desk")
 
 
-def lookup_order(order):
-    return ORDERS[order]
-'''
-LOOK = '''\
-def look(order):
-    for _ in range(TRIES):
-        try:
-            return lookup_order(order)
-        except Exception:
-            pass
-    return None
-'''
-DESK = '''\
-def desk(cfg, seed):
-    found = look(cfg["input"])
-    return Episode(outcome="resolved" if found else "unresolved", t=1.0, horizon=1.0, meta={"reply": found or "sorry"})
-'''
-EPISODE = "from poisson_prove import Episode\n"
+def page() -> str:
+    return " ".join((REPO / PAGE).read_text(encoding="utf-8").split())
 
 
-def one_file(tries: int) -> dict[str, str]:
-    return {"agent.py": f"{EPISODE}\nTRIES = {tries}\n{TOOL}\n\n{LOOK}\n\n{DESK}"}
+def said(ran: Ran) -> set[tuple[str, str]]:
+    """What a recheck says of its findings: each phrase, with the share that failed before and now."""
+    rows = re.findall(r"^  \d  tool:lookup_order#1=\w+\s+(.+?)\s{2,}(\d\.\d+ before · \d\.\d+ now)", ran.out, re.MULTILINE)
+    assert len(rows) == 3, ran
+    return set(rows)
 
 
-def package(tries: int) -> dict[str, str]:
-    """The tool, the look-up that is mended and the agent's function, each in a module of its own."""
-    return {"my_app/__init__.py": "", "my_app/tools.py": TOOL,
-            "my_app/looking.py": f"from my_app.tools import lookup_order\n\nTRIES = {tries}\n\n\n{LOOK}",
-            "my_app/desk.py": f"{EPISODE}\nfrom my_app.looking import look\n\n\n{DESK}"}
+def hunted(folder: Path, repeats: int = 3, agent: dict[str, str] | None = None) -> Project:
+    """The page's example in a folder, hunted and confirmed while the agent still failed."""
+    proj = project(folder, write=False)
+    for path in EXAMPLE.iterdir():
+        if path.is_file():
+            shutil.copy(path, proj.folder / path.name)
+    put(proj, **(agent or {}))
+    text = proj.settings.read_text(encoding="utf-8")
+    assert text.count("\nrepeats = 3\n") == 1, text
+    proj.settings.write_text(text.replace("\nrepeats = 3\n", f"\nrepeats = {repeats}\n"), encoding="utf-8")
+    for words in (("hunt", "--yes"), ("confirm", "--yes")):
+        ran = cli(proj, *words)
+        assert ran.exit == CODES["done"], ran
+    return proj
 
 
-def example(name: str) -> dict[str, str]:
-    return {"agent.py": (REPO / "examples" / "full-loop" / name).read_text(encoding="utf-8")}
+def put(proj: Project, **modules: str) -> None:
+    for name, text in modules.items():
+        (proj.folder / f"{name}.py").write_text(text, encoding="utf-8")
 
 
-def failing(files: dict[str, str]) -> dict[str, str]:
-    """The agent, giving every request up."""
-    name, text = list(files.items())[-1]
-    assert text.count('outcome="resolved"') == 1, name
-    return {**files, name: text.replace('outcome="resolved"', 'outcome="unresolved"')}
+@pytest.fixture(scope="module")
+def made(tmp_path_factory: pytest.TempPathFactory) -> Project:
+    return hunted(tmp_path_factory.mktemp("made"))
 
 
-@dataclass(frozen=True)
-class Shape:
-    """An agent as it was found failing and as mended, the files beside it, and the folder it is in."""
-
-    broken: dict[str, str]
-    mended: dict[str, str]
-    beside: dict[str, str]
-    folder: str = "."
-
-
-def _settings(entry: str, at: str) -> dict[str, str]:
-    return {"break.toml": SETTINGS.format(entry=entry, at=at), "cases.jsonl": CASES}
-
-
-SHAPES = {
-    "the example, with a wrap line": Shape(
-        example("agent.py"), example("agent_fixed.py"),
-        {name: (REPO / "examples" / "full-loop" / name).read_text(encoding="utf-8")
-         for name in ("break.toml", "cases.jsonl")}),
-    "one file, reached by at": Shape(one_file(1), one_file(3), _settings("agent:desk", "agent:lookup_order")),
-    "a package, reached by at": Shape(package(1), package(3), _settings("my_app.desk:desk", "my_app.tools:lookup_order")),
-    "one file, a folder down": Shape(one_file(1), one_file(3), _settings("agent:desk", "agent:lookup_order"), "desk"),
-}
+@pytest.fixture
+def desk(made: Project, tmp_path: Path) -> Project:
+    """A copy of the hunted example, whose `agent.py` has no fix in it."""
+    shutil.copytree(made.folder, tmp_path / "project")
+    (tmp_path / "home").mkdir()
+    return Project(folder=tmp_path / "project", home=tmp_path / "home", runs_log=tmp_path / "runs.jsonl")
 
 
 # ---------------------------------------------------------------------------
-# the page's workflow
+# a fix taken out again
 # ---------------------------------------------------------------------------
 
 
-def shown(language: str) -> str:
-    """The one block of a language the page shows."""
-    (block,) = [b for b in docs.blocks((REPO / PAGE).read_text(encoding="utf-8"), PAGE) if b.language == language]
-    return "\n".join(block.lines) + "\n"
+def test_check_alone_passes_a_fix_taken_out_and_the_old_agent_beside_it_does_not(desk: Project) -> None:
+    assert ("the row says `still fails`, and the exit code is 0" in page()
+            and "`recheck --yes --check --old agent_fixed:order_desk` finds that each finding `fails more`, 0.000 before "
+                "and 1.000 now, and exits 4" in page())
+    alone = cli(desk, *CHECK)
+    assert alone.exit == CODES["done"], alone
+    assert said(alone) == {("still fails, too small to tell", "1.000 before · 1.000 now")}, alone
+    beside = cli(desk, *BESIDE)
+    assert beside.exit == CODES["check"], beside
+    assert said(beside) == {("fails more", "0.000 before · 1.000 now")}, beside
+
+    put(desk, agent=FIXED)
+    for words in (CHECK, BESIDE):
+        ran = cli(desk, *words)
+        assert ran.exit == CODES["done"] and all(numbers.endswith("0.000 now") for _, numbers in said(ran)), ran
 
 
-def workflow() -> str:
-    return shown("yaml")
+def test_a_copy_from_before_the_fix_does_not_see_it_taken_out(desk: Project) -> None:
+    put(desk, agent_before=BROKEN)
+    ran = cli(desk, *CHECK, "--old", "agent_before:order_desk")
+    assert ran.exit == CODES["done"], ran
+    assert {numbers for _, numbers in said(ran)} == {"1.000 before · 1.000 now"}, ran
 
 
-def steps() -> list[str]:
-    """What each `run:` of the workflow runs, in order: a line, or the block of lines under `run: |`."""
-    lines = workflow().splitlines()
-    found = []
-    for n, line in enumerate(lines):
-        start = re.match(r"^(\s+(?:- )?)run: (.*)$", line)
-        if start is None:
-            continue
-        if start[2] != "|":
-            found.append(start[2])
-            continue
-        deep = len(start[1])
-        block = []
-        for under in lines[n + 1:]:
-            if under.strip() and len(under) - len(under.lstrip()) <= deep:
-                break
-            block.append(under)
-        found.append(textwrap.dedent("\n".join(block)).rstrip() + "\n")
-    return found
+def test_a_fix_taken_out_of_a_module_both_agents_import_is_not_seen(tmp_path: Path) -> None:
+    """The copy is of `agent.py`, and the look-up that was fixed is in `looking.py`, which both import."""
+    agent = "from looking import order_desk as answer\n\n\ndef order_desk(cfg, seed):\n    return answer(cfg, seed)\n"
+    desk = hunted(tmp_path, agent={"agent": agent, "looking": BROKEN})
+    put(desk, agent_before=agent)
+    ran = cli(desk, *CHECK, "--old", "agent_before:order_desk")
+    assert ran.exit == CODES["done"], ran
+    assert {numbers for _, numbers in said(ran)} == {"1.000 before · 1.000 now"}, ran
 
 
-@dataclass(frozen=True)
-class Job:
-    """A job's end: the exit code of the step that failed, or 0, what was printed, and the run's summary."""
+def test_settings_changed_with_the_fix_judge_both_agents(desk: Project) -> None:
+    """The desk gives up on every request, and `[fails]` no longer lists the word it gives up with."""
+    text = desk.settings.read_text(encoding="utf-8")
+    assert text.count('outcomes = ["unresolved"]') == 1, text
+    desk.settings.write_text(text.replace('outcomes = ["unresolved"]', 'outcomes = ["abandoned"]'), encoding="utf-8")
+    ran = cli(desk, *BESIDE)
+    assert ran.exit == CODES["done"], ran
+    assert said(ran) == {("too small to tell", "0.000 before · 0.000 now")}, ran
 
-    exit: int
-    printed: str
-    summary: str
-    folder: Path
+
+def test_a_small_step_back_is_too_small_to_tell(desk: Project) -> None:
+    assert ("with the fix taken out for one order of the example's six, the row reads 0.000 before and 0.167 now, and the "
+            "exit code is 0") in page()
+    tried_again = "            continue\n"
+    assert FIXED.count(tried_again) == 1
+    put(desk, agent=FIXED.replace(tried_again, '            if order.group() == "4821":\n                break\n'
+                                  + tried_again))
+    ran = cli(desk, *BESIDE)
+    assert ran.exit == CODES["done"], ran
+    ((phrase, numbers),) = said(ran)
+    assert phrase.endswith("too small to tell") and numbers == "0.000 before · 0.167 now", ran
 
 
 # ---------------------------------------------------------------------------
-# a repository on GitHub, and its runner
+# --strict
 # ---------------------------------------------------------------------------
 
 
-def _env(home: Path, **more: str) -> dict[str, str]:
-    env = guarded_env()
-    env.update(HOME=str(home), PATH=f"{Path(sys.executable).parent}:{env['PATH']}", **more)
-    return env
+@pytest.mark.parametrize("repeats, before_the_fix, after_it", [(3, "check", "check"), (4, "check", "done"),
+                                                               (8, "done", "done")])
+def test_strict_is_for_when_every_finding_is_fixed_and_the_repeats_can_tell(repeats: int, before_the_fix: str,
+                                                                            after_it: str, tmp_path: Path) -> None:
+    """The three counts are the ones the page gives for its example. Nothing changes: each agent is beside itself."""
+    assert ("with the example's 3 a pull request that changes nothing is `too small to tell` and fails, and with 4 it is "
+            "`no significant difference` and passes") in page()
+    assert ("with repeats enough, 8 in the example, a finding nobody fixed is `no significant difference` and "
+            "passes") in page()
+    desk = hunted(tmp_path, repeats)
+    put(desk, agent_before=BROKEN)
+    unfixed = cli(desk, *CHECK, "--strict", "--old", "agent_before:order_desk")
+    assert unfixed.exit == CODES[before_the_fix], unfixed
+    assert {phrase for phrase, _ in said(unfixed)} == {
+        f"still fails, {'too small to tell' if before_the_fix == 'check' else 'no significant difference'}"}, unfixed
+    put(desk, agent=FIXED)
+    fixed = cli(desk, *BESIDE, "--strict")
+    assert fixed.exit == CODES[after_it], fixed
 
 
-class Hosted:
-    """A repository whose main holds the agent as it was found failing, its hunt and its finding files, with only the
-    files the page says to commit, and the job run on a pull request to it."""
-
-    def __init__(self, tmp: Path, shape: Shape) -> None:
-        self.tmp, self.shape = tmp, shape
-        self.root = tmp / "repository"
-        self.folder = self.root / shape.folder
-        self.home = tmp / "home"
-        self.home.mkdir()
-        self.folder.mkdir(parents=True)
-        self.jobs = 0
-        git(self.root, "init", "-q", "-b", "main")
-        self.write({**shape.beside, **shape.broken, ".gitignore": ignored()})
-        for words in (("hunt", "--yes"), ("confirm", "--yes")):
-            done = subprocess.run(["poisson-break", *words], cwd=self.folder, env=_env(self.home),
-                                  stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
-            assert done.returncode == 0, done.stdout + done.stderr
-        self.commit("The agent, its hunt and its findings")
-        held = {Path(path).relative_to(shape.folder).parts[2:] for path in git(self.root, "ls-files").stdout.splitlines()
-                if "break-runs/" in path}
-        findings = {("findings", path.name) for path in self.folder.glob("break-runs/*/findings/*.toml")}
-        assert findings and held == {("hunt.json",), *findings}, held
-
-    def write(self, files: dict[str, str]) -> None:
-        for name, text in files.items():
-            (self.folder / name).parent.mkdir(parents=True, exist_ok=True)
-            (self.folder / name).write_text(text, encoding="utf-8")
-
-    def commit(self, message: str) -> None:
-        git(self.root, "add", "-A")
-        git(self.root, "commit", "-q", "-m", message)
-
-    def pull(self, files: dict[str, str], *, merged: bool = False,
-             meanwhile: Callable[[], None] | None = None, strict: bool = False) -> Job:
-        """The job run on a pull request that writes `files`, as GitHub tests it: on its merge into main. `meanwhile`
-        is what lands on main once that merge is made and before the job starts."""
-        self.jobs += 1
-        branch = f"pull-{self.jobs}"
-        git(self.root, "checkout", "-q", "-b", branch)
-        self.write(files)
-        self.commit(f"Pull request {self.jobs}")
-        git(self.root, "checkout", "-q", "main")
-        git(self.root, "checkout", "-q", "-b", f"{branch}-merge")
-        git(self.root, "merge", "-q", "--no-ff", "-m", f"Merge {branch} into main", branch)
-        git(self.root, "checkout", "-q", "main")
-        if meanwhile is not None:
-            meanwhile()
-        job = self.run(f"{branch}-merge", strict)
-        if merged:
-            git(self.root, "merge", "-q", "--ff-only", f"{branch}-merge")
-        return job
-
-    def run(self, ref: str, strict: bool) -> Job:
-        runner = self.tmp / f"runner-{self.jobs}"
-        depth = re.search(r"^\s+fetch-depth: (\d+)$", workflow(), re.MULTILINE)
-        git(self.tmp, "clone", "-q", "--depth", depth[1] if depth else "1", "--branch", ref, self.root.as_uri(),
-            str(runner))
-        summary = self.tmp / f"summary-{self.jobs}.md"
-        summary.touch()
-        printed, code = "", 0
-        for script in steps():
-            if script.startswith("pip install "):
-                continue
-            if strict:
-                script = script.replace("recheck --yes --check ", "recheck --yes --check --strict ")
-            done = subprocess.run(["bash", "--noprofile", "--norc", "-e", "-c", script], cwd=runner / self.shape.folder,
-                                  env=_env(self.home, GITHUB_STEP_SUMMARY=str(summary)), stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
-            printed += done.stdout
-            code = done.returncode
-            if code:
-                break
-        return Job(code, printed, summary.read_text(encoding="utf-8"), runner / self.shape.folder)
+# ---------------------------------------------------------------------------
+# the files to commit
+# ---------------------------------------------------------------------------
 
 
 def ignored() -> str:
-    """The `.gitignore` the page gives, and Python's own files."""
-    return shown("gitignore") + "__pycache__/\n"
+    """The `.gitignore` the page gives."""
+    (block,) = [b for b in docs.blocks((REPO / PAGE).read_text(encoding="utf-8"), PAGE) if b.language == "gitignore"]
+    return "\n".join(block.lines) + "\n"
 
 
-def said(job: Job) -> list[str]:
-    """What the job says of each finding: the phrase, with the share that failed before and now."""
-    return re.findall(r"^\s+\d+  tool:lookup_order#1=\w+\s+(.+?)\s{2,}(\d\.\d+ before · \d\.\d+ now)", job.printed,
-                      re.MULTILINE)
-
-
-# ---------------------------------------------------------------------------
-# the tests
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture(autouse=True)
-def _git_shut_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_clone_with_the_files_the_page_says_to_commit_rechecks(desk: Project, tmp_path: Path,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
     shut_out(monkeypatch, tmp_path)
+    (desk.folder / ".gitignore").write_text(ignored() + "__pycache__/\n", encoding="utf-8")
+    git(desk.folder, "init", "-q", "-b", "main")
+    git(desk.folder, "add", "-A")
+    git(desk.folder, "commit", "-q", "-m", "The agent, its hunt and its findings")
+    hunt = "break-runs/order-desk-1"
+    held = {path for path in git(desk.folder, "ls-files").stdout.splitlines() if path.startswith("break-runs/")}
+    assert held == {f"{hunt}/hunt.json", *(f"{hunt}/findings/{n}.toml" for n in (1, 2, 3))}
 
-
-@pytest.mark.parametrize("name", list(SHAPES))
-def test_the_gate_is_red_when_a_fix_is_taken_out_and_green_when_nothing_changes(name: str, tmp_path: Path) -> None:
-    shape = SHAPES[name]
-    hosted = Hosted(tmp_path, shape)
-
-    nothing = hosted.pull({"README.md": "The desk.\n"})
-    assert nothing.exit == 0, nothing.printed
-    assert said(nothing) and {numbers for _, numbers in said(nothing)} == {"1.000 before · 1.000 now"}, nothing.printed
-
-    fix = hosted.pull(shape.mended, merged=True)
-    assert fix.exit == 0, fix.printed
-    assert set(said(fix)) == {("fails less", "1.000 before · 0.000 now")}, fix.printed
-
-    nothing = hosted.pull({"README.md": "The desk.\n"})
-    assert nothing.exit == 0, nothing.printed
-    assert {numbers for _, numbers in said(nothing)} == {"0.000 before · 0.000 now"}, nothing.printed
-
-    for files in (shape.broken, failing(shape.mended)):
-        worse = hosted.pull(files)
-        assert worse.exit == 4, worse.printed
-        assert set(said(worse)) == {("fails more", "0.000 before · 1.000 now")}, worse.printed
-
-
-@pytest.mark.parametrize("repeats, before_the_fix, after_it", [(3, 4, 4), (4, 4, 0), (8, 0, 0)])
-def test_strict_is_for_when_every_finding_is_fixed_and_the_repeats_can_tell(repeats: int, before_the_fix: int,
-                                                                            after_it: int, tmp_path: Path) -> None:
-    """The three counts are the ones the page gives for its example."""
-    page = " ".join((REPO / PAGE).read_text(encoding="utf-8").split())
-    assert ("with the example's 3 a pull request that changes nothing is `too small to tell` and fails, and with 4 it is "
-            "`no significant difference` and passes") in page
-    assert ("with repeats enough, 8 in the example, a finding nobody fixed is `no significant difference` and "
-            "passes") in page
-    shape = SHAPES["the example, with a wrap line"]
-    settings = shape.beside["break.toml"]
-    assert settings.count("\nrepeats = 3\n") == 1, settings
-    beside = {**shape.beside, "break.toml": settings.replace("\nrepeats = 3\n", f"\nrepeats = {repeats}\n")}
-    hosted = Hosted(tmp_path, Shape(shape.broken, shape.mended, beside))
-    unfixed = hosted.pull({"README.md": "The desk.\n"}, strict=True)
-    assert unfixed.exit == before_the_fix and {phrase for phrase, _ in said(unfixed)} == {
-        f"still fails, {'too small to tell' if before_the_fix else 'no significant difference'}"}, unfixed.printed
-    hosted.write(shape.mended)
-    hosted.commit("The fix")
-    fixed = hosted.pull({"README.md": "The desk.\n"}, strict=True)
-    assert fixed.exit == after_it, fixed.printed
-
-
-def in_a_block(summary: str) -> str:
-    """What the summary shows as one fenced block, and nothing beside it."""
-    lines = summary.splitlines()
-    assert lines[0] == lines[-1] == "```" and "```" not in lines[1:-1], summary
-    return "\n".join(lines[1:-1]) + "\n"
-
-
-def test_the_summary_of_the_run_says_which_finding_got_worse_and_the_exit_code_stays(tmp_path: Path) -> None:
-    """A red pull request, a green one, and one Break refuses: each one's summary is what Break printed, whole, and
-    the step ends as Break did."""
-    shape = SHAPES["one file, reached by at"]
-    hosted = Hosted(tmp_path, shape)
-    hosted.write(shape.mended)
-    hosted.commit("The fix")
-
-    red = hosted.pull(shape.broken)
-    assert red.exit == 4, red.printed
-    shown = in_a_block(red.summary)
-    assert re.search(r"^  1  tool:lookup_order#1=error  fails more  0\.000 before · 1\.000 now$", shown, re.MULTILINE), shown
-    assert red.printed.endswith(shown), red.printed
-
-    green = hosted.pull({"README.md": "The desk.\n"})
-    assert green.exit == 0, green.printed
-    assert green.printed.endswith(in_a_block(green.summary))
-
-    refused = hosted.pull({"cases.jsonl": CASES + '{"id": "order-1", "input": "1"}\n'})
-    assert refused.exit == 1, refused.printed
-    assert in_a_block(refused.summary).startswith("error: "), refused.summary
-
-
-def test_the_old_agent_is_the_one_the_pull_request_was_tested_against(tmp_path: Path) -> None:
-    """Main moves on between the merge GitHub tests and the job: the fix is taken out of main itself. The pull request
-    changes nothing and is still compared with the main it was merged into."""
-    shape = SHAPES["one file, reached by at"]
-    hosted = Hosted(tmp_path, shape)
-    hosted.write(shape.mended)
-    hosted.commit("The fix")
-
-    def undone() -> None:
-        hosted.write(shape.broken)
-        hosted.commit("The fix taken out of main")
-
-    job = hosted.pull({"README.md": "The desk.\n"}, meanwhile=undone)
-    assert job.exit == 0, job.printed
-    assert {numbers for _, numbers in said(job)} == {"0.000 before · 0.000 now"}, job.printed
-    assert (job.folder / "before" / "agent.py").read_text(encoding="utf-8") == shape.mended["agent.py"]
-
-
-def test_a_pull_request_whose_agent_is_not_on_main_is_refused(tmp_path: Path) -> None:
-    """The agent's module moved: there is no agent of that name before the pull request, and the job says so, red. It
-    is never compared with itself."""
-    shape = SHAPES["one file, reached by at"]
-    hosted = Hosted(tmp_path, shape)
-    moved = {"desk.py": shape.broken["agent.py"], **_settings("desk:desk", "desk:lookup_order")}
-    job = hosted.pull(moved)
-    assert job.exit == 1, job.printed
-    assert 'the target "agent_before:agent" could not be loaded' in job.printed, job.printed
-    assert not said(job)
-
-
-def test_an_agent_installed_as_a_copy_is_refused_and_not_compared_with_itself(tmp_path: Path) -> None:
-    """A package installed without `-e` is loaded from where it was installed, on both sides alike unless the old one
-    is taken from `before/`: the step takes it from there."""
-    shape = SHAPES["a package, reached by at"]
-    hosted = Hosted(tmp_path, shape)
-    hosted.write(shape.mended)
-    hosted.commit("The fix")
-    installed = tmp_path / "installed"
-    shutil.copytree(hosted.folder / "my_app", installed / "my_app")
-    hosted.pull(shape.broken)
-    runner = hosted.tmp / f"runner-{hosted.jobs}"
-    assert (runner / "before" / "my_app" / "looking.py").read_text(encoding="utf-8") == shape.mended["my_app/looking.py"]
-    loaded = subprocess.run(
-        [sys.executable, "-c", "import sys\nsys.path[:0] = [sys.argv[1]]\nimport my_app.desk\nsys.path[:0] = ['.']\n"
-         "import agent_before\nprint(agent_before.agent.__code__.co_filename)", str(installed)],
-        cwd=runner, env=_env(hosted.home), capture_output=True, text=True, timeout=60)
-    assert loaded.returncode == 0, loaded.stderr
-    assert Path(loaded.stdout.strip()).samefile(runner / "before" / "my_app" / "desk.py")
+    git(tmp_path, "clone", "-q", desk.folder.as_uri(), str(tmp_path / "clone"))
+    clone = Project(folder=tmp_path / "clone", home=desk.home, runs_log=desk.runs_log)
+    ran = cli(clone, *BESIDE)
+    assert ran.exit == CODES["check"], ran
+    assert said(ran) == {("fails more", "0.000 before · 1.000 now")}, ran
+    alone = cli(clone, *CHECK)
+    assert alone.exit == CODES["refused"], alone
