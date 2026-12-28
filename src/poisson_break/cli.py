@@ -1600,9 +1600,10 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
         # not a search that found nothing: the cases it could have run on failed without a change
         others = ("" if len(summary.set_aside) == len(summary.per_case) else
                   ", and no other case had anything to change")
+        uncounted = _not_failures(ended_failed) if ended_failed else ""
         sentence = (f"the agent failed {look.fmt_count(summary.failed)} of "
-                    f"{_n(summary.runs, 'run')}{money} with nothing changed{others}, so there was "
-                    "nothing to compare")
+                    f"{_n(summary.runs, 'run')}{money} with nothing changed{uncounted}{others}, "
+                    "so there was nothing to compare")
         nexts = (_ours(call.prog, "doctor", "--run"),)
     return look.Result("nothing found", sentence, detail=tuple(detail), nexts=nexts,
                        schema=_schema("hunt"), data=data)
