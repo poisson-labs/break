@@ -2103,9 +2103,11 @@ def _replay(call: _Call) -> int:
             check_cases(hunt, finding.cases)
         except NotAsMade as wrong:
             raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "hunt"),)) from None
-        look.note("this folder holds none of the hunt's runs, so this is "
-                  + ("the finding's first case" if args.case is None else f"case {args.case}")
-                  + " on its first seed")
+        flagged = any(case in finding.cases for case in finding.flagged)
+        which = (f"case {args.case}" if args.case is not None else
+                 "the first case Trace flagged," if flagged else "the finding's first case")
+        look.note(f"this folder holds none of the hunt's runs, so this is {which} on its first "
+                  "seed")
     look.note(REAL)
     try:
         done = replay(hunt, finding, case=args.case)

@@ -1074,7 +1074,7 @@ first failed run, so an agent that decides by its seed fails the same way; `case
 case, on the seed of its first run. Where the hunt's folder holds none of the arm's runs, as a fresh
 clone of `hunt.json` and `findings/` does not, it takes the first case Trace flagged, which is the first of
 the finding's `flagged`, or the first of its `cases` where that is empty. The seed is that of the case's
-first run in the arm, worked out from `hunt.json`. The command says in a note that it has none of the runs.
+first run in the arm, worked out from `hunt.json`. The command says in a note which case that is.
 There `replay` counts as a failure all that `recheck --fixed` does, from Python too, and refuses where a
 case of the finding is no longer in the case file. It hands back the outcome, the kind and every call in order
 with the change applied to it, and one line of error (`Replayed.error`): for a run that was not

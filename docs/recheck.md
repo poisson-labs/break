@@ -253,8 +253,8 @@ break-runs/*/*
 ```
 
 `replay` works in a clone with these files too. It takes the first case Trace flagged in the finding, or
-the finding's first case where Trace flagged none; `--case ID` names another. A `recheck` with neither
-`--fixed` nor `--old` also needs each finding's reference run, the folders
+the finding's first case where Trace flagged none, and a note says which; `--case ID` names another. A
+`recheck` with neither `--fixed` nor `--old` also needs each finding's reference run, the folders
 `break-runs/<hunt>/store/<hunt>-reference-<n>`.
 
 **Read what they hold before you commit them.** Neither file holds a case's input, a reply or what a

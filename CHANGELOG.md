@@ -25,7 +25,7 @@
 - **`replay` works in a fresh clone.** It needed the hunt's stored runs, which are not committed, so the
   command a red build names could not be run by the person who read it. With `hunt.json` and `findings/`
   alone it runs the first case Trace flagged, or the finding's first case where Trace flagged none, on that
-  case's first seed, and a note says that the runs are not there. In the folder that hunted nothing moved.
+  case's first seed, and a note says which. In the folder that hunted nothing moved.
 
 ### The docs
 

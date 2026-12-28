@@ -144,7 +144,7 @@ picks another of the finding's cases.
 
 In a clone that has the hunt's `hunt.json` and `findings/` and none of its runs, `replay` works too. No
 failed run is there to pick by, so it takes the first case Trace flagged, or the finding's first case where
-Trace flagged none, on the seed of that case's first run. A note says that the runs are not there.
+Trace flagged none, on the seed of that case's first run. A note says which of the two it is.
 
 ## The file
 

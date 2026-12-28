@@ -2,6 +2,7 @@
 
 - What fails the run is the same whichever way the hunt was opened, from Python or by the command: what `recheck --fixed`
   counts.
+- The note on the runs that are not there names the case, where one was asked for.
 - A folder that is there and holds nothing of a run, as one kept for a `.gitkeep`, is no stored run. One that holds a part
   of a run is damaged, and refused.
 """
@@ -69,6 +70,13 @@ def test_from_python_in_the_folder_that_hunted_it_goes_by_the_settings(one: Proj
         assert from_python(one)[0].startswith("ok None ")
     finally:
         put(one, "desk.py", before)
+
+
+def test_the_note_names_the_case_that_was_asked_for(clone: Project) -> None:
+    for case in ("c4821", "c4822", "c4823"):
+        ran = cli(clone, "replay", "1", "--case", case)
+        assert ran.out.startswith(f"failed  finding 1 on case {case}"), ran
+        assert said_notes(ran) == [f"{NOTE}, so this is case {case} on its first seed"], ran
 
 
 ARM = "break-runs/desk-1/store/desk-1-confirm-1"

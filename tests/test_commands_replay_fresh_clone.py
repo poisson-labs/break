@@ -28,7 +28,8 @@ from tests.fixed_support import (
     ALWAYS, CASES, FALLS_OVER, FIXED, agent, at, checkout, everywhere, gate, hunted, kept, numbered, orders, put, said_notes, swap,
     tool_file)
 
-NOTE = "this folder holds none of the hunt's runs, so this is the finding's first case on its first seed"
+NOTE = "this folder holds none of the hunt's runs, so this is the first case Trace flagged, on its first seed"
+NONE_FLAGGED = "this folder holds none of the hunt's runs, so this is the finding's first case on its first seed"
 
 
 @pytest.fixture(scope="module")
@@ -91,7 +92,7 @@ def test_a_finding_with_no_case_flagged(made: Project, tmp_path: Path) -> None:
     file.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert held(clone, 1)["flagged"] == []
     doc, said = replayed(clone, "1")
-    assert (doc["case"], doc["seed"]) == ("c4821", seeds(made, 1)["c4821"][0]) and said == [NOTE], doc
+    assert (doc["case"], doc["seed"]) == ("c4821", seeds(made, 1)["c4821"][0]) and said == [NONE_FLAGGED], doc
 
 
 def test_with_the_fix_in_it_does_not_fail(made: Project, tmp_path: Path) -> None:
