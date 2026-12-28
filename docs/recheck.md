@@ -19,10 +19,10 @@ made to fail:
 
 ```text
 confirmed  3 of 3 candidates fail more than the control (0.000)
-     condition                         verdict    numbers
-  1  tool:lookup_order#1=error         confirmed  1.000   +1.000
-  2  tool:lookup_order#1=timeout       confirmed  1.000   +1.000
-  3  tool:lookup_order#1=rate_limited  confirmed  1.000   +1.000
+     condition                         verdict    rate   difference
+  1  tool:lookup_order#1=error         confirmed  1.000  +1.000
+  2  tool:lookup_order#1=timeout       confirmed  1.000  +1.000
+  3  tool:lookup_order#1=rate_limited  confirmed  1.000  +1.000
   wrote      break-runs/order-desk-1/findings/1.toml, 2.toml, 3.toml
   reference  54 runs
 next: poisson-break findings 1
@@ -54,7 +54,7 @@ plan  recheck 3 findings on the agent as it is now
   estimate  54 runs, about 0 s; no prices, so no dollars, from the control stage's 0 s a run
 note: Break calls your tools for real: run it against a test environment, never against anything that matters
 rechecked  3 of 3 findings now fail less
-     condition                         verdict     numbers
+     condition                         verdict     rate
   1  tool:lookup_order#1=error         fails less  1.000 before · 0.000 now
   2  tool:lookup_order#1=timeout       fails less  1.000 before · 0.000 now
   3  tool:lookup_order#1=rate_limited  fails less  1.000 before · 0.000 now
@@ -74,7 +74,7 @@ under `next`.
 
 The plan comes first, as it does before anything that spends runs. Each finding is run over the
 cases and repeats of its reference run, here 6 cases × 3 repeats, 18 runs a finding. Each row
-of the table is one finding: its condition, a phrase under `verdict`, and under `numbers` the
+of the table is one finding: its condition, a phrase under `verdict`, and under `rate` the
 share of runs that failed before and now.
 
 | Phrase | What it means |

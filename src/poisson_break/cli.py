@@ -1775,6 +1775,20 @@ def _more(runs: int) -> str:
     return f"{look.fmt_count(runs)} more {'run' if runs == 1 else 'runs'}"
 
 
+def _two_shares(one: Any) -> tuple[str, str]:
+    """A tested candidate's ``rate`` and ``difference``, under the names ``findings`` gives them:
+    the share of its runs that failed, and how much more that is than the control's, with
+    Trace's interval and the repeats that would decide, where Trace gives them."""
+    difference = ("no difference" if one.difference is None
+                  else look.fmt_rate(one.difference, signed=True))
+    if one.difference is not None and one.lo is not None and one.hi is not None:
+        difference += (f" ({look.fmt_rate(one.lo, signed=True)} to "
+                       f"{look.fmt_rate(one.hi, signed=True)})")
+    if one.verdict == "too small to tell" and one.repeats_needed is not None:
+        difference += f" · {_n(one.repeats_needed, 'repeat')} would decide"
+    return _rate(one.rate), difference
+
+
 def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
                     already: bool = False) -> look.Result:
     """A confirm stage's answer. ``already`` for a stage that was finished before this command,
@@ -1787,17 +1801,7 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
         if one.control_rate is not None:
             control_rate = one.control_rate
         verdict = one.verdict + (f", {one.note}" if one.note else "")
-        if one.verdict == "too small to tell" and one.repeats_needed is not None:
-            numbers = f"{_n(one.repeats_needed, 'repeat')} would decide"
-        elif one.rate is None or one.difference is None:
-            numbers = "no numbers"
-        else:
-            span = ("" if one.lo is None or one.hi is None else
-                    f" ({look.fmt_rate(one.lo, signed=True)} to "
-                    f"{look.fmt_rate(one.hi, signed=True)})")
-            numbers = (f"{look.fmt_rate(one.rate)}   "
-                       f"{look.fmt_rate(one.difference, signed=True)}{span}")
-        table.append((str(one.number), one.condition, verdict, numbers))
+        table.append((str(one.number), one.condition, verdict, *_two_shares(one)))
         listed.append({"number": one.number, "condition": one.condition,
                        "verdict": one.verdict, "note": one.note, "rate": one.rate,
                        "control_rate": one.control_rate, "difference": one.difference,
@@ -1805,7 +1809,7 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
                        "repeats_needed": one.repeats_needed,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
     detail: list[look.Row | look.Line | look.Table] = [
-        look.Table(("", "condition", "verdict", "numbers"), tuple(table))]
+        look.Table(("", "condition", "verdict", "rate", "difference"), tuple(table))]
     folder = Path(settings.output.folder) / hunt.name / "findings"
     if done.findings:
         paths = [f"{folder.as_posix()}/{done.findings[0].number}.toml"]
@@ -2215,7 +2219,7 @@ def _recheck(call: _Call) -> int:
                        "gap_days": None if one.gap_days is None else float(_days(one.gap_days)),
                        "before": one.before, "now": one.now, "trace": one.trace,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
-    detail += [look.Table(("", "condition", "verdict", "numbers"), tuple(table)), *apart]
+    detail += [look.Table(("", "condition", "verdict", "rate"), tuple(table)), *apart]
     short = [one.repeats_needed for one in done
              if one.phrase == "too small to tell" and one.repeats_needed is not None]
     if short:

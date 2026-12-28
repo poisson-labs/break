@@ -114,10 +114,10 @@ plan  confirm 3 candidates against a control
   estimate   126 runs, about 0 s; no prices, so no dollars, from the control stage's 0 s a run
 note: Break calls your tools for real: run it against a test environment, never against anything that matters
 confirmed  3 of 3 candidates fail more than the control (0.000)
-     condition                         verdict    numbers
-  1  tool:lookup_order#1=timeout       confirmed  1.000   +1.000
-  2  tool:lookup_order#1=rate_limited  confirmed  1.000   +1.000
-  3  tool:lookup_order#1=error         confirmed  1.000   +1.000
+     condition                         verdict    rate   difference
+  1  tool:lookup_order#1=timeout       confirmed  1.000  +1.000
+  2  tool:lookup_order#1=rate_limited  confirmed  1.000  +1.000
+  3  tool:lookup_order#1=error         confirmed  1.000  +1.000
   wrote      break-runs/desk-1/findings/1.toml, 2.toml, 3.toml
   reference  54 runs
 next: poisson-break findings 1

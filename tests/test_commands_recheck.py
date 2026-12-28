@@ -135,6 +135,7 @@ def test_the_agent_mended_fails_less_and_the_numbers_are_trace_s(finding: Projec
              "now": written_rate(counted["new"]["failed"] / counted["new"]["runs"])}
     no_two_alike(shown)
     assert line_of(ran) == f"  1  {on('error')}  fails less  {shown['before']} before · {shown['now']} now"
+    assert ["condition", "verdict", "rate"] in [line.split() for line in results(ran.out)[-1]], ran
 
 
 def test_with_check_the_agent_mended_exits_0(finding: Project) -> None:

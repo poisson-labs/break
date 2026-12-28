@@ -49,10 +49,10 @@ next: poisson-break confirm
 
 ```text
 confirmed  3 of 3 candidates fail more than the control (0.000)
-     condition                         verdict    numbers
-  1  tool:lookup_order#1=timeout       confirmed  1.000   +1.000
-  2  tool:lookup_order#1=rate_limited  confirmed  1.000   +1.000
-  3  tool:lookup_order#1=error         confirmed  1.000   +1.000
+     condition                         verdict    rate   difference
+  1  tool:lookup_order#1=timeout       confirmed  1.000  +1.000
+  2  tool:lookup_order#1=rate_limited  confirmed  1.000  +1.000
+  3  tool:lookup_order#1=error         confirmed  1.000  +1.000
   wrote      break-runs/desk-1/findings/1.toml, 2.toml, 3.toml
   reference  54 runs
 next: poisson-break findings 1
@@ -83,7 +83,7 @@ cd ..
 
 ```text
 rechecked  3 of 3 findings now fail less
-     condition                         verdict     numbers
+     condition                         verdict     rate
   1  tool:lookup_order#1=error         fails less  1.000 before · 0.000 now
   2  tool:lookup_order#1=timeout       fails less  1.000 before · 0.000 now
   3  tool:lookup_order#1=rate_limited  fails less  1.000 before · 0.000 now
@@ -124,8 +124,8 @@ next: poisson-break confirm
 
 ```text
 confirmed  1 of 1 candidate fails more than the control (0.000)
-     condition                       verdict    numbers
-  1  tool:issue_refund#1=lost_reply  confirmed  1.000   +1.000
+     condition                       verdict    rate   difference
+  1  tool:issue_refund#1=lost_reply  confirmed  1.000  +1.000
   wrote      break-runs/refund-desk-1/findings/1.toml
   reference  18 runs
 next: poisson-break findings 1
@@ -225,8 +225,8 @@ next: poisson-break confirm
 
 ```text
 confirmed  1 of 1 candidate fails more than the control (0.000)
-     condition                       verdict    numbers
-  1  tool:lookup_order#1=error_page  confirmed  1.000   +1.000
+     condition                       verdict    rate   difference
+  1  tool:lookup_order#1=error_page  confirmed  1.000  +1.000
   wrote      break-runs/order-desk-1/findings/1.toml
   reference  18 runs
 next: poisson-break findings 1
