@@ -259,7 +259,8 @@ case with when nothing is wrong. The screen names the three most common, and `--
 A hunt stopped partway has the row and the key too, for the runs it holds. `rate` has them for
 `failed` alone, since it has no control to tell another word by, and its first line says how many
 runs ended so before it gives its number. A stopped rate, which gives no number, has neither.
-`doctor --run` has them where its one run ended as `failed`. `recheck` has them for `failed` alone,
+`doctor --run` and `replay` have them where their one run ended as `failed`, and the first line of
+`replay` says it after `did not fail`. `recheck` has them for `failed` alone,
 over the runs it made on the agent as it is now, and its first line says how many of those ended so.
 Reference runs, and runs of the agent `--old` names, are not among them. A reference run keeps the
 outcome it was stored with, so where some ended so too the row asks for a new hunt with the agent as it
@@ -1064,7 +1065,9 @@ under `--json`. An error's message can hold what the agent read, so Break writes
 command says of each call whether the real tool ran: `yes`, `no`, or `no, its
 stand-in did` for a tool with a `stand_in`, which is never called itself. Under `--json` each of the
 `calls` has `real_ran`, true when the tool or its stand-in ran, and `stand_in_ran`, true when it was the
-stand-in.
+stand-in. `Replayed.reported` is the outcome your agent itself reported. Where it is `failed` and the
+settings do not list that word, the run did not fail by them, and the first line, an `outcomes` row and
+`outcomes_counted_ok` under `--json` say so.
 
 **Recheck.** After the agent is changed, open the hunt again on it and call `recheck`. Each
 finding's condition is run over the cases and repeats of its reference arm, in the arm

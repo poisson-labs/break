@@ -42,6 +42,10 @@
   not called new. Under `--json` it is `outcomes_counted_ok`, there only when there is one, and from
   Python `ended_failed_before` and `ended_failed_now` on a `Rechecked`. No phrase and no exit code moved,
   under `--check` too: it goes by what the settings call a failure (#155).
+- **`replay` says so of a run your agent ended as `failed`,** where it said only `did not fail`. The first
+  line goes on `: the run ended "failed", which is counted as no failure`, and an `outcomes` row has the
+  line to set. The verdict word and `outcome` are what they were. Under `--json` it is
+  `outcomes_counted_ok`, there only when there is one, and from Python `reported` on a `Replayed` (#155).
 - **`confirm` names its two numbers** `rate` and `difference`, as `findings` does, where one column
   headed `numbers` held both. A candidate too small to tell shows its rate beside the repeats that would
   decide, where it had only the repeats. `recheck` heads its shares before and now `rate`.

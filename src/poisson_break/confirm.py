@@ -335,6 +335,10 @@ class Replayed:
     out. For a run that crashed, what the agent raised: the error's type, its message, and the
     file and line of the agent's own code, which no stored row carries. ``None`` for any other
     run."""
+    reported: str | None = None
+    """The outcome the agent itself reported, or ``None`` where it reported none. ``failed`` beside
+    an ``outcome`` of ``ok`` is a run the agent ended so and that was counted as no failure, since
+    ``[fails] outcomes`` does not list the word."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1658,7 +1662,7 @@ def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Re
     seed = pool[0].seed
     ran, calls, error = _run_unstored(hunt, found.arm, chosen, found.condition, seed=seed)
     return Replayed(finding=found.number, case=chosen, seed=seed, outcome=ran.outcome,
-                    kind=ran.kind, calls=calls, error=error)
+                    kind=ran.kind, calls=calls, error=error, reported=ran.reported)
 
 
 # ---------------------------------------------------------------------------

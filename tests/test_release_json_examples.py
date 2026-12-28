@@ -45,7 +45,7 @@ DOCUMENTS: dict[str, set[str]] = {
                                        "reference_runs", "already_finished"} | STOP,
     "poisson_break.findings-result/1": {"hunt", "findings", "control", "finding"},
     "poisson_break.replay-result/1": {"hunt", "finding", "case", "seed", "outcome", "kind", "error",
-                                      "calls"},
+                                      "calls", "outcomes_counted_ok"},
     "poisson_break.recheck-result/1": {"hunt", "findings", "old", "check", "strict", "passed",
                                        "outcomes_counted_ok"} | STOP,
     "poisson_break.catalog-result/1": {"changes"},

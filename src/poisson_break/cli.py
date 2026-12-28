@@ -2071,6 +2071,11 @@ def _replay(call: _Call) -> int:
         look.Table(("", "tool", "call", "change", "real tool ran"), rows)]
     if done.error is not None:
         detail.append(look.Row("error", done.error))
+    if done.outcome == "ok" and done.reported == "failed":
+        named = ((done.reported, 1),)
+        sentence += f': the run ended "{done.reported}", which is counted as no failure'
+        detail.append(_counted_ok(settings, named, 1, then="replay it again"))
+        data.update(_counted_ok_data(named))
     look.show(look.Result("failed" if done.outcome == "failed" else "did not fail", sentence,
                           detail=tuple(detail), schema=_schema("replay"), data=data))
     return EXIT_DONE
