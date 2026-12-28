@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.10
+## 0.3.10 (2026-12-28)
 
 ### What the commands say
 
