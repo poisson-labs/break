@@ -497,8 +497,9 @@ while the agent loaded, each get one `note:`, and `doctor` is still `ready`.
 `doctor --run` makes one run of the first case with nothing changed, and `run` under `--json` holds
 its `case`, `outcome` and `kind`, or `null` where no run was made. An agent that crashes in it is
 `not ready`, exit 4: the `error` row, and `error` in `run`, say what it raised, with the file and line
-of your own code, as `replay` does. An agent that fails the case in any other way is `ready`, since a
-hunt on it can still find what makes it fail more, and the first line says that it failed. A run that
+of your own code, as `replay` does. With `crashed` left out of `[fails] checks` a crash is no failure
+here either, and the agent is `ready`. An agent that fails the case in any other way is `ready`, since
+a hunt on it can still find what makes it fail more, and the first line says that it failed. A run that
 could not be counted has the same `error`, with why. The text of an error is shown and kept in no
 file.
 

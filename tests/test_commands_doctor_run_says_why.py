@@ -122,6 +122,13 @@ def test_a_run_that_passed_says_so_and_no_more(tmp_path: Path, ends: str) -> Non
     assert verdict(ran) == ("ready", LOADS) and said["run"] == "k1: ok" and not {"error", "outcomes"} & set(said), ran
 
 
+def test_a_crash_that_the_settings_do_not_count_leaves_the_agent_ready(tmp_path: Path) -> None:
+    """As a hunt counts it: the settings say which checks fail a run."""
+    ran = once(desk(tmp_path, does="crash", fails={"checks": ["hung", "wrong"]}))
+    assert verdict(ran) == ("ready", LOADS) and rows(ran, "ready")["run"] == "k1: ok", ran
+    assert nexts(ran) == ["poisson-break hunt"]
+
+
 def test_a_run_that_could_not_be_counted_says_why(tmp_path: Path) -> None:
     proj = desk(tmp_path, fails={"own": "agent:check"})
     ran = once(proj)
