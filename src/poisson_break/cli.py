@@ -2512,7 +2512,7 @@ def _doctor(call: _Call) -> int:
             look.note(REAL)
             return problem(f"{settings.target.entry} crashed on its first case, {row.case}, with "
                            "nothing changed", (_ours(call.prog, "doctor", "--run"),), error,
-                           run=made)
+                           **{**data, "run": made})
         if row.outcome == "failed":
             sentence += f", and failed its first case, {row.case}, with nothing changed"
         said = f"{row.case}: {row.outcome}" + (f" ({row.kind})" if row.kind else "")

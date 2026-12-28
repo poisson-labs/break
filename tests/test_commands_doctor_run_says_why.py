@@ -1,12 +1,14 @@
 """`doctor --run` calls no agent ready that crashed on its own first case, and says how a run that failed went.
 
 - A crash is `not ready`, exit 4, with what the agent raised and where as `replay` shows it, in an `error` row and in the
-  document's `run`. The command under it is `doctor --run` again, and never `hunt`.
+  document's `run`. The command under it is `doctor --run` again, and never `hunt`. The document keeps what it says of the
+  agent when it is ready: `target`, `kind`, `tools`, `cases` and `reached`.
 - What was raised is in no file.
 - A run that failed in another way is said to have failed in the first line, and the agent is still ready.
 - A run the agent ended as "failed", which `[fails] outcomes` does not list, has the row `hunt` has for it.
 - A run that could not be counted says why.
-- Every document of a `not ready` has `run`, null where no run was made.
+- Every document of a `not ready` has `run`, null where there is no run to tell of: none was made, or the one made met a tool
+  that `break.toml` does not list, which `unclassed` names.
 """
 
 from __future__ import annotations
@@ -78,6 +80,24 @@ def test_an_agent_that_crashes_on_its_first_case_is_not_ready_and_says_what_it_r
     assert document["run"] == {"case": "k1", "outcome": "failed", "kind": "crashed", "error": RAISED}
     assert (document["key"], document["line"], document["unclassed"]) == (None, None, [])
     assert RAISED in " ".join(strip(once(proj, code="check", streams=TERMINALS).out).split())
+
+
+def test_a_crash_keeps_what_the_document_says_of_the_agent(tmp_path: Path) -> None:
+    crashed = json_document(once(desk(tmp_path / "crashed", does="crash"), "--json", code="check"))
+    ready = json_document(once(desk(tmp_path / "ready"), "--json"))
+    keys = ("target", "kind", "tools", "cases", "reached", "settings", "trace")
+    assert {key: crashed.get(key) for key in keys} == {key: ready[key] for key in keys}
+    assert crashed["tools"] == ["look_up"] and crashed["cases"] == 2 and crashed["reached"][0]["tool"] == "look_up"
+    assert set(crashed) - set(ready) == {"key", "line", "unclassed"} and set(ready) <= set(crashed)
+
+
+def test_a_run_that_met_a_tool_the_file_does_not_list_has_no_run_to_tell_of(tmp_path: Path) -> None:
+    proj = desk(tmp_path)
+    (proj.folder / "agent.py").write_text(AGENT.replace("def desk(", "ring = wrap('ring', print)\n\n\ndef desk(").replace(
+        '    look_up(cfg["id"])', '    look_up(cfg["id"])\n    Path("ran").touch()\n    ring()').replace(
+        "from poisson_prove", "from pathlib import Path\n\nfrom poisson_break.apply import wrap\nfrom poisson_prove"), encoding="utf-8")
+    document = json_document(once(proj, "--json", code="check"))
+    assert (document["unclassed"], document["run"]) == (["ring"], None) and (proj.folder / "ran").exists(), document
 
 
 def test_what_it_raised_is_in_no_file(tmp_path: Path) -> None:

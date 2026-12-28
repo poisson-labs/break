@@ -503,7 +503,9 @@ something Break cannot replace also holds, and a tool with no `at` and no `wrap`
 while the agent loaded, each get one `note:`, and `doctor` is still `ready`.
 
 `doctor --run` makes one run of the first case with nothing changed, and `run` under `--json` holds
-its `case`, `outcome` and `kind`, or `null` where no run was made. An agent that crashes in it is
+its `case`, `outcome` and `kind`. It is `null` where there is no run to tell of: none was made, or the
+one made met a tool that `break.toml` does not list, which stops it partway, and `unclassed` names the
+tool. The agent may have called other tools by then. An agent that crashes in the run is
 `not ready`, exit 4: the `error` row, and `error` in `run`, say what it raised, with the file and line
 of your own code, as `replay` does. With `crashed` left out of `[fails] checks` a crash is no failure
 here either, and the agent is `ready`. An agent that fails the case in any other way is `ready`, since
