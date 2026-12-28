@@ -33,7 +33,22 @@
   do on the first day, when nothing is fixed yet, and what it does not see. The part that kept a copy of
   the old agent for `--old` in CI is gone; `--old` itself works as it did.
 
-## 0.3.10
+## 0.3.10 (2026-12-28)
+
+Break says when runs your agent ended as `failed` were not counted as failures: in `hunt`, `rate`,
+`doctor --run`, `confirm`, `recheck` and `replay`, each of which read as good news about an agent
+that was failing. `replay` shows what a crash raised, and says when a tool's stand-in ran and the
+tool did not. Hunts and rates made by 0.3.9, 0.3.8 and 0.3.7 are taken up as before, and 0.3.9 and
+0.3.8 open a hunt this version has run in.
+
+### Coming from 0.3.9
+
+- **One exit code moved:** `doctor --run` exits 4, `not ready`, for an agent that crashes on its own
+  first case. It exited 0, `ready`.
+- **Under `--json` no key is gone and none means something else.** New ones are
+  `outcomes_counted_ok`, there only when there is one, `stand_in_ran` on each call of `replay`, and
+  `run` in every `not ready` document of `doctor`. `error` of a `replay` was null for a crash, and
+  now holds what the agent raised.
 
 ### What the commands say
 
