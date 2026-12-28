@@ -26,7 +26,8 @@ next: poisson-break findings 1
 
 Each row is one candidate with Trace's verdict on it. `rate` is the share of runs that failed under the
 condition, and `difference` how much more that is than the control's share, with Trace's interval in
-brackets where it gives one. The control's own share is in the first line, in brackets.
+brackets where it gives one. For a candidate too small to tell, the repeats that would decide stand in
+its place, where Trace gives a count. The control's own share is in the first line, in brackets.
 
 A candidate gets one of three verdicts. `confirmed` means Trace found the two shares different,
 the candidate's higher, and the result held after the correction for testing several candidates

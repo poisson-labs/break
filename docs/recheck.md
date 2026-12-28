@@ -63,8 +63,9 @@ outcomes` does not list that word. In the example such a change gives `3 of 3 fi
 54 of 54 new runs that ended "failed" not counted as failures`, and an `outcomes` row under the table has
 the line to set in `break.toml`. Set it and `recheck` again: those runs then count as failures. Where
 reference runs ended as `failed` too, the row says so and asks for a new hunt with the agent as it was
-before the fix, since a reference run keeps the count it was made with. `--check` goes by the settings as
-they are, so it passes such an agent until the line is set.
+before the fix, since a reference run keeps the count it was made with. `--check` fails where a
+finding fails more than it did, by the settings as they are. So it passes such an agent while the word is
+not listed, and with the word listed it still passes where the reference runs failed as often.
 
 The `next:` line is the `poisson-trace fix-check` command for one finding's whole report: one that
 fails more, else one that still fails, else one too small to tell. Both runs have the finding's number in

@@ -123,7 +123,7 @@ from poisson_break.changes import (
     InstrumentError,
     NeedsAdapter,
     _kind_of,
-    _text_of,
+    _text_outside,
     marker,
     parse,
     pieces,
@@ -132,7 +132,7 @@ from poisson_break.changes import check_capabilities as _check_capabilities
 from poisson_break.changes import check_registered as _check_registered
 from poisson_break.changes import name as _name_of
 from poisson_break.checks import _check as _load_check
-from poisson_break.checks import judge, signals, watch
+from poisson_break.checks import _word, judge, signals, watch
 from poisson_break.distribution import MixError
 from poisson_break.interfaces import TARGET_INTERFACE_VERSION, Capabilities, Target
 from poisson_break.search import Allowed, _outside
@@ -364,7 +364,7 @@ def _async_refusal(what: str, fn: object) -> str:
 
 
 def _one_line(wrong: BaseException) -> str:
-    text = " ".join(str(wrong).split())
+    text = _text_outside(wrong)
     return f"{type(wrong).__name__}: {text}" if text else type(wrong).__name__
 
 
@@ -510,7 +510,8 @@ class RolloutTarget:
     ``reached`` says how each tool is reached, one ``Reached`` a tool, as ``load_target`` found
     it when it loaded the agent; a target made by hand has none. It is this way in's own, and no
     part of what a way in must give. So is the import path ``load_target`` loaded it by, which
-    each run's record names; a target made by hand has none, whatever the settings say."""
+    each run's record names; a target made by hand has none, whatever the settings say. So is the
+    folder it was loaded or made in, which a crash names the agent's files from."""
 
     kind = "rollout"
     framework_versions: Sequence[str] = ()
@@ -534,6 +535,7 @@ class RolloutTarget:
         self._fn = fn
         self._tools = names
         self._loaded_by: str | None = None
+        self._loaded_in = _here()
         self.reached: tuple[Reached, ...] = tuple(reached)
 
     def tools(self) -> list[ToolInfo]:
@@ -610,6 +612,7 @@ def load_target(settings: Settings) -> Target:
         raise HuntError(f'target.entry is "{entry}", and a rollout target is named by its '
                         "import path, written module:name")
     module_name, _, attribute = entry.partition(":")
+    here = _here()  # the module may leave this folder as it is imported
     try:
         found: Any = importlib.import_module(module_name)
         for part in attribute.split("."):
@@ -628,6 +631,7 @@ def load_target(settings: Settings) -> Target:
     reached = _how_reached(settings.tools)
     made = RolloutTarget(found, tools=[tool.name for tool in settings.tools], reached=reached)
     made._loaded_by = entry
+    made._loaded_in = here
     return made
 
 
@@ -1993,16 +1997,58 @@ class _Ran:
     crash: str | None = None
 
 
-def _own_line(wrong: BaseException, entry: str) -> str | None:
+def _here() -> Path | None:
+    """The current folder, or ``None`` where it is gone."""
+    with contextlib.suppress(OSError):
+        return Path.cwd()
+    return None
+
+
+def _errors_in(wrong: BaseException) -> Iterator[BaseException]:
+    """Every error of a group, in the order their lines are looked at: the first one in it, the
+    groups round that from the inside out, then the others and what each of them came from. For
+    an error that is no group, itself and what it came from."""
+    found = [wrong]
+    while isinstance(found[-1], BaseExceptionGroup):
+        found.append(found[-1].exceptions[0])
+    found.reverse()
+    seen = {id(one) for one in found}
+    for one in found:  # it grows as it is read
+        yield one
+        inside = one.exceptions if isinstance(one, BaseExceptionGroup) else ()
+        for more in (*inside, one.__cause__, one.__context__):
+            if more is not None and id(more) not in seen:
+                seen.add(id(more))
+                found.append(more)
+
+
+def _own_line(wrong: BaseException, entry: str, here: Path | None) -> str | None:
     """The file and line of the agent's own code an error came through last: the innermost frame
     that is not Break's, the standard library's or an installed package's, unless the package is
-    the one ``entry`` names. Where no frame is the agent's own, the innermost that is not
-    Break's. A file under the current folder is named from there."""
-    package = entry.partition(":")[0].partition(".")[0]
+    the one ``entry`` names. For a group, that of the first error in it, else of the group round
+    it. Where no frame of any is the agent's own, the innermost that is not Break's. A file under
+    ``here``, the folder the agent was loaded in, is named from there."""
+    other: tuple[Path, int] | None = None
+    for one in _errors_in(wrong):
+        own, last = _lines_of(one, entry.partition(":")[0].partition(".")[0])
+        if own is not None:
+            return _place(own, here)
+        other = other or last
+    return None if other is None else _place(other, here)
+
+
+def _place(line: tuple[Path, int], here: Path | None) -> str:
+    path, number = line
+    if here is not None and path.is_relative_to(here):
+        path = path.relative_to(here)
+    return f"{path}:{number}"
+
+
+def _lines_of(wrong: BaseException, package: str
+              ) -> tuple[tuple[Path, int] | None, tuple[Path, int] | None]:
+    """The innermost line of one error that is the agent's own, and the innermost that is not
+    Break's, each ``None`` where there is none."""
     library = os.path.dirname(os.__file__) + os.sep
-    here: Path | None = None
-    with contextlib.suppress(OSError):  # the agent may have left a folder that is gone
-        here = Path.cwd()
     own: tuple[Path, int] | None = None
     other: tuple[Path, int] | None = None
     for frame, number in traceback.walk_tb(wrong.__traceback__):
@@ -2016,27 +2062,22 @@ def _own_line(wrong: BaseException, entry: str) -> str | None:
         other = path, number
         if module == package or not installed:
             own = other
-    if (found := own or other) is None:
-        return None
-    path, number = found
-    if here is not None and path.is_relative_to(here):
-        path = path.relative_to(here)
-    return f"{path}:{number}"
+    return own, other
 
 
-def _crash_text(wrong: BaseException, entry: str) -> str:
+def _crash_text(wrong: BaseException, entry: str, here: Path | None) -> str:
     """What escaped the agent, on one line: the error's type, its message, and the file and line
     of the agent's own code it came from; for a group of errors, the first in it as well. The
     message can hold what the agent read, so it is for the screen and is never stored."""
     def said(one: BaseException) -> str:
-        text = _text_of(one)
+        text = _text_outside(one)
         return f"{type(one).__name__}: {text}" if text else type(one).__name__
 
     first = wrong
     while isinstance(first, BaseExceptionGroup):
         first = first.exceptions[0]
     line = said(wrong) if first is wrong else f"{said(wrong)}, the first {said(first)}"
-    where = _own_line(first, entry) or _own_line(wrong, entry)
+    where = _own_line(wrong, entry, here)
     return line if where is None else f"{line} ({where})"
 
 
@@ -2060,6 +2101,7 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
                       capabilities=hunt._capabilities, run_seconds=seconds)
     passed: set[int] = set()
     escaped: list[BaseException] = []
+    here = hunt.target._loaded_in if isinstance(hunt.target, RolloutTarget) else _here()
     try:
         seen: Mapping[str, Any] = session.case(case)
     except InstrumentError as wrong:
@@ -2109,7 +2151,7 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
         selection=cell.selection,
         calls=finished.calls,
         judged_by=verdict.judged_by,
-        target_outcome=finished.outcome if isinstance(finished.outcome, str) else None,
+        target_outcome=_word(finished.outcome),
         agent_version=hunt._agent_version,
         target=_loaded_by(hunt.target),
     )
@@ -2143,7 +2185,7 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
         seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls,
         reported=record.target_outcome, landed=all(one.applied for one in changes)),
         why_not=None if verdict.outcome is not None else verdict.shown or row.error,
-        crash=_crash_text(escaped[0], hunt.settings.target.entry)
+        crash=_crash_text(escaped[0], hunt.settings.target.entry, here)
         if escaped and verdict.kind == "crashed" else None)
 
 

@@ -114,6 +114,7 @@ from poisson_break.changes import (
     ToolError,
     _kind_of,
     _text_of,
+    _text_outside,
     applies,
     check_capabilities,
     parse,
@@ -321,8 +322,8 @@ def _shown(value: object) -> str:
     return _kind_of(value)
 
 
-def _one_line(wrong: BaseException) -> str:
-    text = _text_of(wrong)
+def _one_line(wrong: BaseException, *, read: Callable[[BaseException], str] = _text_of) -> str:
+    text = read(wrong)
     return f"{type(wrong).__name__}: {text}" if text else type(wrong).__name__
 
 
@@ -351,7 +352,7 @@ def _stand_in(tool: str, path: object) -> Callable[..., Any]:
     except BaseException as wrong:
         # A module that exits while it is imported is one that did not load.
         raise ToolRefused(f'the stand-in for "{tool}", "{path}", could not be loaded '
-                          f"({_one_line(wrong)})", tool=tool) from wrong
+                          f"({_one_line(wrong, read=_text_outside)})", tool=tool) from wrong
     if not callable(found):
         raise ToolRefused(f'the stand-in for "{tool}", "{path}", is {_shown(found)}, not '
                           "something that can be called", tool=tool)

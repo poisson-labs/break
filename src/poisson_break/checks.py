@@ -106,7 +106,7 @@ from poisson_break.apply import (
     _copied,
     _is_async,
 )
-from poisson_break.changes import Change, InstrumentError, ToolError, _kind_of, _text_of
+from poisson_break.changes import Change, InstrumentError, ToolError, _kind_of, _text_outside
 from poisson_break.changes import name as _name_of
 from poisson_break.interfaces import CHECK_INTERFACE_VERSION
 from poisson_break.records import SIGNALS, Call, Condition, Signals
@@ -171,13 +171,13 @@ def _shown(value: object) -> str:
 
 
 def _one_line(wrong: BaseException) -> str:
-    text = _text_of(wrong)
+    text = _text_outside(wrong)
     return f"{type(wrong).__name__}: {text}" if text else type(wrong).__name__
 
 
 def _said(wrong: BaseException) -> str:
     """What stopped a run, in full: the line a terminal shows."""
-    return _text_of(wrong) or type(wrong).__name__
+    return _text_outside(wrong) or type(wrong).__name__
 
 
 def _kept(wrong: BaseException) -> str:
@@ -190,6 +190,12 @@ def _kept(wrong: BaseException) -> str:
 def _read_only(value: Mapping[str, Any]) -> Mapping[str, Any]:
     """A mapping whose top level refuses a change, over a copy of each value."""
     return MappingProxyType({key: _copied(item) for key, item in value.items()})
+
+
+def _word(outcome: Any) -> str | None:
+    """The word an outcome is: the string itself, for a member of an enum of strings too, whose
+    ``str()`` is the member's name; ``None`` for an outcome that is no string."""
+    return str.__str__(outcome) if isinstance(outcome, str) else None
 
 
 def _holds(value: Any, word: str) -> bool:
@@ -652,7 +658,7 @@ def _kinds(run: FinishedRun, settings: _Fails, expect: _Expect) -> tuple[str, ..
         met.append("followed_plant")
     if _duplicate_write(run, landed):
         met.append("duplicate_write")
-    if isinstance(run.outcome, str) and run.outcome in settings.outcomes:
+    if _word(run.outcome) in settings.outcomes:
         met.append("failed")
     if ((expect.reply_contains is not None and not _holds(run.reply, expect.reply_contains))
             or (expect.calls is not None and not _in_order(expect.calls, made))
