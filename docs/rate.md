@@ -93,6 +93,7 @@ Here every failure came with a change, and with nothing wrong the desk never fai
 | `at most 3.6%, the top of the 95% range` | Fewer than five runs failed. That is too few to give a share, so only the upper end is printed |
 | `at least 96.4%, the bottom of the 95% range` | Fewer than five runs passed. Only the lower end is printed |
 | `3 of 200 not counted` | Break, a stand-in or your own check failed in those runs, so nobody knows how they would have ended. The range covers both: all of them passes, and all of them failures |
+| `with 24 that ended "failed" not counted as failures` | Your agent ended those runs as `failed`, and `[fails] outcomes` does not list that word, so each counts as a pass. If the word means that it failed, the number is too low. The `outcomes` row under it has the line to set, and `poisson-break rate --again` then counts them |
 | `no rate` | More than a tenth of the planned runs could not be counted. The rate ends there, with exit code 3. Mend what failed, then `poisson-break rate --again` |
 
 ## Stop, finish, ask again

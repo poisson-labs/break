@@ -33,7 +33,7 @@ STOP = {"reason", "arm", "kept", "unclassed"}
 DOCUMENTS: dict[str, set[str]] = {
     "poisson_break.init-result/1": {"file", "kind", "entry", "cases_file", "tools", "install"},
     "poisson_break.doctor-result/1": {"settings", "target", "kind", "tools", "cases", "run", "key",
-                                      "line", "unclassed", "reached", "trace"},
+                                      "line", "unclassed", "reached", "trace", "outcomes_counted_ok"},
     "poisson_break.hunt-plan/1": {"dollars", "target", "kind", "cases", "runs", "control_runs",
                                   "search_runs", "hunt"},
     "poisson_break.confirm-plan/1": {"dollars", "hunt", "candidates", "stage", "repeats", "runs",

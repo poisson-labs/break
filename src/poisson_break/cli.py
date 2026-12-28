@@ -764,7 +764,8 @@ def _stopped(call: _Call, settings: Settings, hunt: Any, stop: Any, verb: str,
                             "kept": int(getattr(stop, "kept", 0)), "unclassed": tools}
     detail: tuple[look.Row, ...] = ()
     if verb == "hunt":
-        detail, data["wrote"] = _hunt_wrote(hunt)
+        detail, held = _hunt_so_far(hunt)
+        data.update(held)
     return look.Stopped(look.Result("stopped", _one_line(stop), detail=detail,
                                     nexts=tuple(nexts), schema=_schema(verb), data=data),
                         code=EXIT_STOPPED)
@@ -780,7 +781,8 @@ def _interrupted(call: _Call, hunt: Any, verb: str, resume: str, *, kept: int,
                             "unclassed": []}
     detail: tuple[look.Row, ...] = ()
     if verb == "hunt":
-        detail, data["wrote"] = _hunt_wrote(hunt)
+        detail, held = _hunt_so_far(hunt)
+        data.update(held)
     return look.Stopped(look.Result("stopped", f"interrupted: kept {_n(kept, 'run')}",
                                     detail=detail, nexts=(resume,), schema=_schema(verb),
                                     data=data),
@@ -803,6 +805,18 @@ def _hunt_wrote(hunt: Any) -> tuple[tuple[look.Row, ...], list[str]]:
     if store:
         text += " and every run in store/"
     return (look.Row("wrote", text),), paths
+
+
+def _hunt_so_far(hunt: Any) -> tuple[tuple[look.Row, ...], dict[str, Any]]:
+    """What a hunt that stopped partway says of the runs it holds: the outcomes counted as no
+    failure that may be one, and what it wrote. A store that cannot be read hides no stop."""
+    wrote_row, wrote = _hunt_wrote(hunt)
+    try:
+        named, runs = hunt.outcomes_counted_ok(), hunt.budget().runs_spent
+    except _refusals():
+        named, runs = (), 0
+    said = (_counted_ok(hunt.settings, named, runs, then="start a new hunt"),) if named else ()
+    return (*said, *wrote_row), {"wrote": wrote, **_counted_ok_data(named)}
 
 
 def _arm_running(order: Sequence[tuple[str, int]], held: Mapping[str, int]) -> str | None:
@@ -1446,9 +1460,11 @@ def _tried(ran_on: Mapping[Condition, set[str]]) -> str:
     return f"{tried}, {', '.join(parts[:-1])} and {parts[-1]}"
 
 
-def _counted_ok(settings: Settings, named: Sequence[tuple[str, int]], runs: int) -> look.Row:
+def _counted_ok(settings: Settings, named: Sequence[tuple[str, int]], runs: int, *,
+                what: str = "hunt", then: str = "hunt again") -> look.Row:
     """The outcomes the agent reported that were counted as no failure and may be one, the most
-    common first, and the line that lists them."""
+    common first, and the line that lists them. ``what`` made the ``runs``, and ``then`` is what
+    counts them once the line is set."""
     shown = named[:_OUTCOMES_SHOWN]
     (first, count), *others = shown
     more = len(named) - len(shown)
@@ -1463,14 +1479,21 @@ def _counted_ok(settings: Settings, named: Sequence[tuple[str, int]], runs: int)
         them = "it" if len(named) == 1 else "them"
         return look.Row("outcomes",
                         f"{ended}, counted as no failure when they were made; {SETTINGS_FILE} "
-                        f"lists {them} now, so a new hunt counts {them}")
+                        f"lists {them} now, so a new {what} counts {them}")
     line = outcomes_line(dict.fromkeys([*listed, *(word for word, _ in shown)]))
     if len(named) == 1:
         said = f"which is counted as no failure; if it is one, set {line} under [fails]"
     else:
         said = ("which are counted as no failure; list each of them that is one, as in "
                 f"{line} under [fails]")
-    return look.Row("outcomes", f"{ended}, {said} in {SETTINGS_FILE} and hunt again")
+    return look.Row("outcomes", f"{ended}, {said} in {SETTINGS_FILE} and {then}")
+
+
+def _counted_ok_data(named: Sequence[tuple[str, int]]) -> dict[str, Any]:
+    """The same outcomes as a result's document holds them: every one, and no key where there is
+    none."""
+    return {"outcomes_counted_ok": [{"outcome": word, "runs": runs} for word, runs in named]
+            } if named else {}
 
 
 def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen: Any,
@@ -1556,8 +1579,7 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     }
     if spent.no_token_count:
         data["no_token_count"] = spent.no_token_count
-    if counted_ok:
-        data["outcomes_counted_ok"] = [{"outcome": word, "runs": runs} for word, runs in counted_ok]
+    data.update(_counted_ok_data(counted_ok))
     if found:
         return look.Result("found", f"{_n(len(found), 'candidate')} in "
                                     f"{_n(spent.runs_spent, 'run')}{money}",
@@ -2361,12 +2383,14 @@ def _doctor(call: _Call) -> int:
     # on every result, ready or not: hunt needs no Trace, so this is a note and never a problem
     trace, trace_note = _trace_note()
 
-    def problem(sentence: str, nexts: Sequence[str], **data: Any) -> int:
+    def problem(sentence: str, nexts: Sequence[str], detail: Sequence[look.Row] = (),
+                **data: Any) -> int:
         # one shape for every problem: each key null or empty where it does not apply
-        held = {"key": None, "line": None, "unclassed": [], **data}
+        held = {"key": None, "line": None, "unclassed": [], "run": None, **data}
         if trace_note is not None:
             look.note(trace_note)
-        look.show(look.Result("not ready", sentence, nexts=tuple(nexts), schema=_schema("doctor"),
+        look.show(look.Result("not ready", sentence, detail=tuple(detail), nexts=tuple(nexts),
+                              schema=_schema("doctor"),
                               data={"settings": SETTINGS_FILE, **held, "trace": trace}))
         return EXIT_CHECK
 
@@ -2413,6 +2437,8 @@ def _doctor(call: _Call) -> int:
                             "kind": settings.target.kind, "tools": tools,
                             "cases": len(cases), "run": None, "reached": reached,
                             "trace": trace}
+    sentence = (f"{settings.target.entry} loads, with {_n(len(tools), 'tool')} and "
+                f"{_n(len(cases), 'case')}")
     if args.run and look.ask("run the first case once, with no change?", False):
         first = cases[0]
         try:
@@ -2421,18 +2447,32 @@ def _doctor(call: _Call) -> int:
             return problem(_one_line(refused),
                            (_classing_line(call, settings, cases, [refused.tool]),),
                            unclassed=[refused.tool])
+        made = {"case": row.case, "outcome": row.outcome, "kind": row.kind}
+        error = [] if row.error is None else [look.Row("error", row.error)]
+        if error:
+            made["error"] = row.error
+        if row.kind == "crashed":
+            # with nothing changed: a hunt would set the case aside, or have none left to search
+            look.note(REAL)
+            return problem(f"{settings.target.entry} crashed on its first case, {row.case}, with "
+                           "nothing changed", (_ours(call.prog, "doctor", "--run"),), error,
+                           run=made)
+        if row.outcome == "failed":
+            sentence += f", and failed its first case, {row.case}, with nothing changed"
         said = f"{row.case}: {row.outcome}" + (f" ({row.kind})" if row.kind else "")
-        detail.append(look.Row("run", said))
-        data["run"] = {"case": row.case, "outcome": row.outcome, "kind": row.kind}
+        detail += [look.Row("run", said), *error]
+        data["run"] = made
+        if row.outcome == "ok" and row.reported == "failed":
+            named = ((row.reported, 1),)
+            detail.append(_counted_ok(settings, named, 1, then="then hunt"))
+            data.update(_counted_ok_data(named))
     look.note(REAL)
-    for sentence in _reached_notes(reached):
-        look.note(sentence)
+    for note in _reached_notes(reached):
+        look.note(note)
     if trace_note is not None:
         look.note(trace_note)
-    look.show(look.Result("ready", f"{settings.target.entry} loads, with "
-                                   f"{_n(len(tools), 'tool')} and {_n(len(cases), 'case')}",
-                          detail=tuple(detail), nexts=(_ours(call.prog, "hunt"),),
-                          schema=_schema("doctor"), data=data))
+    look.show(look.Result("ready", sentence, detail=tuple(detail),
+                          nexts=(_ours(call.prog, "hunt"),), schema=_schema("doctor"), data=data))
     return EXIT_DONE
 
 
@@ -2708,7 +2748,8 @@ def _rate_data(settings: Settings, rate: Any, earlier: list[dict[str, str]],
     money = {} if spent is None else _money_data(settings, spent)
     return {"hunt": rate.name, "number": rate.number, "distribution": _mix_data(rate.mix),
             "state": rate.state, "result": None if rate.result is None else dict(rate.result),
-            "earlier": earlier, "notes": list(notes), **money}
+            "earlier": earlier, "notes": list(notes), **money,
+            **_counted_ok_data(rate.outcomes_counted_ok)}
 
 
 def _show_rate(call: _Call, settings: Settings, rate: Any, tell: Callable[[str], None],
@@ -2749,12 +2790,15 @@ def _rate_rows(rate: Any, settings: Settings) -> tuple[look.Row | look.Line, ...
     if counts["kinds"]:
         rows.append(look.Row("failures", ", ".join(
             f"{kind} {count}" for kind, count in counts["kinds"].items())))
+    made = changed["runs"] + (clean or {"runs": 0})["runs"] + rate.result["not_counted"]
+    if rate.outcomes_counted_ok:
+        rows.append(_counted_ok(settings, rate.outcomes_counted_ok, made, what="rate",
+                                then="ask for a new rate with --again"))
     if rate.result["not_counted"]:
         rows.append(look.Row("not counted", f"{_whole(rate.result['not_counted'], 'run')}: Break, "
                                             "a stand-in or your check failed in them"))
     spent = _rate_spent(settings, rate)
     if spent is not None:
-        made = changed["runs"] + (clean or {"runs": 0})["runs"] + rate.result["not_counted"]
         rows.append(look.Row("spent", _n(made, "run") + _spent_text(settings, spent)))
     if rate.state == "finished":
         rows.append(look.Line("The range is Prove's Wilson interval. It holds for this mix and "
