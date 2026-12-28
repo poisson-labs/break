@@ -137,8 +137,9 @@ def test_each_candidate_s_line_carries_its_number_condition_and_verdict(mixed: t
 
 
 def numbers_of(block: list[str], t: Any) -> str:
-    """The numbers cell of a candidate's line: the line is its number, its condition, its verdict with its note, and
-    then the numbers, and nothing else."""
+    """The rate and the difference of a candidate's line: the line is its number, its condition, its verdict with its
+    note, and then those two, and nothing else."""
+    assert block[1].split() == ["condition", "verdict", "rate", "difference"], block
     said = t.verdict + (f", {t.note}" if t.note else "")
     match = re.fullmatch(rf" +{t.number} +{re.escape(t.condition)} +{re.escape(said)} {{2,}}(\S.*)",
                          line_of(block, t.number))
@@ -161,7 +162,7 @@ def test_the_confirmed_candidate_s_numbers_are_trace_s_as_the_look_prints_them(m
     no_two_alike(shown)
     assert t.lo < t.difference < t.hi
     block = result_of(ran, "confirmed")
-    assert numbers_of(block, t) == (f"{shown['rate']}   {shown['difference']} "
+    assert numbers_of(block, t) == (f"{shown['rate']}  {shown['difference']} "
                                     f"({shown['lo']} to {shown['hi']})"), line_of(block, 1)
     word, sentence = VERDICT_LINE.match(block[0]).groups()  # type: ignore[union-attr]
     assert sentence.endswith(f" ({shown['control rate']})"), sentence
@@ -178,7 +179,7 @@ def test_a_candidate_that_failed_less_prints_each_number_with_its_minus_sign(mix
              "lo": written_difference(t.lo), "hi": written_difference(t.hi)}
     no_two_alike(shown)
     assert all(shown[name].startswith("-") for name in ("difference", "lo", "hi")), shown
-    assert numbers_of(result_of(ran, "confirmed"), t) == (f"{shown['rate']}   {shown['difference']} "
+    assert numbers_of(result_of(ran, "confirmed"), t) == (f"{shown['rate']}  {shown['difference']} "
                                                           f"({shown['lo']} to {shown['hi']})")
 
 
@@ -186,7 +187,17 @@ def test_too_small_to_tell_carries_trace_s_repeats_that_would_decide(mixed: tupl
     proj, ran, done = mixed
     t = done.tested[1]
     assert t.repeats_needed
-    assert holds_number(line_of(result_of(ran, "confirmed"), 2), str(t.repeats_needed))
+    assert numbers_of(result_of(ran, "confirmed"), t) == f"{written_rate(t.rate)}  {t.repeats_needed} repeats would decide"
+
+
+def test_a_candidate_trace_had_nothing_to_compare_for_says_so_under_both_headings() -> None:
+    """No stage that runs reaches it: an arm with no counted run stops the stage first."""
+    from types import SimpleNamespace
+
+    from poisson_break.cli import _two_shares
+
+    none = dict.fromkeys(("rate", "difference", "lo", "hi", "repeats_needed"))
+    assert _two_shares(SimpleNamespace(verdict="nothing to compare", **none)) == ("no rate", "no difference")
 
 
 def test_a_candidate_that_failed_less_is_shown_with_its_note(mixed: tuple[Project, Any, Any]) -> None:

@@ -773,7 +773,7 @@ class CaseView:
 class CallView:
     """One tool call: the ``tool``, its ``call`` number from 1, its ``args``, what the agent
     ``saw``, the ``error`` it was shown instead (a ``kind`` and a ``message``) or ``None``, and
-    whether the real tool ran (``real_ran``)."""
+    whether the real tool, or the stand-in called in its place, ran (``real_ran``)."""
 
     tool: str
     call: int

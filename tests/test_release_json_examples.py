@@ -40,7 +40,7 @@ DOCUMENTS: dict[str, set[str]] = {
                                      "asked_again"},
     "poisson_break.recheck-plan/1": {"dollars", "hunt", "findings", "runs", "old", "recheck"},
     "poisson_break.hunt-result/1": {"hunt", "runs", "dollars", "no_token_count", "control", "search", "candidates",
-                                    "left_out", "not_looked_at", "wrote"} | STOP,
+                                    "left_out", "not_looked_at", "wrote", "outcomes_counted_ok"} | STOP,
     "poisson_break.confirm-result/1": {"hunt", "stage", "candidates", "findings", "wrote",
                                        "reference_runs", "already_finished"} | STOP,
     "poisson_break.findings-result/1": {"hunt", "findings", "control", "finding"},
@@ -60,7 +60,7 @@ ITEMS: dict[tuple[str, str], tuple[set[str], ...]] = {
          "p", "adjusted_p", "repeats_needed", "no_outcome", "left_out"},),
     ("poisson_break.findings-result/1", "findings"): ({"number", "condition", "rate", "difference"},),
     ("poisson_break.findings-result/1", "control"): ({"case", "failed", "runs", "kinds", "set_aside"},),
-    ("poisson_break.replay-result/1", "calls"): ({"tool", "call", "change", "real_ran"},),
+    ("poisson_break.replay-result/1", "calls"): ({"tool", "call", "change", "real_ran", "stand_in_ran"},),
     ("poisson_break.recheck-result/1", "findings"): (
         {"number", "condition", "phrase", "rate_before", "rate_now", "difference", "lo", "hi", "p",
          "adjusted_p", "repeats_needed", "gap_days", "before", "now", "trace", "no_outcome",

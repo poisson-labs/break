@@ -88,6 +88,8 @@ import sys
 import threading
 import time
 import tomllib
+import traceback
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -120,6 +122,7 @@ from poisson_break.changes import (
     InstrumentError,
     NeedsAdapter,
     _kind_of,
+    _text_of,
     marker,
     parse,
     pieces,
@@ -732,6 +735,35 @@ class Hunt:
         counted. It runs nothing and writes nothing."""
         rows = self.rows(arm)
         return bool(rows) and all(row.outcome == _NOT_COUNTED for row in rows)
+
+    def outcomes_counted_ok(self) -> tuple[tuple[str, int], ...]:
+        """Each outcome the agent reported that may be a failure and was counted as none, with how
+        many of the hunt's runs ended so, the most first: over the control, search and shrink
+        stages, where ``[fails] outcomes`` does not list it.
+
+        ``failed`` is one wherever a run ended so. Any other outcome is one where a change
+        brought it: a run under a change ended so, and no run of its case without a change did.
+        An outcome that every counted run without a change ended in is never one: a healthy agent
+        has such an outcome. It runs nothing and writes nothing."""
+        if not self.store.is_dir():
+            return ()
+        with _store(f'the store of the hunt "{self.name}" could not be read'):
+            store = Store(self.store)
+        rows = [row for arm in _BUDGETED for row in _rows_of(self, store, f"{self.name}-{arm}")
+                if row.outcome is not None]
+        plain = [row for row in rows if not row.condition.changes]
+        usual = {row.reported for row in plain}
+        by_case: dict[str, set[str | None]] = {}
+        for row in plain:
+            by_case.setdefault(row.case, set()).add(row.reported)
+        fine = [row for row in rows if row.outcome == "ok" and row.reported is not None]
+        named = {row.reported for row in fine
+                 if row.reported == "failed" or row.reported not in by_case.get(row.case, usual)}
+        if len(usual) == 1:
+            named -= usual
+        counts = Counter(row.reported for row in fine if row.reported in named)
+        return tuple(sorted(((str(word), runs) for word, runs in counts.items()),
+                            key=lambda one: (-one[1], one[0])))
 
 
 def _fails_table(settings: Settings) -> Mapping[str, Any]:
@@ -1399,6 +1431,8 @@ class _Kept:
     tokens: tuple[float | None, float | None]
     came_back: bool
     calls: tuple[records.Call, ...]
+    reported: str | None
+    """The outcome the target reported, or ``None`` where it reported none."""
 
     def row(self, condition: Condition) -> RunRow:
         return RunRow(condition=condition, case=self.case, seed=self.seed,
@@ -1455,6 +1489,7 @@ def _kept_rows(store: Store, run_id: str) -> list[_Kept]:
                 tokens=(_number(spent.get("tokens_in")), _number(spent.get("tokens_out"))),
                 came_back=came_back is True,
                 calls=record.calls,
+                reported=record.target_outcome,
             ))
     return kept
 
@@ -1705,11 +1740,61 @@ class _Cell:
 @dataclass(frozen=True)
 class _Ran:
     """What one run came to: the row to store, what a stage counts of it, and, for a run that
-    was not counted, why in full: the row's line of error with the text the row leaves out."""
+    was not counted, why in full: the row's line of error with the text the row leaves out.
+    ``crash`` is what escaped the agent, for a run made to be shown that crashed; a run that is
+    stored never has it."""
 
     record: EpisodeRecord
     kept: _Kept
     why_not: str | None
+    crash: str | None = None
+
+
+def _own_line(wrong: BaseException, entry: str) -> str | None:
+    """The file and line of the agent's own code an error came through last: the innermost frame
+    that is not Break's, the standard library's or an installed package's, unless the package is
+    the one ``entry`` names. Where no frame is the agent's own, the innermost that is not
+    Break's. A file under the current folder is named from there."""
+    package = entry.partition(":")[0].partition(".")[0]
+    library = os.path.dirname(os.__file__) + os.sep
+    here: Path | None = None
+    with contextlib.suppress(OSError):  # the agent may have left a folder that is gone
+        here = Path.cwd()
+    own: tuple[Path, int] | None = None
+    other: tuple[Path, int] | None = None
+    for frame, number in traceback.walk_tb(wrong.__traceback__):
+        file = frame.f_code.co_filename
+        module = str(frame.f_globals.get("__name__")).partition(".")[0]
+        if file.startswith("<") or module == "poisson_break":
+            continue
+        path = Path(file)
+        installed = (not {"site-packages", "dist-packages"}.isdisjoint(path.parts)
+                     or file.startswith(library))
+        other = path, number
+        if module == package or not installed:
+            own = other
+    if (found := own or other) is None:
+        return None
+    path, number = found
+    if here is not None and path.is_relative_to(here):
+        path = path.relative_to(here)
+    return f"{path}:{number}"
+
+
+def _crash_text(wrong: BaseException, entry: str) -> str:
+    """What escaped the agent, on one line: the error's type, its message, and the file and line
+    of the agent's own code it came from; for a group of errors, the first in it as well. The
+    message can hold what the agent read, so it is for the screen and is never stored."""
+    def said(one: BaseException) -> str:
+        text = _text_of(one)
+        return f"{type(one).__name__}: {text}" if text else type(one).__name__
+
+    first = wrong
+    while isinstance(first, BaseExceptionGroup):
+        first = first.exceptions[0]
+    line = said(wrong) if first is wrong else f"{said(wrong)}, the first {said(first)}"
+    where = _own_line(first, entry) or _own_line(wrong, entry)
+    return line if where is None else f"{line} ({where})"
 
 
 def _passed(change: Change, values: Mapping[str, tuple[Any, ...]]) -> Any:
@@ -1721,15 +1806,17 @@ def _passed(change: Change, values: Mapping[str, tuple[Any, ...]]) -> Any:
 
 
 def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
-              key: tuple[str, int]) -> _Ran | ToolRefused:
+              key: tuple[str, int], show: bool = False) -> _Ran | ToolRefused:
     """Run one cell and decide it. Hands back the row to store, or the refusal of a tool nobody
-    classed, in which case nothing is stored. Ctrl-C passes through."""
+    classed, in which case nothing is stored. With ``show``, for a run that is stored nowhere, a
+    crash's error comes back beside the row, and is in no part of it. Ctrl-C passes through."""
     case = next(one for one in hunt.cases if one.get("id") == cell.case)
     seconds = float(hunt.settings.fails.run_seconds)
     session = Session(cell.condition, seed=seed, tools=hunt._lines,
                       marker=marker(hunt=hunt.name, case=cell.case),
                       capabilities=hunt._capabilities, run_seconds=seconds)
     passed: set[int] = set()
+    escaped: list[BaseException] = []
     try:
         seen: Mapping[str, Any] = session.case(case)
     except InstrumentError as wrong:
@@ -1746,8 +1833,13 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
         limits = Limits(run_seconds=seconds)
 
         def run_agent() -> Any:
-            with _CutOff(seconds):
-                return hunt.target.run(given, session, seed=seed, limits=limits)
+            try:
+                with _CutOff(seconds):
+                    return hunt.target.run(given, session, seed=seed, limits=limits)
+            except BaseException as wrong:
+                if show:
+                    escaped.append(wrong)
+                raise
 
     finished = watch(run_agent, case=seen, session=session, fails=hunt._fails)
     stop = session.stopped
@@ -1805,8 +1897,11 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
     return _Ran(record=row, kept=_Kept(
         key=key, condition=cell.condition, case=cell.case, seed=seed, outcome=verdict.outcome,
         kind=verdict.kind,
-        seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls),
-        why_not=None if verdict.outcome is not None else verdict.shown or row.error)
+        seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls,
+        reported=record.target_outcome),
+        why_not=None if verdict.outcome is not None else verdict.shown or row.error,
+        crash=_crash_text(escaped[0], hunt.settings.target.entry)
+        if escaped and verdict.kind == "crashed" else None)
 
 
 # ---------------------------------------------------------------------------
@@ -2360,8 +2455,9 @@ def _run_unstored(hunt: Hunt, arm: str, case: str, condition: Condition | str, *
     ``condition`` on the case ``case``, on ``seed`` as given and not one a planner drew, through
     the same applier and failure check as a stored run. ``arm`` is the Prove run the replayed
     row was read from, and ``stage`` the stage its record names. Hands back the run as a row,
-    its calls in order, and, for a run that was not counted, why in full: the one line of error a
-    stored row of it would carry, with the text such a row leaves out, else ``None``. A
+    its calls in order, and one line of error or ``None``: for a run that was not counted, why in
+    full, which is the line a stored row of it would carry with the text such a row leaves out;
+    for a run that crashed, what the agent raised and where, which no row carries. A
     condition the way in or a session does not take is refused as a stage refuses it, before the
     run, and a tool nobody classed raises its ``ToolRefused``. This is the confirm module's door
     and ``run_once``'s, and no one else's: nothing here is written to the hunt's file or its
@@ -2375,10 +2471,10 @@ def _run_unstored(hunt: Hunt, arm: str, case: str, condition: Condition | str, *
                  repeat=0, selection=records.Selection(
                      strategy=hunt.settings.search.strategy, probability=1))
     ran = _run_once(hunt, cell, run_id=arm, stage=stage, seed=seed,
-                    key=(config_hash(config), 0))
+                    key=(config_hash(config), 0), show=True)
     if isinstance(ran, ToolRefused):
         raise ran
-    return ran.kept.row(resolved), ran.kept.calls, ran.why_not
+    return ran.kept.row(resolved), ran.kept.calls, ran.why_not or ran.crash
 
 
 _ONCE = "run-once"

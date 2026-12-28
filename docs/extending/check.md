@@ -19,7 +19,7 @@ The run it is given is a read-only view:
 |---|---|
 | `run.case` | the case as the run saw it: `id`, `input`, `turns` |
 | `run.condition` | the condition's `name`, and its `changes` with whether each applied |
-| `run.calls` | every tool call in order: `tool`, `call` (its number for that tool), `args`, `saw` (what the agent got back), `error` (the error it got, if any), `real_ran` |
+| `run.calls` | every tool call in order: `tool`, `call` (its number for that tool), `args`, `saw` (what the agent got back), `error` (the error it got, if any), `real_ran` (whether the tool, or its stand-in, ran) |
 | `run.reply` | the agent's reply |
 | `run.outcome` | the outcome the agent itself reported, if it reports one |
 | `run.tokens_in`, `run.tokens_out`, `run.seconds` | where known |

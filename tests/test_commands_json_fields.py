@@ -588,8 +588,8 @@ def test_replay(confirmed: Any) -> None:
     assert (document["hunt"], document["finding"]) == ("desk-1", 1)
     assert (document["case"], document["seed"], document["outcome"], document["kind"], document["error"]) == (
         done.case, done.seed, done.outcome, done.kind, done.error)
-    assert document["calls"] == [{"tool": c.tool, "call": c.call, "change": c.change, "real_ran": c.real_ran}
-                                 for c in done.calls]
+    assert document["calls"] == [{"tool": c.tool, "call": c.call, "change": c.change, "real_ran": c.real_ran,
+                                  "stand_in_ran": False} for c in done.calls]
 
 
 # ---------------------------------------------------------------------------

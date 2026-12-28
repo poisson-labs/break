@@ -15,18 +15,18 @@ poisson-break confirm --yes
 
 ```text
 confirmed  3 of 3 candidates fail more than the control (0.000)
-     condition                         verdict    numbers
-  1  tool:lookup_order#1=timeout       confirmed  1.000   +1.000
-  2  tool:lookup_order#1=rate_limited  confirmed  1.000   +1.000
-  3  tool:lookup_order#1=error         confirmed  1.000   +1.000
+     condition                         verdict    rate   difference
+  1  tool:lookup_order#1=timeout       confirmed  1.000  +1.000
+  2  tool:lookup_order#1=rate_limited  confirmed  1.000  +1.000
+  3  tool:lookup_order#1=error         confirmed  1.000  +1.000
   wrote      break-runs/desk-1/findings/1.toml, 2.toml, 3.toml
   reference  54 runs
 next: poisson-break findings 1
 ```
 
-Each row is one candidate with Trace's verdict on it. The two numbers are the share of runs
-that failed under the condition, and the difference between that share and the control's. The
-control's own share is in the first line, in brackets.
+Each row is one candidate with Trace's verdict on it. `rate` is the share of runs that failed under the
+condition, and `difference` how much more that is than the control's share, with Trace's interval in
+brackets where it gives one. The control's own share is in the first line, in brackets.
 
 A candidate gets one of three verdicts. `confirmed` means Trace found the two shares different,
 the candidate's higher, and the result held after the correction for testing several candidates
@@ -137,7 +137,9 @@ failed  finding 1 on case status-4821, seed 56661626: failed
 
 `replay` runs the finding once more and stores nothing. It picks the case that failed most
 under the finding, on the seed of that case's first failed run, and lists every tool call the
-agent made with the change that landed on it. `--case ID` picks another of the finding's cases.
+agent made with the change that landed on it. Where the agent crashed, an `error` row gives what it
+raised, with the file and line of your own code; that is shown here and written to no file. `--case ID`
+picks another of the finding's cases.
 
 ## The file
 

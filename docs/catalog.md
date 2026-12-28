@@ -60,7 +60,8 @@ change is refused, with the nearest name when one is within two edits.
 ## The ten tool faults
 
 A tool fault changes what your agent gets back from one of its tools. Each says whether the
-real tool still runs, which matters for a tool that changes something.
+real tool still runs, which matters for a tool that changes something. Where the settings name a
+stand-in for a tool, the stand-in runs in its place.
 
 | Fault | What the agent sees | Real tool runs |
 |---|---|---|

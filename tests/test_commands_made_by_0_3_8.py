@@ -119,7 +119,12 @@ def test_each_command_says_what_0_3_8_says(walked: tuple[Project, Any, dict[str,
     proj, _, ran = walked
     said = EXPECTED["said"][key]
     assert ran[key].exit == said["exit"] == 0, ran[key]
-    assert _comparable(ran[key].out, proj.folder) == _comparable(said["out"], proj.folder)
+    was = _comparable(said["out"], proj.folder)
+    if key == "replay":
+        assert was["calls"]
+        for call in was["calls"]:
+            call["stand_in_ran"] = False  # which 0.3.8 did not print: the desk's tools have no stand-in
+    assert _comparable(ran[key].out, proj.folder) == was
 
 
 def test_what_was_missing_was_run_on_0_3_8_s_own_seeds(walked: tuple[Project, Any, Any]) -> None:

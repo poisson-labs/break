@@ -332,7 +332,9 @@ class Replayed:
     error: str | None = None
     """For a run that was not counted, its one line of error in full: the line a stored row of it
     carries, with the text of an error or of what was handed back, which a stored row leaves
-    out. ``None`` for a run that was counted."""
+    out. For a run that crashed, what the agent raised: the error's type, its message, and the
+    file and line of the agent's own code, which no stored row carries. ``None`` for any other
+    run."""
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -75,6 +75,7 @@ from poisson_break.settings import (
     equivalent_init_command,
     install_command,
     load,
+    outcomes_line,
     plan_confirm,
     plan_hunt,
     read_cases,
@@ -106,6 +107,8 @@ _LOOKS_OWN = ("--plain", "--debug")
 #: The one placeholder a printed command may hold, where only the user knows the value.
 _ENTRY_PLACEHOLDER = "MODULE:NAME"
 _DEFAULT_KIND = "rollout"
+#: How many of the outcomes counted as no failure `hunt` names on the screen; --json has them all.
+_OUTCOMES_SHOWN = 3
 _STARTER_CASES = (
     {"id": "order-status", "input": "Where is my order 4821?"},
     {"id": "refund", "input": "I want a refund for order 4821, it arrived broken."},
@@ -1443,6 +1446,33 @@ def _tried(ran_on: Mapping[Condition, set[str]]) -> str:
     return f"{tried}, {', '.join(parts[:-1])} and {parts[-1]}"
 
 
+def _counted_ok(settings: Settings, named: Sequence[tuple[str, int]], runs: int) -> look.Row:
+    """The outcomes the agent reported that were counted as no failure and may be one, the most
+    common first, and the line that lists them."""
+    shown = named[:_OUTCOMES_SHOWN]
+    (first, count), *others = shown
+    more = len(named) - len(shown)
+    words = [f'{look.fmt_count(count)} of {_n(runs, "run")} ended "{first}"']
+    words += [f'{look.fmt_count(times)} "{word}"' for word, times in others]
+    if more:
+        words.append(f"others in {_n(more, 'more way')}")
+    ended = words[0] if len(words) == 1 else ", ".join(words[:-1]) + f" and {words[-1]}"
+    listed = settings.fails.outcomes
+    if all(word in listed for word, _ in named):
+        # the hunt was taken up after its runs were made and the line was set
+        them = "it" if len(named) == 1 else "them"
+        return look.Row("outcomes",
+                        f"{ended}, counted as no failure when they were made; {SETTINGS_FILE} "
+                        f"lists {them} now, so a new hunt counts {them}")
+    line = outcomes_line(dict.fromkeys([*listed, *(word for word, _ in shown)]))
+    if len(named) == 1:
+        said = f"which is counted as no failure; if it is one, set {line} under [fails]"
+    else:
+        said = ("which are counted as no failure; list each of them that is one, as in "
+                f"{line} under [fails]")
+    return look.Row("outcomes", f"{ended}, {said} in {SETTINGS_FILE} and hunt again")
+
+
 def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen: Any,
                  found: Sequence[Condition], left_out: Sequence[Condition],
                  search_rows: Sequence[Any], shrink_rows: Sequence[Any]) -> look.Result:
@@ -1473,6 +1503,9 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     if not found:
         detail.append(cover_line)
     detail += [look.Row("control", control_text), look.Row("search", search_text)]
+    counted_ok = hunt.outcomes_counted_ok()
+    if counted_ok:
+        detail.append(_counted_ok(settings, counted_ok, spent.runs_spent))
     if found:
         table = []
         for number, condition in enumerate(found, start=1):
@@ -1523,6 +1556,8 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     }
     if spent.no_token_count:
         data["no_token_count"] = spent.no_token_count
+    if counted_ok:
+        data["outcomes_counted_ok"] = [{"outcome": word, "runs": runs} for word, runs in counted_ok]
     if found:
         return look.Result("found", f"{_n(len(found), 'candidate')} in "
                                     f"{_n(spent.runs_spent, 'run')}{money}",
@@ -1740,6 +1775,22 @@ def _more(runs: int) -> str:
     return f"{look.fmt_count(runs)} more {'run' if runs == 1 else 'runs'}"
 
 
+def _two_shares(one: Any) -> tuple[str, str]:
+    """A tested candidate's ``rate`` and ``difference``, under the names ``findings`` gives them:
+    the share of its runs that failed, and how much more that is than the control's, with
+    Trace's interval. For one too small to tell, the repeats that would decide stand in the
+    difference's place where Trace gives them: with both, the table is too wide for most
+    terminals."""
+    if one.verdict == "too small to tell" and one.repeats_needed is not None:
+        return _rate(one.rate), f"{_n(one.repeats_needed, 'repeat')} would decide"
+    difference = ("no difference" if one.difference is None
+                  else look.fmt_rate(one.difference, signed=True))
+    if one.difference is not None and one.lo is not None and one.hi is not None:
+        difference += (f" ({look.fmt_rate(one.lo, signed=True)} to "
+                       f"{look.fmt_rate(one.hi, signed=True)})")
+    return _rate(one.rate), difference
+
+
 def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
                     already: bool = False) -> look.Result:
     """A confirm stage's answer. ``already`` for a stage that was finished before this command,
@@ -1752,17 +1803,7 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
         if one.control_rate is not None:
             control_rate = one.control_rate
         verdict = one.verdict + (f", {one.note}" if one.note else "")
-        if one.verdict == "too small to tell" and one.repeats_needed is not None:
-            numbers = f"{_n(one.repeats_needed, 'repeat')} would decide"
-        elif one.rate is None or one.difference is None:
-            numbers = "no numbers"
-        else:
-            span = ("" if one.lo is None or one.hi is None else
-                    f" ({look.fmt_rate(one.lo, signed=True)} to "
-                    f"{look.fmt_rate(one.hi, signed=True)})")
-            numbers = (f"{look.fmt_rate(one.rate)}   "
-                       f"{look.fmt_rate(one.difference, signed=True)}{span}")
-        table.append((str(one.number), one.condition, verdict, numbers))
+        table.append((str(one.number), one.condition, verdict, *_two_shares(one)))
         listed.append({"number": one.number, "condition": one.condition,
                        "verdict": one.verdict, "note": one.note, "rate": one.rate,
                        "control_rate": one.control_rate, "difference": one.difference,
@@ -1770,7 +1811,7 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
                        "repeats_needed": one.repeats_needed,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
     detail: list[look.Row | look.Line | look.Table] = [
-        look.Table(("", "condition", "verdict", "numbers"), tuple(table))]
+        look.Table(("", "condition", "verdict", "rate", "difference"), tuple(table))]
     folder = Path(settings.output.folder) / hunt.name / "findings"
     if done.findings:
         paths = [f"{folder.as_posix()}/{done.findings[0].number}.toml"]
@@ -1958,6 +1999,13 @@ def _plain(value: Any) -> Any:
     return value
 
 
+def _stand_in_ran(hunt: Any, one: Any) -> bool:
+    """Whether what ran on a call was the tool's stand-in: a tool whose line names one is never
+    called itself."""
+    line = hunt.tools.get(one.tool)
+    return one.real_ran and isinstance(line, Mapping) and "stand_in" in line
+
+
 def _replay(call: _Call) -> int:
     from poisson_break.confirm import read_finding, replay
     from poisson_break.hunt import HuntError
@@ -1985,19 +2033,24 @@ def _replay(call: _Call) -> int:
     data = {"hunt": hunt.name, "finding": done.finding, "case": done.case, "seed": done.seed,
             "outcome": done.outcome, "kind": done.kind, "error": done.error,
             "calls": [{"tool": one.tool, "call": one.call, "change": one.change,
-                       "real_ran": one.real_ran} for one in done.calls]}
+                       "real_ran": one.real_ran, "stand_in_ran": _stand_in_ran(hunt, one)}
+                      for one in done.calls]}
     if done.outcome not in ("failed", "ok"):
         raise look.Stopped(look.Result("stopped", done.error or "the run was not counted",
                                        schema=_schema("replay"), data=data), code=EXIT_STOPPED)
     rows = tuple((str(at), one.tool, str(one.call), one.change or "none",
-                  "yes" if one.real_ran else "no") for at, one in enumerate(done.calls, start=1))
+                  "no, its stand-in did" if _stand_in_ran(hunt, one)
+                  else "yes" if one.real_ran else "no")
+                 for at, one in enumerate(done.calls, start=1))
     sentence = f"finding {done.finding} on case {done.case}, seed {done.seed}"
     if done.kind:
         sentence += f": {done.kind}"
+    detail: list[look.Row | look.Table] = [
+        look.Table(("", "tool", "call", "change", "real tool ran"), rows)]
+    if done.error is not None:
+        detail.append(look.Row("error", done.error))
     look.show(look.Result("failed" if done.outcome == "failed" else "did not fail", sentence,
-                          detail=(look.Table(("", "tool", "call", "change", "real tool ran"),
-                                             rows),),
-                          schema=_schema("replay"), data=data))
+                          detail=tuple(detail), schema=_schema("replay"), data=data))
     return EXIT_DONE
 
 
@@ -2024,6 +2077,46 @@ def _not_rechecked(left_out: Iterable[tuple[Any, str]]) -> tuple[list[look.Row],
               for finding, why in left_out]
     return ([look.Row("not rechecked", f"{one['number']} {one['condition']}: {one['why']}")
              for one in listed], {"not_rechecked": listed} if listed else {})
+
+
+def _still_fails(one: Any) -> bool:
+    """Whether a finding stands, which its phrase alone does not say: it failed before, and does now
+    as often or more, and not so much more that Trace says so."""
+    return bool(0 < one.rate_before <= one.rate_now and one.phrase != "fails more")
+
+
+def _why_failed(done: Iterable[Any], left_out: Iterable[int], *, strict: bool) -> str | None:
+    """Which findings a ``--check`` fails on, or None where it passes: those that fail more and,
+    under ``--strict``, those too small to tell and those not rechecked, by number."""
+    def of(numbers: Sequence[int], one: str, several: str) -> list[str]:
+        if not numbers:
+            return []
+        named = _and([str(number) for number in numbers])
+        return [f"finding {named} {one}" if len(numbers) == 1 else f"findings {named} {several}"]
+
+    by_phrase: dict[str, list[int]] = {}
+    for found in done:
+        by_phrase.setdefault(found.phrase, []).append(found.finding)
+    why = of(by_phrase.get("fails more", ()), "fails more", "fail more")
+    if strict:
+        told = [*of(by_phrase.get("too small to tell", ()), "is too small to tell",
+                    "are too small to tell"),
+                *of(tuple(left_out), "was not rechecked", "were not rechecked")]
+        if told:
+            why.append(f"{_and(told)}, which --strict does not pass")
+    return "; ".join(why) or None
+
+
+def _matters_most(done: Sequence[Any]) -> Any:
+    """The finding whose report comes first: one that fails more, else one that still fails, else
+    one too small to tell, else any; of those alike, the one whose share rose most, then the
+    first."""
+    def place(one: Any) -> tuple[int, float, int]:
+        worst = (0 if one.phrase == "fails more" else 1 if _still_fails(one)
+                 else 2 if one.phrase == "too small to tell" else 3)
+        return worst, one.rate_before - one.rate_now, one.finding
+
+    return min(done, key=place)
 
 
 def _recheck(call: _Call) -> int:
@@ -2119,11 +2212,8 @@ def _recheck(call: _Call) -> int:
         numbers = f"{look.fmt_rate(one.rate_before)} before · {look.fmt_rate(one.rate_now)} now"
         if one.phrase == "too small to tell" and one.repeats_needed is not None:
             numbers += f" · {_n(one.repeats_needed, 'repeat')} would decide"
-        # it failed before, and does now as often or more, and not so much more that Trace says so:
-        # the finding stands, which its phrase alone does not say
-        still = 0 < one.rate_before <= one.rate_now and one.phrase != "fails more"
         table.append((str(one.finding), one.condition,
-                      f"still fails, {one.phrase}" if still else one.phrase, numbers))
+                      f"still fails, {one.phrase}" if _still_fails(one) else one.phrase, numbers))
         listed.append({"number": one.finding, "condition": one.condition, "phrase": one.phrase,
                        "rate_before": one.rate_before, "rate_now": one.rate_now,
                        "difference": one.difference, "lo": one.lo, "hi": one.hi, "p": one.p,
@@ -2131,7 +2221,7 @@ def _recheck(call: _Call) -> int:
                        "gap_days": None if one.gap_days is None else float(_days(one.gap_days)),
                        "before": one.before, "now": one.now, "trace": one.trace,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
-    detail += [look.Table(("", "condition", "verdict", "numbers"), tuple(table)), *apart]
+    detail += [look.Table(("", "condition", "verdict", "rate"), tuple(table)), *apart]
     short = [one.repeats_needed for one in done
              if one.phrase == "too small to tell" and one.repeats_needed is not None]
     if short:
@@ -2145,15 +2235,25 @@ def _recheck(call: _Call) -> int:
     if gaps and old is None:
         detail.append(look.Row("gap", f"{_days(max(gaps))} days since the reference runs"))
     detail += _spent_rows(settings, hunt)
+    why = _why_failed(done, [one["number"] for one in named.get("not_rechecked", ())],
+                      strict=args.strict) if args.check else None
+    code = EXIT_DONE if why is None else EXIT_CHECK
+    if why is not None:
+        detail.append(look.Row("check", f"failed, exit {code}: {why}"))
+    more = sum(one.phrase == "fails more" for one in done)
     less = sum(one.phrase == "fails less" for one in done)
-    failing = {"fails more"} | ({"too small to tell"} if args.strict else set())
-    failed = any(one.phrase in failing for one in done) or bool(args.strict and apart)
-    code = EXIT_CHECK if args.check and failed else EXIT_DONE
-    fail = "fails" if less == 1 else "fail"
-    look.show(look.Result("rechecked", f"{look.fmt_count(less)} of {_n(len(done), 'finding')} "
-                                       f"now {fail} less",
+    of = f"of {_n(len(done), 'finding')} now"
+    sentence = f"{'fails' if less == 1 else 'fail'} less"
+    if more:
+        sentence = (f"{look.fmt_count(more)} {of} {'fails' if more == 1 else 'fail'} more, "
+                    f"{look.fmt_count(less)} {sentence}")
+    else:
+        sentence = f"{look.fmt_count(less)} {of} {sentence}"
+    # a document has the command behind every finding; a screen has room for the one to read first
+    behind = done if args.json else [_matters_most(done)]
+    look.show(look.Result("rechecked", sentence,
                           detail=tuple(detail),
-                          nexts=tuple(_trace_line(call, one.trace) for one in done),
+                          nexts=tuple(_trace_line(call, one.trace) for one in behind),
                           schema=_schema("recheck"),
                           data={"hunt": hunt.name, "findings": listed, **named, "old": args.old,
                                 "check": bool(args.check), "strict": bool(args.strict),
@@ -3081,10 +3181,15 @@ def _chosen(settings: Settings) -> tuple[look.Row | look.Line, ...]:
     """What ``init`` did not ask, as the file now says it: what fails a run, what Break may
     change, how far a hunt may go and what it costs; then where to change any of it."""
     fails = settings.fails
-    own = []
-    own.append(f"the outcomes {', '.join(fails.outcomes)}" if fails.outcomes
-               else "no outcome your agent reports")
-    own.append(f"your check {fails.own}" if fails.own else "no check of your own")
+    own = [f"your check {fails.own}" if fails.own else "no check of your own"]
+    unlisted: list[look.Row] = []
+    if fails.outcomes:
+        own.insert(0, f"the outcomes {', '.join(fails.outcomes)}")
+    else:
+        unlisted.append(look.Row(
+            "outcomes", 'none is listed, so a run your agent ends as "failed" counts as no '
+                        f"failure; list each that is one, as in {outcomes_line(['failed'])}, "
+                        f"under [fails] in {SETTINGS_FILE}"))
     limits = settings.limits
     if limits.input_per_million is not None and limits.output_per_million is not None:
         prices = (f"{look.fmt_dollars(limits.input_per_million)} a million tokens in, "
@@ -3095,6 +3200,7 @@ def _chosen(settings: Settings) -> tuple[look.Row | look.Line, ...]:
         prices = "none, so no dollars are shown"
     return (
         look.Row("fails on", ", ".join(fails.checks) + "; " + ", and ".join(own)),
+        *unlisted,
         look.Row("may change", _may_change(settings)),
         look.Row("runs", f"at most {look.fmt_count(settings.search.runs)} a hunt, over at most "
                          f"{_hours(limits.hours)}"),

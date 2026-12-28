@@ -62,7 +62,8 @@ fault. A timeout, an error or a rate limit is raised where the tool's own failur
 and the tool does not run, so a timeout reaches the agent as a `TimeoutError`. Other faults run
 the tool and change what comes back: `empty` hands back an empty result, `malformed` breaks its
 structure, and `stale` hands back the previous call's result. `lost_reply` lets the tool act and
-then reports an error. Every other call runs the real tool, as every call does in the control.
+then reports an error. Every other call runs the real tool, or its stand-in where the settings name
+one, as every call does in the control.
 
 ## What you see
 
@@ -113,10 +114,10 @@ plan  confirm 3 candidates against a control
   estimate   126 runs, about 0 s; no prices, so no dollars, from the control stage's 0 s a run
 note: Break calls your tools for real: run it against a test environment, never against anything that matters
 confirmed  3 of 3 candidates fail more than the control (0.000)
-     condition                         verdict    numbers
-  1  tool:lookup_order#1=timeout       confirmed  1.000   +1.000
-  2  tool:lookup_order#1=rate_limited  confirmed  1.000   +1.000
-  3  tool:lookup_order#1=error         confirmed  1.000   +1.000
+     condition                         verdict    rate   difference
+  1  tool:lookup_order#1=timeout       confirmed  1.000  +1.000
+  2  tool:lookup_order#1=rate_limited  confirmed  1.000  +1.000
+  3  tool:lookup_order#1=error         confirmed  1.000  +1.000
   wrote      break-runs/desk-1/findings/1.toml, 2.toml, 3.toml
   reference  54 runs
 next: poisson-break findings 1
@@ -152,9 +153,10 @@ a Prove store. [Prove](https://github.com/poisson-labs/prove) is the Poisson Lab
 you whether a change really changed how often the agent fails, and its own commands read the store.
 
 A stored run is Break's record of the run: the case by its id, the change, the outcome and the
-kind of failure, and each tool call with whether the real tool ran. It holds none of the agent's
-prompt, reply or tool results. `replay` is how you see what the agent did: it runs a finding
-once more, stores nothing, and shows each tool call with the change on it.
+kind of failure, and each tool call with whether the tool, or its stand-in, ran. It holds none of
+the agent's prompt, reply or tool results. `replay` is how you see what the agent did: it runs a finding
+once more, stores nothing, and shows each tool call with the change on it and, where the agent
+crashed, the error and the line of your code it came from.
 
 ## On your own agent
 

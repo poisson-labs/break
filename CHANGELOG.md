@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.10
+
+### What the commands say
+
+- **`replay` says when a stand-in ran and the tool did not.** For a tool with a `stand_in`, the column
+  "real tool ran" said `yes` where only the stand-in had run, so a refund that nobody sent read as
+  sent. It says `no, its stand-in did`. Under `--json` each call has `stand_in_ran` beside `real_ran`,
+  which keeps its meaning: true when the tool or its stand-in ran (#147).
+- **`hunt` names an outcome your agent reported that was counted as no failure.** An agent that
+  catches its errors and ends the run as `failed` was counted as having done fine unless
+  `[fails] outcomes` listed the word, and nothing said so. A row now gives the word, how many runs
+  ended so and the line to set. It is there for `failed`, and for a word that a change brought. Under
+  `--json` it is `outcomes_counted_ok`, there only when there is one. `init` has a row of its own for
+  it, where it stood at the end of a long one (#148).
+- **`replay` of a crash shows what the agent raised,** with the message and the file and line of your
+  own code, and `error` under `--json` holds the same line, where it was null. An error's message can
+  hold what the agent read, so it is shown and written to no file (#149).
+- **`recheck` says first when findings fail more,** as in `4 of 8 findings now fail more, 0 fail less`,
+  where it counted only those that fail less. A `--check` that fails ends with a line that says why:
+  which findings fail more and, under `--strict`, which are too small to tell or were not rechecked.
+  The screen has one `next:` line, for the finding that matters most, where it had one for each;
+  `--json` still has them all. No phrase and no exit code moved (#150).
+- **`confirm` names its two numbers** `rate` and `difference`, as `findings` does, where one column
+  headed `numbers` held both. A candidate too small to tell shows its rate beside the repeats that would
+  decide, where it had only the repeats. `recheck` heads its shares before and now `rate`.
+
 ## 0.3.9 (2026-12-27)
 
 `recheck` says when a finding still fails, and how to give it the repeats that would decide. "Checking
@@ -53,9 +79,9 @@ made by 0.3.6, are taken up as before.
   finding whose old side this version begins. Its manifest in the hunt's store gave the function in
   `break.toml` as `target_id`, for runs of the one `--old` names. An old side that 0.3.8 began keeps
   that name when this version finishes it, and each run made since names its own function in `target`.
-  Where both sides fail equally often on every case, Trace's own report now says that one run may
-  replay the other; the two sides run on seeds of their own, so neither does. Its verdict and numbers
-  are the same.
+  Where both sides fail equally often on every case, the report of Trace 0.6.2 and earlier now says
+  that one run may replay the other; the two sides run on seeds of their own, so neither does. Its
+  verdict and numbers are the same.
 - **A missing or old Trace is refused in place of the plan (#133).** `confirm` and `recheck` printed
   the whole plan and refused after it.
 - **A whole number above 9223372036854775807 is refused as that (#134).** The line said that it was

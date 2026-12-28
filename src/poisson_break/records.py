@@ -45,7 +45,8 @@ surroundings change, the setting's name), its fault, operator or move (for a sur
 change, the value chosen), the call position as written in the condition name (``#2``, ``#2-4``,
 ``#*``, ``~0.3``, ``@3``; ``None`` where the change has no position), whether it applied, and
 the call it landed on. A ``Call`` is one tool call: the tool, the call number from 1, the change
-applied to it by name or ``None``, and whether the real tool ran.
+applied to it by name or ``None``, and whether the real tool, or the stand-in called in its
+place, ran.
 """
 
 from __future__ import annotations
@@ -330,7 +331,8 @@ class Selection(_Record):
 @dataclass(frozen=True, kw_only=True)
 class Call(_Record):
     """One tool call: the tool, its call number from 1, the change applied to it by name or
-    ``None``, and whether the real tool ran."""
+    ``None``, and ``real_ran``, whether the real tool, or the stand-in called in its place,
+    ran."""
 
     tool: str
     call: int

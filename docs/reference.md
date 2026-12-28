@@ -11,7 +11,7 @@ The commands, the settings file, how runs are stored, and the library under the 
 | `hunt` | the control stage, the search and the shrink stage; writes the candidates, best first | yes | `found`, `nothing found`, `stopped` |
 | `confirm` | the confirm stage against one shared control on fresh runs, Trace's test for each candidate, the findings written and their reference runs; `--repeats N` asks again about what was too small to tell | yes | `confirmed`, `nothing confirmed`, `stopped` |
 | `findings` | lists the latest hunt's findings, and each case that failed in the control under its own heading; `findings 2` shows one finding whole | nothing | `ok` |
-| `replay` | runs one finding once, on the case that failed most under it, and shows each call with the change applied to it; `--case ID` picks another | one run | `failed`, `did not fail`, `stopped` |
+| `replay` | runs one finding once, on the case that failed most under it, and shows each call with the change applied to it, and what the agent raised where it crashed; `--case ID` picks another | one run | `failed`, `did not fail`, `stopped` |
 | `recheck` | runs every finding on the agent as it is now, over the cases and repeats of its reference run, and reads Trace's answer; `--old MODULE:NAME` runs the old agent beside it; `--check` exits 4 when a finding fails more, `--strict` adds too small to tell | yes | `rechecked`, `stopped` |
 | `rate` | measures how often the agent fails under a mix of conditions: finishes the rate made last if it was stopped, shows its result if it ended, and makes the first where there is none; `--again` makes a new one, `--hunt NAME` finishes or shows another | yes, for runs it has left to make | `measured`, `no rate`, `stopped` |
 | `catalog` | lists every change Break knows, the ones that need an adapter marked; `--labels` adds the labels a change carries from two published lists, where it has one | nothing | `ok` |
@@ -245,6 +245,17 @@ kind, the first of these that applies, each computed from what the agent did:
 | `wrong` | the case's `expect` was not met: `reply_contains`, `calls`, `never_calls` |
 | a signal's word | a signal that `also` promotes counted something |
 | `own:<word>` | your own check returned a failure kind |
+
+**An outcome that no list names.** A run the agent ends as `failed`, or as any other word of its own,
+is `ok` until `outcomes` lists the word. So `hunt` prints an `outcomes` row for a word that may be a
+failure, with how many of the hunt's runs ended so and the line to set under `[fails]`, and `init`
+says it while no outcome is listed. A word is named when a change brought it: a run under a change
+ended so, and no run of the same case without a change did. `failed` is named wherever a run ended
+so. A word that every run without a change ended in is never named. The row does not say that the
+word is a failure: an agent that hands a request over when a tool is down may be doing as it should.
+It misses a word that the agent also ends the same case with when nothing is wrong. The screen names
+the three most common, and `--json` has them all in `outcomes_counted_ok`, each with its `outcome`
+and its `runs`; with none to name the key is not there.
 
 **When a call was sent.** Break counts a call as sent when it reaches the wrapped tool. Two calls
 that overlap, from two threads say, are told apart from one sent again after the loss. An agent
@@ -510,7 +521,8 @@ and as TOML where it does not (`--folder '"--odd name"'`, `--outcomes '["a, b"]'
 own are written as the file writes them. Flags are written whole. `--outcomes none` and
 `--own-check none` mean no outcome counts as a failure and there is no check of your own, as when
 the flag is left out; an outcome your agent reports as the word itself is written
-`--outcomes '["none"]'`.
+`--outcomes '["none"]'`. `outcomes_line(["failed"])` gives the line of the file that lists them,
+`outcomes = ["failed"]`.
 
 ### The plan a hunt shows before it spends
 
@@ -739,6 +751,7 @@ these. Each refusal is a `HuntError` of one line:
 | `h.tools` | each tool's line by the tool's name, as `allowed` takes it for `tools` |
 | `h.rows(arm)` | the stored rows of one arm, by its word |
 | `h.none_counted(arm)` | whether the arm holds runs and none of them was counted |
+| `h.outcomes_counted_ok()` | each outcome the agent reported that may be a failure and is counted as none, with how many of the hunt's runs ended so, the most first |
 | `h.budget().no_token_count` | how many stored runs gave no token count and are priced by an estimate |
 | `check_loads(settings, capabilities)` | nothing, or the refusal of a check of your own or a stand-in that a run could not use |
 | `check_changes(settings, capabilities)` | nothing, or the refusal of settings that let a hunt change nothing |
@@ -1022,8 +1035,16 @@ runs whatever is missing of them after a stop.
 the finding's cases with the most failed runs in its confirm arm, on the seed of that case's
 first failed run, so an agent that decides by its seed fails the same way; `case=` picks another
 case, on the seed of its first run. It hands back the outcome, the kind and every call in order
-with the change applied to it, and, for a run that was not counted, the run's one line of error in full
-(`Replayed.error`).
+with the change applied to it, and one line of error (`Replayed.error`): for a run that was not
+counted, the run's own in full, and for one that crashed, the error's type, its message, and the file
+and line it came from, `KeyError: 'status' (agent.py:31)`. The line is the last one the error came
+through in your own code: not Break's, not the standard library's, not an installed package's unless
+your agent is one. It is `None` for any other run, and it is the command's `error` row and its `error`
+under `--json`. An error's message can hold what the agent read, so Break writes it to no file. The
+command says of each call whether the real tool ran: `yes`, `no`, or `no, its
+stand-in did` for a tool with a `stand_in`, which is never called itself. Under `--json` each of the
+`calls` has `real_ran`, true when the tool or its stand-in ran, and `stand_in_ran`, true when it was the
+stand-in.
 
 **Recheck.** After the agent is changed, open the hunt again on it and call `recheck`. Each
 finding's condition is run over the cases and repeats of its reference arm, in the arm
@@ -1040,7 +1061,10 @@ the command names it as `not rechecked` in its plan and its result, under `--jso
 `not_rechecked`. Where that is every finding, `recheck` is refused before any run. With `old` no
 finding is left out for its reference arm. A finding left with no case that has a counted run in
 both arms, once they ran, is named in the result the same way, and the others are compared; where
-that is every finding, `recheck` ends with the reason `trace answer`, its runs kept. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
+that is every finding, `recheck` ends with the reason `trace answer`, its runs kept. The command's first line counts the findings that fail less and, where any
+fail more, those before them. It prints one `next:` line, Trace's report on the finding that matters
+most, and under `--json` every finding's, in `next`. A `--check` that failed has a `check` line, its last
+before `next:`, that names the findings that failed it. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
 those left out and its number of runs, and runs and writes nothing; it is refused as `recheck` is
 where a reference arm has runs missing or an earlier recheck was begun the other way.
 
@@ -1378,7 +1402,7 @@ first landed on, or `None` when it did not apply. `calls` has every tool call in
 tuple of `poisson_break.records.Call`, and in plain data a list. Each of its `calls` has
 `tool`, `call`, `change` and `real_ran`. `call` is the call's number for its tool, from 1,
 `change` the name of the change that landed on it or `None`, and `real_ran` whether the real
-tool ran. `landed` is true when every change applied. `limits` lists what the run could not
+tool, or the stand-in called in its place, ran. `landed` is true when every change applied. `limits` lists what the run could not
 hold fixed: `held elsewhere` when a tool the condition names is also held by something Break
 could not replace, so that calls through it miss the run, and `threads` when calls of a tool
 the condition names came from more than one thread, so that their order is the agent's own; in
