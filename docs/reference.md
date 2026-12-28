@@ -256,6 +256,9 @@ is never named. The row does not say that the word is a failure: an agent that h
 when a tool is down may be doing as it should. It misses a word that the agent also ends the same
 case with when nothing is wrong. The screen names the three most common, and `--json` has them all in
 `outcomes_counted_ok`, each with its `outcome` and its `runs`; with none to name the key is not there.
+A hunt stopped partway has the row and the key too, for the runs it holds. `rate` has them for
+`failed` alone, since it has no control to tell another word by, and its first line says how many
+runs ended so before it gives its number. A stopped rate, which gives no number, has neither.
 
 **When a call was sent.** Break counts a call as sent when it reaches the wrapped tool. Two calls
 that overlap, from two threads say, are told apart from one sent again after the loss. An agent
@@ -751,7 +754,7 @@ these. Each refusal is a `HuntError` of one line:
 | `h.tools` | each tool's line by the tool's name, as `allowed` takes it for `tools` |
 | `h.rows(arm)` | the stored rows of one arm, by its word |
 | `h.none_counted(arm)` | whether the arm holds runs and none of them was counted |
-| `h.outcomes_counted_ok()` | each outcome the agent reported that may be a failure and is counted as none, with how many of the hunt's runs ended so, the most first |
+| `h.outcomes_counted_ok()` | each outcome the agent reported that may be a failure and is counted as none, with how many of the hunt's runs ended so, the most first; for a rate, `failed` alone |
 | `h.budget().no_token_count` | how many stored runs gave no token count and are priced by an estimate |
 | `check_loads(settings, capabilities)` | nothing, or the refusal of a check of your own or a stand-in that a run could not use |
 | `check_changes(settings, capabilities)` | nothing, or the refusal of settings that let a hunt change nothing |
@@ -1210,6 +1213,13 @@ fewer than five passes, one end alone is printed and no percentage. How often th
 end holds the true rate depends on that rate and on `draws`: at least 92.8%, at the worst true rate,
 for every size we checked from 50 to 10,000.
 
+**A run the agent ended as `failed`** is a pass while `[fails] outcomes` does not list the word. The
+number and its range stay those of the failures the settings count, and the line says before them
+how many such runs are not counted as failures, as in
+`failed in 0 of 200 runs, with 24 that ended "failed" not counted as failures: at most 1.9%`. The
+`outcomes` row has the line to set. A rate made by 0.3.9 or before says it too when it is shown
+again, and its file is left as it was.
+
 **A run that could not be counted** is not left out and not taken for a pass. The low end reads
 every such run as a pass, the high end reads every one as a failure, and no single percentage is
 printed. Once they pass a tenth of the planned draws, over every time the rate was opened, the rate
@@ -1263,8 +1273,11 @@ read_rate(settings, latest_rate(settings))           # the same, from its files
 ```
 
 `new_rate`, `run_rate` and `read_rate` hand back a `Rate`: `name`, `folder`, `number`, `state`,
-`mix`, `draws`, `cases`, `seed`, `made`, `kind`, `entry` and `result`, with `state` and `result` as
-`rate.json` holds them. `open_rate` hands back the open hunt that `run_rate` takes, and
+`mix`, `draws`, `cases`, `seed`, `made`, `kind`, `entry`, `result` and `outcomes_counted_ok`, with
+`state` and `result` as `rate.json` holds them, but for the sentence of a rate made by 0.3.9 or
+before, which says what the line printed says. `outcomes_counted_ok` is `(("failed", 24),)` where the
+agent ended 24 runs so and they were counted as no failure, and empty where none was and until the
+rate ends. `open_rate` hands back the open hunt that `run_rate` takes, and
 `latest_rate` a name, or `None` where there is no rate. A stop is a `HuntStopped`, as a hunt's is, and `run_rate(h, on_progress=)` calls what it is
 given with the runs made and the runs planned. A mix that is missing or bad is a `MixError`, whose
 one line names the key at fault. The rest of what `rate` prints comes from these, which run nothing:
@@ -1289,7 +1302,7 @@ one line names the key at fault. The rest of what `rate` prints comes from these
 | `draw(document, seed=, number=, k=, cases=)` | draw `k` of a rate: the condition's name, and the case's place from 0 |
 | `plan(document, seed=, number=, draws=, cases=)` | every draw of a rate, in order |
 | `statement(failed, counted, not_counted, draws)` | the numbers of a rate that has ended: `rate.json`'s `shown`, `rate`, `low`, `high`, `level` and `method` |
-| `sentence(result, document, cases=)` | the one line the command prints |
+| `sentence(result, document, cases=, ended_failed=0)` | the one line the command prints; `ended_failed` is how many runs ended "failed" and were counted as no failure |
 | `SCHEMA`, `CATALOGUE_VERSION`, `PROBABILITY_KINDS` | the document's name, the number for what the names mean, and the words of `probability_kind` |
 
 A search picks its conditions, so its runs are no sample of anything. Beside a mix, each can still be
@@ -1673,8 +1686,9 @@ only where both ends are and every run was counted. `counts` holds `no_change` (
 `changed` (`runs`, `failed`, `landed`, `landed_failed`, `given`), `several`, for each condition of
 more than one change, and `kinds`, every count over counted runs. `rate --json` prints
 `poisson_break.rate-plan/1` and `poisson_break.rate-result/1`; the second holds the same `result`, with
-`hunt`, `number`, `distribution`, `state`, `earlier` and `notes`, and with prices set `dollars` and
-`no_token_count` as the result of `hunt` holds them. Within each of these numbers no key
+`hunt`, `number`, `distribution`, `state`, `earlier` and `notes`, with prices set `dollars` and
+`no_token_count` as the result of `hunt` holds them, and `outcomes_counted_ok` where the agent ended
+runs as `failed` that were counted as no failure. Within each of these numbers no key
 listed here is renamed or removed, and others are only added.
 
 ## What it depends on

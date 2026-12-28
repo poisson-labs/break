@@ -9,11 +9,13 @@ unless `[fails] outcomes` lists the word. `hunt` says so.
   did. `failed` is named wherever a run ended so, faults or none: no healthy agent ends every run "failed".
 - Any other outcome that every run without a change ended in is never named, nor one that is a case's own.
 - `--json` has them all in `outcomes_counted_ok`, and no such key where there is none.
+- A hunt stopped partway says it too, of the runs it holds.
 - `init` has a row of its own for it while no outcome is listed.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import tomllib
 from collections.abc import Sequence
@@ -26,11 +28,15 @@ from tests.commands_support import CODES, FAULTS, Project, cli, detail, json_doc
 from tests.look_support import Ran
 
 DESK = '''
+import signal
 from collections import Counter
+from pathlib import Path
 
+from poisson_break.apply import wrap
 from poisson_prove import Episode
 
 seen = Counter()
+ring = wrap("ring", lambda: None)
 
 
 def look_up(order):
@@ -38,7 +44,14 @@ def look_up(order):
 
 
 def desk(cfg, seed):
-    """Ends as `under` says when the look-up fails, and otherwise as the next of the words in `plain`."""
+    """Ends as `under` says when the look-up fails, and otherwise as the next of the words in `plain`; `stop` stops the hunt."""
+    if cfg.get("damage"):
+        for part in Path("break-runs").rglob("*.parquet"):
+            part.write_bytes(b"cut short")
+    if cfg.get("stop") == "ctrl-c":
+        signal.raise_signal(signal.SIGINT)
+    if cfg.get("stop") == "a tool nobody classed":
+        ring()
     try:
         look_up(cfg["id"])
     except Exception:
@@ -161,6 +174,37 @@ def test_a_hunt_taken_up_after_the_line_is_set_says_that_a_new_one_counts_them(t
     said = row(cli(proj, "hunt", "--hunt", "desk-1", "--yes"), "nothing found")
     assert said is not None and re.fullmatch(r'9 of \d+ runs ended "failed", counted as no failure when they were made; '
                                              "break.toml lists it now, so a new hunt counts it", said), said
+
+
+@pytest.mark.parametrize(("why", "code"), [("ctrl-c", "interrupted"), ("a tool nobody classed", "stopped")])
+@pytest.mark.parametrize("word", ["failed", "done"])
+def test_a_hunt_stopped_partway_says_it_of_the_runs_it_holds(tmp_path: Path, word: str, why: str, code: str) -> None:
+    """Two cases run twice each with no change, and the third stops the hunt."""
+    proj = desk(tmp_path, *[([word], word)] * 3)
+    lines = (proj.folder / "cases.jsonl").read_text(encoding="utf-8").splitlines()
+    lines[2] = json.dumps({**json.loads(lines[2]), "stop": why})
+    (proj.folder / "cases.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ran = cli(proj, "hunt", "--yes")
+    document = json_document(cli(proj, "hunt", "--hunt", "desk-1", "--yes", "--json"))
+    assert ran.exit == CODES[code] and document["verdict"] == "stopped", ran
+    assert len(stored(proj, "desk-1", "control")) == 4
+    if word == "done":
+        assert row(ran, "stopped") is None and "outcomes_counted_ok" not in document, ran
+        return
+    assert row(ran, "stopped") == ('4 of 4 runs ended "failed", which is counted as no failure; if it is one, set '
+                                   'outcomes = ["failed"] under [fails] in break.toml and start a new hunt'), ran
+    assert document["outcomes_counted_ok"] == [{"outcome": "failed", "runs": 4}]
+
+
+def test_a_store_that_cannot_be_read_hides_no_stop(tmp_path: Path) -> None:
+    """The stop is what matters: it is said with no row, and not in place of it that the store is damaged."""
+    proj = desk(tmp_path, *[(["failed"], "failed")] * 3)
+    lines = (proj.folder / "cases.jsonl").read_text(encoding="utf-8").splitlines()
+    lines[2] = json.dumps({**json.loads(lines[2]), "stop": "a tool nobody classed", "damage": True})
+    (proj.folder / "cases.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ran = cli(proj, "hunt", "--yes")
+    assert ran.exit == CODES["stopped"] and row(ran, "stopped") is None, ran
+    assert "ring" in ran.out and "could not be read" not in ran.out + ran.err, ran
 
 
 def test_a_word_is_written_as_the_settings_file_needs_it(tmp_path: Path) -> None:

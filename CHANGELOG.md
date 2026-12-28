@@ -14,6 +14,12 @@
   ended so and the line to set. It is there for `failed`, from an agent that ends every run so too,
   and for a word that a change brought. Under `--json` it is `outcomes_counted_ok`, there only when
   there is one. `init` has a row of its own for it, where it stood at the end of a long one (#148).
+  A hunt that is stopped partway has the row too, for the runs it holds.
+- **`rate` says so of runs your agent ended as `failed`,** where it said `failed in 0 of 200 runs: at
+  most 1.9%` of an agent that ended 24 of them so. The first line now says `with 24 that ended "failed"
+  not counted as failures` before the number, and an `outcomes` row has the line to set. The number and
+  its range are what they were. Under `--json` it is `outcomes_counted_ok`, and from Python the same on
+  a `Rate`. A rate made by 0.3.9 or before says it when it is shown again (#152).
 - **`replay` of a crash shows what the agent raised,** with the message and the file and line of your
   own code, and `error` under `--json` holds the same line, where it was null. An error's message can
   hold what the agent read, so it is shown and written to no file (#149).
