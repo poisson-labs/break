@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.11
+
+### New
+
+- **`recheck --fixed` turns a build red when a fix is taken out again.** Put
+  `poisson-break recheck --yes --fixed` in the job that runs on every pull request. It runs the agent as
+  it is now on every finding's cases, with the finding's fault and with none, compares the two with
+  Trace's test, and exits 4 when a fault breaks the agent or a finding could not be checked. It reads no
+  earlier run, so `break.toml`, the case file, `hunt.json` and `findings/` are all a clone needs.
+  `recheck --check` could not see this: it compares with runs made while the agent still failed.
+  - `--except 2,5` names the findings nobody has fixed yet. They are run and shown, and fail nothing; a
+    note says when one no longer breaks the agent.
+  - `--repeats N` sets how often each case is run. `--repeats 10` is for a fault that breaks the agent
+    only now and then, and for an agent that often fails by itself.
+  - `--strict` also fails where more runs failed by too few to tell, and where a fault landed in no run.
+  - What counts as a failure is what `[fails]` lists now, all it listed at any time since the hunt, and
+    `failed`, so taking a word out of `[fails]` does not turn the build green.
+  - Under `--json`: `poisson_break.fixed-plan/1` and `poisson_break.fixed-result/1`.
+
+### What the commands do
+
+- **`replay` works in a fresh clone.** It needed the hunt's stored runs, which are not committed, so the
+  command a red build names could not be run by the person who read it. With `hunt.json` and `findings/`
+  alone it runs the first case Trace flagged, on that case's first seed, and says so in a note. In the
+  folder that hunted nothing moved.
+
+### The docs
+
+- **"Checking a fix" has one way to hold a fix in CI,** with the workflow to copy, what it costs, what to
+  do on the first day, when nothing is fixed yet, and what it does not see. The part that kept a copy of
+  the old agent for `--old` in CI is gone; `--old` itself works as it did.
+
 ## 0.3.10
 
 ### What the commands say
