@@ -1585,9 +1585,18 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
                                     f"{_n(spent.runs_spent, 'run')}{money}",
                            detail=tuple(detail), nexts=(_ours(call.prog, "confirm"),),
                            schema=_schema("hunt"), data=data)
-    return look.Result("nothing found", f"no condition failed more than the control in "
-                                        f"{_n(spent.runs_spent, 'run')}{money}",
-                       detail=tuple(detail), schema=_schema("hunt"), data=data)
+    sentence = f"no condition failed more than the control in {_n(spent.runs_spent, 'run')}{money}"
+    nexts: tuple[str, ...] = ()
+    if summary.set_aside and not search_rows and not cover.singles_untried:
+        # not a search that found nothing: the cases it could have run on failed without a change
+        others = ("" if len(summary.set_aside) == len(summary.per_case) else
+                  ", and no other case had anything to change")
+        sentence = (f"the agent failed {look.fmt_count(summary.failed)} of "
+                    f"{_n(summary.runs, 'run')}{money} with nothing changed{others}, so there was "
+                    "nothing to compare")
+        nexts = (_ours(call.prog, "doctor", "--run"),)
+    return look.Result("nothing found", sentence, detail=tuple(detail), nexts=nexts,
+                       schema=_schema("hunt"), data=data)
 
 
 # ---------------------------------------------------------------------------

@@ -18,6 +18,10 @@ hunt.
 - **It tried each condition a few times.** The search runs a condition on a few cases. A
   failure that shows up one time in fifty can pass through a hunt unseen.
 
+An agent that fails every case with nothing changed leaves no condition to try. The line then says
+`the agent failed 60 of 60 runs with nothing changed, so there was nothing to compare`, and names
+`poisson-break doctor --run`, which says what the agent does on its first case.
+
 ## A candidate
 
 A hunt ends with candidates. A candidate is a condition that failed more than the control in

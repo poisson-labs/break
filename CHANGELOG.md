@@ -46,6 +46,12 @@
   line goes on `: the run ended "failed", which is counted as no failure`, and an `outcomes` row has the
   line to set. The verdict word and `outcome` are what they were. Under `--json` it is
   `outcomes_counted_ok`, there only when there is one, and from Python `reported` on a `Replayed` (#155).
+- **`hunt` says when the agent fails with nothing changed and nothing was searched.** It opened with `no
+  condition failed more than the control`, and named no command, for an agent that crashed in every run
+  for want of a key. The first line now says `the agent failed 60 of 60 runs with nothing changed, so
+  there was nothing to compare`, and `next:` is `poisson-break doctor --run`, which says what the agent
+  raised. It is the same where some cases fail so and nothing can be changed in the others. The verdict
+  word, `nothing found`, and exit code 0 are what they were (#156).
 - **`confirm` names its two numbers** `rate` and `difference`, as `findings` does, where one column
   headed `numbers` held both. A candidate too small to tell shows its rate beside the repeats that would
   decide, where it had only the repeats. `recheck` heads its shares before and now `rate`.

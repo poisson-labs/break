@@ -567,6 +567,12 @@ on from there once `runs` is raised. `hunt` refuses a plan that does not fit bef
 goes on with the `candidates` × 2 × `cases_per_condition` it was planned on; when its search ran
 nothing for want of runs it ends `stopped`, for `runs`, and never `nothing found`.
 
+A case that fails every run with nothing changed is set aside, since no change can make it fail more.
+Where that is every case, or nothing can be changed in the others, there is nothing to search. The hunt
+ends `nothing found`, exit 0, and its first line says how many of its runs the agent failed with nothing
+changed and that there was nothing to compare. Its `next:` line is `poisson-break doctor --run`, which
+says what the agent does on its first case.
+
 ## A hunt's runs, stored on Prove
 
 A hunt is a folder. Every run in it is a row of a Prove run, so Prove's `report`, `diff` and
