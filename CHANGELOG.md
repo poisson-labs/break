@@ -17,6 +17,11 @@
 - **`replay` of a crash shows what the agent raised,** with the message and the file and line of your
   own code, and `error` under `--json` holds the same line, where it was null. An error's message can
   hold what the agent read, so it is shown and written to no file (#149).
+- **`recheck` says first when findings fail more,** as in `4 of 8 findings now fail more, 0 fail less`,
+  where it counted only those that fail less. A `--check` that fails ends with a line that says why:
+  which findings fail more and, under `--strict`, which are too small to tell or were not rechecked.
+  The screen has one `next:` line, for the finding that matters most, where it had one for each;
+  `--json` still has them all. No phrase and no exit code moved (#150).
 
 ## 0.3.9 (2026-12-27)
 

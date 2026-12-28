@@ -1061,7 +1061,10 @@ the command names it as `not rechecked` in its plan and its result, under `--jso
 `not_rechecked`. Where that is every finding, `recheck` is refused before any run. With `old` no
 finding is left out for its reference arm. A finding left with no case that has a counted run in
 both arms, once they ran, is named in the result the same way, and the others are compared; where
-that is every finding, `recheck` ends with the reason `trace answer`, its runs kept. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
+that is every finding, `recheck` ends with the reason `trace answer`, its runs kept. The command's first line counts the findings that fail less and, where any
+fail more, those before them. It prints one `next:` line, Trace's report on the finding that matters
+most, and under `--json` every finding's, in `next`. A `--check` that failed has a `check` line, its last
+before `next:`, that names the findings that failed it. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
 those left out and its number of runs, and runs and writes nothing; it is refused as `recheck` is
 where a reference arm has runs missing or an earlier recheck was begun the other way.
 

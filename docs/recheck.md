@@ -60,13 +60,17 @@ rechecked  3 of 3 findings now fail less
   3  tool:lookup_order#1=rate_limited  fails less  1.000 before · 0.000 now
   gap  0.0 days since the reference runs
 next: poisson-trace fix-check order-desk-1-reference-1 order-desk-1-recheck-1-1 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
-next: poisson-trace fix-check order-desk-1-reference-2 order-desk-1-recheck-1-2 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
-next: poisson-trace fix-check order-desk-1-reference-3 order-desk-1-recheck-1-3 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
 ```
 
-Each `next:` line is the `poisson-trace fix-check` command for one finding's whole report. Run it
-from the same folder: the path after `--store` starts there. When the hunts are kept outside that
-folder the line gives the store's full path, and `--json` always does.
+The first line counts the findings that fail less. Where some fail more it counts those first: `2 of 3
+findings now fail more, 1 fails less`.
+
+The `next:` line is the `poisson-trace fix-check` command for one finding's whole report: one that
+fails more, else one that still fails, else one too small to tell. Both runs have the finding's number in
+their names, `reference-2` and `recheck-1-2` for finding 2, so for another finding put its number there.
+Run it from the same folder: the path after `--store` starts there. When the hunts are kept outside that
+folder the line gives the store's full path. `--json` always does, and has the command of every finding
+under `next`.
 
 The plan comes first, as it does before anything that spends runs. Each finding is run over the
 cases and repeats of its reference run, here 6 cases × 3 repeats, 18 runs a finding. Each row
@@ -126,8 +130,10 @@ are rechecked. `--old` rechecks it too, since it runs both agents now.
 | `poisson-break recheck --yes --check` | a finding fails more than it did |
 | `poisson-break recheck --yes --check --strict` | a finding fails more, is too small to tell, or was not rechecked |
 
-Without `--check` a recheck that ran exits 0 whatever it found. Under `--json` the document's
-`passed` says the same as the exit code.
+A check that failed ends with a `check` line that says why: `failed, exit 4: findings 1 and 3 fail more`.
+Under `--strict` it also names the findings that are too small to tell or were not rechecked. Without
+`--check` a recheck that ran exits 0 whatever it found. Under `--json` the document's `passed` says the
+same as the exit code.
 
 With a finding that is not fixed yet, `--strict` fails every pull request that does not fix it, for as
 long as the runs are too few to tell, so use it once every finding is fixed. It does not hold

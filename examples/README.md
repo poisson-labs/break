@@ -89,8 +89,6 @@ rechecked  3 of 3 findings now fail less
   3  tool:lookup_order#1=rate_limited  fails less  1.000 before · 0.000 now
   gap  0.0 days since the reference runs
 next: poisson-trace fix-check order-desk-1-reference-1 order-desk-1-recheck-1-1 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
-next: poisson-trace fix-check order-desk-1-reference-2 order-desk-1-recheck-1-2 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
-next: poisson-trace fix-check order-desk-1-reference-3 order-desk-1-recheck-1-3 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
 ```
 
 Each finding failed in every run of its reference run and in none now.

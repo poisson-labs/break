@@ -2073,6 +2073,46 @@ def _not_rechecked(left_out: Iterable[tuple[Any, str]]) -> tuple[list[look.Row],
              for one in listed], {"not_rechecked": listed} if listed else {})
 
 
+def _still_fails(one: Any) -> bool:
+    """Whether a finding stands, which its phrase alone does not say: it failed before, and does now
+    as often or more, and not so much more that Trace says so."""
+    return bool(0 < one.rate_before <= one.rate_now and one.phrase != "fails more")
+
+
+def _why_failed(done: Iterable[Any], left_out: Iterable[int], *, strict: bool) -> str | None:
+    """Which findings a ``--check`` fails on, or None where it passes: those that fail more and,
+    under ``--strict``, those too small to tell and those not rechecked, by number."""
+    def of(numbers: Sequence[int], one: str, several: str) -> list[str]:
+        if not numbers:
+            return []
+        named = _and([str(number) for number in numbers])
+        return [f"finding {named} {one}" if len(numbers) == 1 else f"findings {named} {several}"]
+
+    by_phrase: dict[str, list[int]] = {}
+    for found in done:
+        by_phrase.setdefault(found.phrase, []).append(found.finding)
+    why = of(by_phrase.get("fails more", ()), "fails more", "fail more")
+    if strict:
+        told = [*of(by_phrase.get("too small to tell", ()), "is too small to tell",
+                    "are too small to tell"),
+                *of(tuple(left_out), "was not rechecked", "were not rechecked")]
+        if told:
+            why.append(f"{_and(told)}, which --strict does not pass")
+    return "; ".join(why) or None
+
+
+def _matters_most(done: Sequence[Any]) -> Any:
+    """The finding whose report comes first: one that fails more, else one that still fails, else
+    one too small to tell, else any; of those alike, the one whose share rose most, then the
+    first."""
+    def place(one: Any) -> tuple[int, float, int]:
+        worst = (0 if one.phrase == "fails more" else 1 if _still_fails(one)
+                 else 2 if one.phrase == "too small to tell" else 3)
+        return worst, one.rate_before - one.rate_now, one.finding
+
+    return min(done, key=place)
+
+
 def _recheck(call: _Call) -> int:
     from poisson_break.confirm import check_trace, planned_recheck, read_findings, recheck
     from poisson_break.hunt import HuntStopped
@@ -2166,11 +2206,8 @@ def _recheck(call: _Call) -> int:
         numbers = f"{look.fmt_rate(one.rate_before)} before · {look.fmt_rate(one.rate_now)} now"
         if one.phrase == "too small to tell" and one.repeats_needed is not None:
             numbers += f" · {_n(one.repeats_needed, 'repeat')} would decide"
-        # it failed before, and does now as often or more, and not so much more that Trace says so:
-        # the finding stands, which its phrase alone does not say
-        still = 0 < one.rate_before <= one.rate_now and one.phrase != "fails more"
         table.append((str(one.finding), one.condition,
-                      f"still fails, {one.phrase}" if still else one.phrase, numbers))
+                      f"still fails, {one.phrase}" if _still_fails(one) else one.phrase, numbers))
         listed.append({"number": one.finding, "condition": one.condition, "phrase": one.phrase,
                        "rate_before": one.rate_before, "rate_now": one.rate_now,
                        "difference": one.difference, "lo": one.lo, "hi": one.hi, "p": one.p,
@@ -2192,15 +2229,25 @@ def _recheck(call: _Call) -> int:
     if gaps and old is None:
         detail.append(look.Row("gap", f"{_days(max(gaps))} days since the reference runs"))
     detail += _spent_rows(settings, hunt)
+    why = _why_failed(done, [one["number"] for one in named.get("not_rechecked", ())],
+                      strict=args.strict) if args.check else None
+    code = EXIT_DONE if why is None else EXIT_CHECK
+    if why is not None:
+        detail.append(look.Row("check", f"failed, exit {code}: {why}"))
+    more = sum(one.phrase == "fails more" for one in done)
     less = sum(one.phrase == "fails less" for one in done)
-    failing = {"fails more"} | ({"too small to tell"} if args.strict else set())
-    failed = any(one.phrase in failing for one in done) or bool(args.strict and apart)
-    code = EXIT_CHECK if args.check and failed else EXIT_DONE
-    fail = "fails" if less == 1 else "fail"
-    look.show(look.Result("rechecked", f"{look.fmt_count(less)} of {_n(len(done), 'finding')} "
-                                       f"now {fail} less",
+    of = f"of {_n(len(done), 'finding')} now"
+    sentence = f"{'fails' if less == 1 else 'fail'} less"
+    if more:
+        sentence = (f"{look.fmt_count(more)} {of} {'fails' if more == 1 else 'fail'} more, "
+                    f"{look.fmt_count(less)} {sentence}")
+    else:
+        sentence = f"{look.fmt_count(less)} {of} {sentence}"
+    # a document has the command behind every finding; a screen has room for the one to read first
+    behind = done if args.json else [_matters_most(done)]
+    look.show(look.Result("rechecked", sentence,
                           detail=tuple(detail),
-                          nexts=tuple(_trace_line(call, one.trace) for one in done),
+                          nexts=tuple(_trace_line(call, one.trace) for one in behind),
                           schema=_schema("recheck"),
                           data={"hunt": hunt.name, "findings": listed, **named, "old": args.old,
                                 "check": bool(args.check), "strict": bool(args.strict),
