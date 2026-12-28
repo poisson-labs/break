@@ -3,12 +3,17 @@
 It runs the first case of the finding's `flagged` list, or the one `--case` names, on the seed of that case's first run in
 the finding's confirm arm, and says so in a line. The seed is held to the one in the store of the folder that hunted. Where
 the runs are there, `replay` picks as it did: the first case with the most failures, on its first failed run's seed.
+
+A pull request may add a case, which a gate takes, so `replay` takes it there too, where the finding's own cases are. In the
+folder that hunted, cases other than the hunt's are refused as they were.
 """
 
 from __future__ import annotations
 
+import json
 import shutil
 import tomllib
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +21,8 @@ import pytest
 
 from tests.commands_support import CODES, Project, cli, json_document, nexts, refused_once, stored
 from tests.fixed_support import (
-    ALWAYS, CASES, FIXED, agent, at, checkout, everywhere, gate, hunted, kept, numbered, put, said_notes, tool_file)
+    ALWAYS, CASES, FIXED, agent, at, checkout, everywhere, gate, hunted, kept, numbered, orders, put, said_notes, swap,
+    tool_file)
 
 NOTE = "this folder holds none of the hunt's runs, so this is the finding's first case on its first seed"
 
@@ -98,6 +104,64 @@ def test_the_command_a_red_gate_prints_shows_the_failure(made: Project, tmp_path
     ran = cli(clone, *line.split()[1:])
     assert ran.exit == CODES["done"] and ran.out.startswith("failed  finding ") and said_notes(ran) == [NOTE], ran
     assert nexts(ran) == nexts(cli(clone, *line.split()[1:]))
+
+
+def cases_now(proj: Project, wanted: Sequence[Mapping[str, str]]) -> None:
+    put(proj, "cases.jsonl", "".join(json.dumps(case) + "\n" for case in wanted))
+
+
+#: A new order before the hunt's three, and one after them.
+WITH_NEW = orders("4820", "4821", "4822", "4823", "4824")
+
+
+def test_a_case_added_since(made: Project, tmp_path: Path) -> None:
+    """The finding's case on the seed it had, wherever in the file the new ones are."""
+    clone = checkout(made, tmp_path / "clone")
+    cases_now(clone, WITH_NEW)
+    flagged, before = held(made, 1)["flagged"][0], kept(clone)
+    doc, said = replayed(clone, "1")
+    assert (doc["case"], doc["seed"], doc["verdict"]) == (flagged, seeds(made, 1)[flagged][0], "failed"), doc
+    assert said == [NOTE] and kept(clone) == before, "the hunt's file is not brought to the new cases"
+    named, _ = replayed(clone, "1", "--case", "c4823")
+    assert (named["case"], named["seed"]) == ("c4823", seeds(made, 1)["c4823"][0]), named
+    new = refused_once(cli(clone, "replay", "1", "--case", "c4824"), CODES["refused"])
+    assert new == refused_once(cli(made, "replay", "1", "--case", "c4824"), CODES["refused"]), "it is no case of the finding"
+
+
+def test_the_command_a_red_gate_prints_after_a_case_was_added(made: Project, tmp_path: Path) -> None:
+    clone = checkout(made, tmp_path / "clone")
+    cases_now(clone, WITH_NEW)
+    (line,) = gate(clone, exit="check")["next"]
+    ran = cli(clone, *line.split()[1:])
+    assert ran.exit == CODES["done"] and ran.out.startswith("failed  finding ") and said_notes(ran) == [NOTE], ran
+
+
+def test_a_case_taken_away_that_the_finding_does_not_have(made: Project, tmp_path: Path) -> None:
+    clone = checkout(made, tmp_path / "clone")
+    number = numbered(clone)["tool:check_policy#1=error"]
+    swap(clone, f"break-runs/desk-1/findings/{number}.toml", 'cases = ["c4821", "c4822", "c4823"]', 'cases = ["c4822", "c4823"]')
+    cases_now(clone, orders("4822", "4823"))
+    doc, said = replayed(clone, str(number))
+    assert (doc["case"], doc["seed"]) == ("c4823", seeds(made, number)["c4823"][0]) and said == [NOTE], doc
+
+
+def test_a_case_of_the_finding_taken_away(made: Project, tmp_path: Path) -> None:
+    clone = checkout(made, tmp_path / "clone")
+    cases_now(clone, orders("4821", "4823"))
+    ran = cli(clone, "replay", "1")
+    assert ran.exit == CODES["refused"] and clone.runs() == [], ran
+    assert ('the hunt "desk-1" was made with other cases than these: "c4822" is missing. Put them back, or start a new hunt'
+            in " ".join(ran.err.split())), ran
+
+
+def test_where_the_runs_are_there_a_case_added_is_refused_as_it_was(made: Project, tmp_path: Path) -> None:
+    whole = Project(folder=tmp_path / "whole", home=made.home, runs_log=tmp_path / "runs.jsonl", env=dict(made.env))
+    shutil.copytree(made.folder, whole.folder)
+    cases_now(whole, orders("4821", "4822", "4823", "4824"))
+    ran = cli(whole, "replay", "1")
+    assert ran.exit == CODES["refused"] and whole.runs() == [], ran
+    assert ('the hunt "desk-1" was made with other cases than these: "c4824" is new. Put them back, or start a new hunt'
+            in " ".join(ran.err.split())), ran
 
 
 def test_an_unknown_case_and_an_unknown_finding_are_refused_as_before(made: Project, tmp_path: Path) -> None:
