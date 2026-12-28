@@ -259,7 +259,11 @@ case with when nothing is wrong. The screen names the three most common, and `--
 A hunt stopped partway has the row and the key too, for the runs it holds. `rate` has them for
 `failed` alone, since it has no control to tell another word by, and its first line says how many
 runs ended so before it gives its number. A stopped rate, which gives no number, has neither.
-`doctor --run` has them where its one run ended as `failed`.
+`doctor --run` has them where its one run ended as `failed`. `recheck` has them for `failed` alone,
+over the runs it made on the agent as it is now, and its first line says how many of those ended so.
+Reference runs, and runs of the agent `--old` names, are not among them. A reference run keeps the
+outcome it was stored with, so where some ended so too the row asks for a new hunt with the agent as it
+was before the fix, and not for another recheck. A stopped recheck has neither.
 
 **When a call was sent.** Break counts a call as sent when it reaches the wrapped tool. Two calls
 that overlap, from two threads say, are told apart from one sent again after the loss. An agent
@@ -1078,7 +1082,10 @@ the command names it as `not rechecked` in its plan and its result, under `--jso
 finding is left out for its reference arm. A finding left with no case that has a counted run in
 both arms, once they ran, is named in the result the same way, and the others are compared; where
 that is every finding, `recheck` ends with the reason `trace answer`, its runs kept. The command's first line counts the findings that fail less and, where any
-fail more, those before them. It prints one `next:` line, Trace's report on the finding that matters
+fail more, those before them. Where the agent ended new runs as `failed` that were counted as no failure
+the line ends by saying how many of the new runs, and an `outcomes` row and `outcomes_counted_ok` under
+`--json` say it too; on a `Rechecked` they are `ended_failed_now`, and those of the runs it was compared
+with `ended_failed_before`. No phrase and no exit code moves for them. It prints one `next:` line, Trace's report on the finding that matters
 most, and under `--json` every finding's, in `next`. A `--check` that failed has a `check` line, its last
 before `next:`, that names the findings that failed it. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
 those left out and its number of runs, and runs and writes nothing; it is refused as `recheck` is

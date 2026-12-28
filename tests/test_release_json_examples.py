@@ -46,7 +46,8 @@ DOCUMENTS: dict[str, set[str]] = {
     "poisson_break.findings-result/1": {"hunt", "findings", "control", "finding"},
     "poisson_break.replay-result/1": {"hunt", "finding", "case", "seed", "outcome", "kind", "error",
                                       "calls"},
-    "poisson_break.recheck-result/1": {"hunt", "findings", "old", "check", "strict", "passed"} | STOP,
+    "poisson_break.recheck-result/1": {"hunt", "findings", "old", "check", "strict", "passed",
+                                       "outcomes_counted_ok"} | STOP,
     "poisson_break.catalog-result/1": {"changes"},
 }
 PLANS = {name for name in DOCUMENTS if name.endswith("-plan/1")}

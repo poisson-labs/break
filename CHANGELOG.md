@@ -35,6 +35,13 @@
   which findings fail more and, under `--strict`, which are too small to tell or were not rechecked.
   The screen has one `next:` line, for the finding that matters most, where it had one for each;
   `--json` still has them all. No phrase and no exit code moved (#150).
+- **`recheck` says when the agent now ends runs as `failed` and they are not counted.** It said `3 of 3
+  findings now fail less` of an agent that had crashed under a fault and now catches the error and ends
+  every run so. The first line goes on `, with 180 of 180 new runs that ended "failed" not counted as
+  failures`, and an `outcomes` row under the table has the line to set. Reference runs that ended so are
+  not called new. Under `--json` it is `outcomes_counted_ok`, there only when there is one, and from
+  Python `ended_failed_before` and `ended_failed_now` on a `Rechecked`. No phrase and no exit code moved,
+  under `--check` too: it goes by what the settings call a failure (#155).
 - **`confirm` names its two numbers** `rate` and `difference`, as `findings` does, where one column
   headed `numbers` held both. A candidate too small to tell shows its rate beside the repeats that would
   decide, where it had only the repeats. `recheck` heads its shares before and now `rate`.
