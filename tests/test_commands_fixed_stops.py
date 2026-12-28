@@ -1,7 +1,7 @@
 """A `recheck --fixed` that stops before its end has checked nothing, and says so.
 
-A cap in hours or in dollars, a cap no run gives the figures for, and too many runs that did not count: exit 3. Ctrl-C:
-exit 130. Whichever it is, the document never says `passed`, no finding is said to hold, and the next command is the same
+A cap in hours or in dollars, a cap no run gives the figures for, and a set of runs of which more than one in ten did not
+count, however few they are: exit 3. Ctrl-C: exit 130. Whichever it is, the document never says `passed`, no finding is said to hold, and the next command is the same
 one, which begins again from its first run: two versions of an agent are never mixed in one comparison.
 """
 
@@ -106,23 +106,45 @@ def test_runs_that_did_not_count_come_before_what_cannot_be_checked(tmp_path: Pa
     assert ran.exit == CODES["stopped"] and json_document(ran)["verdict"] == "stopped", ran
 
 
-def test_no_run_with_the_fault_counted(clone: Project) -> None:
-    """A finding of one case is four runs, too few for the rule of one in ten. The fix is out, and the team's check falls
-    over on every run that shows it: no failure is counted, and none of four is no sign of a fix."""
-    swap(clone, "break-runs/desk-1/findings/1.toml", 'cases = ["c4821", "c4822", "c4823"]', 'cases = ["c4821"]')
-    put(clone, "desk.py", agent(everywhere("lookup_order"), word="handed_over"))
-    put(clone, "checks.py", 'def ok(run):\n    if run.outcome == "handed_over":\n        raise RuntimeError("the check fell over")\n')
+def falls_over_on(clone: Project, *runs: int) -> None:
+    """A check of the team's own that falls over on these runs of the gate, by their number from 1."""
+    put(clone, "checks.py", f'SEEN = []\n\n\ndef ok(run):\n    SEEN.append(run)\n    if len(SEEN) in {runs}:\n'
+                            '        raise RuntimeError("the check fell over")\n    return None\n')
     swap(clone, "break.toml", OWN, f'{OWN}\n"own" = "checks:ok"')
+
+
+def of_one_case(clone: Project) -> None:
+    swap(clone, "break-runs/desk-1/findings/1.toml", 'cases = ["c4821", "c4822", "c4823"]', 'cases = ["c4821"]')
+
+
+@pytest.mark.parametrize("lost", [(5, 6, 7, 8), (5, 6, 7), (8,), (2,)],
+                         ids=["every_run_with_the_fault", "all_but_one", "one_of_four", "one_with_no_fault"])
+def test_a_set_of_four_runs_that_did_not_all_count(clone: Project, lost: tuple[int, ...]) -> None:
+    """A finding of one case is four runs with no fault, then four with it. The fix is out, in a word no list names, and the
+    team's check, which would say so, falls over: a run or none that went well is no sign of a fix."""
+    of_one_case(clone)
+    put(clone, "desk.py", agent(everywhere("lookup_order"), word="handed_over"))
+    falls_over_on(clone, *lost)
     ran = cli(clone, "recheck", "--yes", "--fixed", "--json")
-    assert ran.exit == CODES["stopped"] and len(clone.runs()) == 8, ran
-    begins_again(json_document(ran)["sentence"], json_document(ran)["next"], {})
+    assert ran.exit == CODES["stopped"], ran
+    doc = json_document(ran)
+    assert doc["verdict"] == "stopped" and "could not be counted" in doc["sentence"], ran
+    begins_again(doc["sentence"], doc["next"], {})
+    assert lost[0] <= len(clone.runs()) <= (4 if lost[0] <= 4 else 8), "it stops in that set, or at its end"
+
+
+def test_one_of_nine_stops_it_and_one_of_ten_does_not(clone: Project) -> None:
+    falls_over_on(clone, 13)
+    ran = cli(clone, "recheck", "--yes", "--fixed", "--repeats", "3", "--json")
+    assert ran.exit == CODES["stopped"] and json_document(ran)["verdict"] == "stopped", ran
+    of_one_case(clone)
+    doc = gate(clone, "--repeats", "10", exit="done")
+    assert verdicts(doc) == [HOLDS] and counts(doc) == [(0, 9, 0, 10)], doc
 
 
 def test_a_run_or_two_that_did_not_count_are_left_out_of_the_counts(clone: Project) -> None:
-    """At most one in ten, as in every stage: neither a failure nor a run that went well."""
-    put(clone, "checks.py", 'SEEN = []\n\n\ndef ok(run):\n    SEEN.append(run)\n    if len(SEEN) in (15, 40):\n'
-                            '        raise RuntimeError("the check fell over")\n    return None\n')
-    swap(clone, "break.toml", OWN, f'{OWN}\n"own" = "checks:ok"')
+    """At most one in ten: neither a failure nor a run that went well."""
+    falls_over_on(clone, 15, 40)
     doc = gate(clone, "--repeats", "10", exit="done")
     assert verdicts(doc) == [HOLDS] and counts(doc) == [(0, 29, 0, 29)] and doc["clean"]["counted"] == 29, doc
 

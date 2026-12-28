@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from tests.commands_support import Project, cli, paths_under, store_runs
-from tests.fixed_support import ORDERS, agent, everywhere, hunted, put, tool_file
+from tests.commands_support import CODES, Project, cli, json_document, paths_under, store_runs
+from tests.fixed_support import ORDERS, agent, everywhere, hunted, put, swap, tool_file
 
 RECORDED = Path(__file__).with_name("recheck_before_fixed.json")
 UNFIXED = agent(everywhere("lookup_order"))
@@ -77,3 +77,15 @@ def test_plain_recheck_is_as_it_was(walked: Mapping[str, Any], name: str) -> Non
 
 def test_every_command_of_the_walk_is_recorded() -> None:
     assert list(json.loads(RECORDED.read_text(encoding="utf-8"))) == [*WALK, "the hunt after them"]
+
+
+def test_a_run_that_did_not_count_in_a_small_set_does_not_stop_it(tmp_path: Path) -> None:
+    """One of nine: `--fixed` stops there, and a plain recheck compares the runs that counted, as it did."""
+    proj = hunted(tmp_path / "made")
+    put(proj, "desk.py", FIXED)
+    put(proj, "checks.py", 'SEEN = []\n\n\ndef ok(run):\n    SEEN.append(run)\n    if len(SEEN) == 5:\n'
+                           '        raise RuntimeError("the check fell over")\n    return None\n')
+    swap(proj, "break.toml", '"run_seconds" = 30', '"run_seconds" = 30\n"own" = "checks:ok"')
+    ran = cli(proj, "recheck", "--yes", "--json")
+    (one,) = json_document(ran)["findings"]
+    assert ran.exit == CODES["done"] and (one["rate_before"], one["rate_now"]) == (1.0, 0.0), ran
