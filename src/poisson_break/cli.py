@@ -2160,17 +2160,19 @@ def _why_failed(done: Iterable[Any], left_out: Iterable[int], *, strict: bool) -
     return "; ".join(why) or None
 
 
-def _recheck_counted_ok(settings: Settings, done: Sequence[Any], runs: int, *, beside_old: bool
-                        ) -> tuple[str, list[look.Row], dict[str, Any]]:
+def _recheck_counted_ok(settings: Settings, ended: Sequence[tuple[int, int]], runs: int, *,
+                        beside_old: bool) -> tuple[str, list[look.Row], dict[str, Any]]:
     """What a recheck says of the new runs the agent ended as ``failed`` that were counted as no
     failure, out of ``runs`` new ones: the end of its first line, its row, and its document's key;
-    nothing where there is none. Runs of the reference that ended so are not new. They keep the
-    outcome they were stored with, so with the line set a recheck would hold them to another count
-    than the new ones, and only a new hunt on the agent as it was counts both alike."""
-    now = sum(one.ended_failed_now for one in done)
+    nothing where there is none. ``ended`` is how many ended so for each finding it ran, those with
+    nothing to compare among them: of its reference, and of the new ones. Runs of the reference
+    that ended so are not new. They keep the outcome they were stored with, so with the line set a
+    recheck would hold them to another count than the new ones, and only a new hunt on the agent as
+    it was counts both alike."""
+    now = sum(new for _, new in ended)
     if not now:
         return "", [], {}
-    before = 0 if beside_old else sum(one.ended_failed_before for one in done)
+    before = 0 if beside_old else sum(held for held, _ in ended)
     then = "recheck again" if not before else (
         "hunt again with the agent as it was before the fix, then confirm and recheck, since "
         f"{look.fmt_count(before)} of {_n(runs, 'reference run')} ended so too")
@@ -2296,8 +2298,9 @@ def _recheck(call: _Call) -> int:
                        "before": one.before, "now": one.now, "trace": one.trace,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
     said, outcomes, counted_ok = _recheck_counted_ok(
-        settings, done, sum(len(finding.cases) * finding.repeats for finding in findings
-                            if finding.number in compared), beside_old=old is not None)
+        settings, [planned.ended_failed(hunt, finding) for finding in findings],
+        sum(len(finding.cases) * finding.repeats for finding in findings),
+        beside_old=old is not None)
     detail += [look.Table(("", "condition", "verdict", "rate"), tuple(table)), *outcomes, *apart]
     short = [one.repeats_needed for one in done
              if one.phrase == "too small to tell" and one.repeats_needed is not None]

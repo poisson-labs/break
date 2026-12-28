@@ -1708,6 +1708,14 @@ class PlannedRecheck:
         before = f"{now}-old" if self.beside_old else finding.reference
         return f"no case has a counted run in both {before} and {now}"
 
+    def ended_failed(self, hunt: Hunt, finding: Finding) -> tuple[int, int]:
+        """How many runs of a finding ``recheck`` ran the agent ended as ``failed`` and were
+        counted as no failure: of its reference, and of the new ones. They are counted for a
+        finding with nothing to compare too."""
+        stored = _Stored(hunt)
+        now = f"{hunt.name}-{self.sides(finding)[-1]}"
+        return stored.ended_failed(finding.reference), stored.ended_failed(now)
+
 
 def planned_recheck(hunt: Hunt, *, beside_old: bool = False) -> PlannedRecheck:
     """What ``recheck`` would do now, worked out as it works it out, for a plan shown before it.

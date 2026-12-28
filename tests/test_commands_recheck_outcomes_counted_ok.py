@@ -3,7 +3,8 @@
 - The first line says how many of the new runs ended "failed" and are not counted as failures, and an `outcomes` row under
   the table gives the count and the line to set. `--json` has `outcomes_counted_ok`, and no such key where there is none.
 - It counts the runs made on the agent as it is now. Runs of the reference, or of the agent `--old` names, that ended so are
-  not among them, and alone they are not mentioned.
+  not among them, and alone they are not mentioned. The new runs of a finding that ran and had no case to compare are
+  counted with the rest.
 - The line, put in as printed, makes the next recheck count them. It does not where reference runs ended so too: those stay
   as they were counted, so the row sends the reader back to a hunt on the agent as it was. With `--old` both sides run now.
 - No phrase, no rate and no exit code is another than it was, under `--check` and `--strict` too.
@@ -249,6 +250,68 @@ def test_a_recheck_taken_up_after_the_line_is_set_says_what_counts_them(which: s
     assert SAID.format(48) in first(ran), ran
     assert row(ran) == ('48 of 96 new runs ended "failed", counted as no failure when they were made; break.toml lists it now, so a '
                         f"new {again} counts it")
+
+
+HALVES = '''
+import json
+from collections import Counter
+from pathlib import Path
+
+from poisson_prove import Episode
+
+runs = Counter()
+
+
+def look_up(order):
+    return order
+
+
+def answer(cfg, half):
+    """Under `error` it ends the runs of one half of the cases "failed" and hands back nothing on the other."""
+    try:
+        look_up(cfg["id"])
+    except Exception as wrong:
+        runs[wrong.kind] += 1
+        if wrong.kind == "error" and (half or runs["error"] > Path("reference").exists() * 6 > 0):
+            return Episode(outcome="failed", t=0.0, horizon=1.0) if (int(cfg["id"][1:]) > 3) == (half != "first") else None
+        return Episode(outcome="unresolved", t=0.0, horizon=1.0)
+    return Episode(outcome="done", t=0.0, horizon=1.0)
+
+
+def desk(cfg, seed):
+    return answer(cfg, "first" if Path("now").exists() else "")
+
+
+def before(cfg, seed):
+    return answer(cfg, "last")
+'''
+
+
+@pytest.mark.parametrize("beside_old", [True, False])
+def test_the_new_runs_of_a_finding_with_no_case_to_compare_are_counted(tmp_path: Path, beside_old: bool) -> None:
+    """The old agent, or the reference run where there is none, has a counted run on the last three cases alone, and the new
+    one on the first three alone: three runs of six, beside the twelve of the two findings that were compared."""
+    proj = project(tmp_path, cases(6), entry="halves:desk", confirm={"repeats": 1}, search={"cases_per_condition": 6},
+                   tools={"look_up": {"class": "read", "at": "halves:look_up"}})
+    (proj.folder / "halves.py").write_text(HALVES, encoding="utf-8")
+    assert cli(proj, "hunt", "--yes").exit == CODES["done"]
+    if not beside_old:
+        (proj.folder / "reference").touch()
+    ran = cli(proj, "confirm", "--yes")
+    assert ran.exit == CODES["done"] and "\nconfirmed  3 of 3" in ran.out, ran
+    (proj.folder / "now").touch()
+    old = ("--old", "halves:before") if beside_old else ()
+    ran = recheck(proj, *old)
+    assert first(ran) == ('rechecked  0 of 2 findings now fail less, with 3 of 18 new runs that ended "failed" not counted as '
+                          "failures"), ran
+    (said,) = [line.split(None, 1)[1] for line in detail(result_of(ran, "rechecked")) if line.split()[0] == "outcomes"]
+    assert said == ('3 of 18 new runs ended "failed", which is counted as no failure; if it is one, set '
+                    f"{LINE} under [fails] in break.toml and " + (
+                        "recheck again" if beside_old else "hunt again with the agent as it was before the fix, then confirm and "
+                        "recheck, since 3 of 18 reference runs ended so too"))
+    held = json_document(recheck(proj, *old, "--json"))
+    assert held["outcomes_counted_ok"] == [{"outcome": "failed", "runs": 3}]
+    assert [one["condition"] for one in held["not_rechecked"]] == ["tool:look_up#1=error"]
 
 
 def test_at_a_terminal_the_same(desk: Project) -> None:

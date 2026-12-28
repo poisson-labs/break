@@ -264,7 +264,8 @@ gives its number. A stopped rate, which gives no number, has neither.
 `confirm` has them for `failed` alone, over the runs of the stage's control and its candidates, and
 says it in its first line. `doctor --run` and `replay` have them where their one run ended as `failed`,
 and the first line of `replay` says it after `did not fail`. `recheck` has them for `failed` alone, over
-the runs it made on the agent as it is now, and its first line says how many of those ended so.
+the runs it made on the agent as it is now, those of a finding with nothing to compare among them, and
+its first line says how many of those ended so.
 Reference runs, and runs of the agent `--old` names, are not among them. A reference run keeps the
 outcome it was stored with, so where some ended so too the row asks for a new hunt with the agent as it
 was before the fix, and not for another recheck. A stopped recheck has neither.
