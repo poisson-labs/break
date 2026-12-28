@@ -256,10 +256,18 @@ is never named. The row does not say that the word is a failure: an agent that h
 when a tool is down may be doing as it should. It misses a word that the agent also ends the same
 case with when nothing is wrong. The screen names the three most common, and `--json` has them all in
 `outcomes_counted_ok`, each with its `outcome` and its `runs`; with none to name the key is not there.
-A hunt stopped partway has the row and the key too, for the runs it holds. `rate` has them for
-`failed` alone, since it has no control to tell another word by, and its first line says how many
-runs ended so before it gives its number. A stopped rate, which gives no number, has neither.
-`doctor --run` has them where its one run ended as `failed`.
+The first line of a hunt that found nothing says how many runs ended as `failed`. A hunt stopped
+partway has the row and the key too, for the runs it holds. `rate` has them for `failed` alone, since
+it has no control to tell another word by, and its first line says how many runs ended so before it
+gives its number. A stopped rate, which gives no number, has neither.
+
+`confirm` has them for `failed` alone, over the runs of the stage's control and its candidates, and
+says it in its first line. `doctor --run` and `replay` have them where their one run ended as `failed`,
+and the first line of `replay` says it after `did not fail`. `recheck` has them for `failed` alone, over
+the runs it made on the agent as it is now, and its first line says how many of those ended so.
+Reference runs, and runs of the agent `--old` names, are not among them. A reference run keeps the
+outcome it was stored with, so where some ended so too the row asks for a new hunt with the agent as it
+was before the fix, and not for another recheck. A stopped recheck has neither.
 
 **When a call was sent.** Break counts a call as sent when it reaches the wrapped tool. Two calls
 that overlap, from two threads say, are told apart from one sent again after the loss. An agent
@@ -561,6 +569,12 @@ on from there once `runs` is raised. `hunt` refuses a plan that does not fit bef
 `doctor` says `not ready` for it. A hunt already made still opens, and one made by 0.3.6 or before
 goes on with the `candidates` × 2 × `cases_per_condition` it was planned on; when its search ran
 nothing for want of runs it ends `stopped`, for `runs`, and never `nothing found`.
+
+A case that fails every run with nothing changed is set aside, since no change can make it fail more.
+Where that is every case, or nothing can be changed in the others, there is nothing to search. The hunt
+ends `nothing found`, exit 0, and its first line says how many of its runs the agent failed with nothing
+changed and that there was nothing to compare. Its `next:` line is `poisson-break doctor --run`, which
+says what the agent does on its first case.
 
 ## A hunt's runs, stored on Prove
 
@@ -1060,7 +1074,9 @@ under `--json`. An error's message can hold what the agent read, so Break writes
 command says of each call whether the real tool ran: `yes`, `no`, or `no, its
 stand-in did` for a tool with a `stand_in`, which is never called itself. Under `--json` each of the
 `calls` has `real_ran`, true when the tool or its stand-in ran, and `stand_in_ran`, true when it was the
-stand-in.
+stand-in. `Replayed.reported` is the outcome your agent itself reported. Where it is `failed` and the
+settings do not list that word, the run did not fail by them, and the first line, an `outcomes` row and
+`outcomes_counted_ok` under `--json` say so.
 
 **Recheck.** After the agent is changed, open the hunt again on it and call `recheck`. Each
 finding's condition is run over the cases and repeats of its reference arm, in the arm
@@ -1078,7 +1094,10 @@ the command names it as `not rechecked` in its plan and its result, under `--jso
 finding is left out for its reference arm. A finding left with no case that has a counted run in
 both arms, once they ran, is named in the result the same way, and the others are compared; where
 that is every finding, `recheck` ends with the reason `trace answer`, its runs kept. The command's first line counts the findings that fail less and, where any
-fail more, those before them. It prints one `next:` line, Trace's report on the finding that matters
+fail more, those before them. Where the agent ended new runs as `failed` that were counted as no failure
+the line ends by saying how many of the new runs, and an `outcomes` row and `outcomes_counted_ok` under
+`--json` say it too; on a `Rechecked` they are `ended_failed_now`, and those of the runs it was compared
+with `ended_failed_before`. No phrase and no exit code moves for them. It prints one `next:` line, Trace's report on the finding that matters
 most, and under `--json` every finding's, in `next`. A `--check` that failed has a `check` line, its last
 before `next:`, that names the findings that failed it. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
 those left out and its number of runs, and runs and writes nothing; it is refused as `recheck` is

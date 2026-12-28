@@ -1461,14 +1461,14 @@ def _tried(ran_on: Mapping[Condition, set[str]]) -> str:
 
 
 def _counted_ok(settings: Settings, named: Sequence[tuple[str, int]], runs: int, *,
-                what: str = "hunt", then: str = "hunt again") -> look.Row:
+                what: str = "hunt", then: str = "hunt again", of: str = "run") -> look.Row:
     """The outcomes the agent reported that were counted as no failure and may be one, the most
-    common first, and the line that lists them. ``what`` made the ``runs``, and ``then`` is what
-    counts them once the line is set."""
+    common first, and the line that lists them. The row calls the ``runs`` by ``of``. ``then``
+    is what counts them once the line is set, and ``what`` where it is set already."""
     shown = named[:_OUTCOMES_SHOWN]
     (first, count), *others = shown
     more = len(named) - len(shown)
-    words = [f'{look.fmt_count(count)} of {_n(runs, "run")} ended "{first}"']
+    words = [f'{look.fmt_count(count)} of {_n(runs, of)} ended "{first}"']
     words += [f'{look.fmt_count(times)} "{word}"' for word, times in others]
     if more:
         words.append(f"others in {_n(more, 'more way')}")
@@ -1494,6 +1494,13 @@ def _counted_ok_data(named: Sequence[tuple[str, int]]) -> dict[str, Any]:
     none."""
     return {"outcomes_counted_ok": [{"outcome": word, "runs": runs} for word, runs in named]
             } if named else {}
+
+
+def _not_failures(count: int, among: str = "") -> str:
+    """How a first line ends where the agent ended runs as ``failed`` that were counted as no
+    failure: ``count`` of them, of the runs ``among`` names where the line has not named them."""
+    runs = look.fmt_count(count) + (f" of {among}" if among else "")
+    return f', with {runs} that ended "failed" not counted as failures'
 
 
 def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen: Any,
@@ -1585,9 +1592,20 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
                                     f"{_n(spent.runs_spent, 'run')}{money}",
                            detail=tuple(detail), nexts=(_ours(call.prog, "confirm"),),
                            schema=_schema("hunt"), data=data)
-    return look.Result("nothing found", f"no condition failed more than the control in "
-                                        f"{_n(spent.runs_spent, 'run')}{money}",
-                       detail=tuple(detail), schema=_schema("hunt"), data=data)
+    sentence = f"no condition failed more than the control in {_n(spent.runs_spent, 'run')}{money}"
+    if ended_failed := dict(counted_ok).get("failed"):
+        sentence += _not_failures(ended_failed)
+    nexts: tuple[str, ...] = ()
+    if summary.set_aside and not search_rows and not cover.singles_untried:
+        # not a search that found nothing: the cases it could have run on failed without a change
+        others = ("" if len(summary.set_aside) == len(summary.per_case) else
+                  ", and no other case had anything to change")
+        sentence = (f"the agent failed {look.fmt_count(summary.failed)} of "
+                    f"{_n(summary.runs, 'run')}{money} with nothing changed{others}, so there was "
+                    "nothing to compare")
+        nexts = (_ours(call.prog, "doctor", "--run"),)
+    return look.Result("nothing found", sentence, detail=tuple(detail), nexts=nexts,
+                       schema=_schema("hunt"), data=data)
 
 
 # ---------------------------------------------------------------------------
@@ -1834,6 +1852,11 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
     detail: list[look.Row | look.Line | look.Table] = [
         look.Table(("", "condition", "verdict", "rate", "difference"), tuple(table))]
+    ran = [row for arm, _ in done.design.arms for row in hunt.rows(arm)]
+    ended_failed = sum(row.outcome == "ok" and row.reported == "failed" for row in ran)
+    named = (("failed", ended_failed),) if ended_failed else ()
+    if named:
+        detail.append(_counted_ok(settings, named, len(ran)))
     folder = Path(settings.output.folder) / hunt.name / "findings"
     if done.findings:
         paths = [f"{folder.as_posix()}/{done.findings[0].number}.toml"]
@@ -1852,10 +1875,13 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
         "wrote": [] if already else [f"{folder.as_posix()}/{finding.number}.toml"
                                      for finding in done.findings],
         "reference_runs": len(done.findings) * done.design.reference_per_finding,
-        "already_finished": already, **_money_data(settings, hunt.budget())}
+        "already_finished": already, **_counted_ok_data(named),
+        **_money_data(settings, hunt.budget())}
     fail = "fails" if len(done.findings) == 1 else "fail"
     sentence = (f"{look.fmt_count(len(done.findings))} of {_n(len(done.tested), 'candidate')} "
                 f"{fail} more than the control{shown}")
+    if named:
+        sentence += _not_failures(ended_failed, _n(len(ran), "run"))
     if already:
         sentence = (f"confirm stage {done.stage} of {hunt.name} is already finished, so nothing "
                     f"ran: {sentence}")
@@ -2071,6 +2097,11 @@ def _replay(call: _Call) -> int:
         look.Table(("", "tool", "call", "change", "real tool ran"), rows)]
     if done.error is not None:
         detail.append(look.Row("error", done.error))
+    if done.outcome == "ok" and done.reported == "failed":
+        named = ((done.reported, 1),)
+        sentence += f': the run ended "{done.reported}", which is counted as no failure'
+        detail.append(_counted_ok(settings, named, 1, then="replay it again"))
+        data.update(_counted_ok_data(named))
     look.show(look.Result("failed" if done.outcome == "failed" else "did not fail", sentence,
                           detail=tuple(detail), schema=_schema("replay"), data=data))
     return EXIT_DONE
@@ -2127,6 +2158,27 @@ def _why_failed(done: Iterable[Any], left_out: Iterable[int], *, strict: bool) -
         if told:
             why.append(f"{_and(told)}, which --strict does not pass")
     return "; ".join(why) or None
+
+
+def _recheck_counted_ok(settings: Settings, done: Sequence[Any], runs: int, *, beside_old: bool
+                        ) -> tuple[str, list[look.Row], dict[str, Any]]:
+    """What a recheck says of the new runs the agent ended as ``failed`` that were counted as no
+    failure, out of ``runs`` new ones: the end of its first line, its row, and its document's key;
+    nothing where there is none. Runs of the reference that ended so are not new. They keep the
+    outcome they were stored with, so with the line set a recheck would hold them to another count
+    than the new ones, and only a new hunt on the agent as it was counts both alike."""
+    now = sum(one.ended_failed_now for one in done)
+    if not now:
+        return "", [], {}
+    before = 0 if beside_old else sum(one.ended_failed_before for one in done)
+    then = "recheck again" if not before else (
+        "hunt again with the agent as it was before the fix, then confirm and recheck, since "
+        f"{look.fmt_count(before)} of {_n(runs, 'reference run')} ended so too")
+    named = (("failed", now),)
+    return (_not_failures(now, _n(runs, "new run")),
+            [_counted_ok(settings, named, runs, what="hunt" if before else "recheck", then=then,
+                         of="new run")],
+            _counted_ok_data(named))
 
 
 def _matters_most(done: Sequence[Any]) -> Any:
@@ -2243,7 +2295,10 @@ def _recheck(call: _Call) -> int:
                        "gap_days": None if one.gap_days is None else float(_days(one.gap_days)),
                        "before": one.before, "now": one.now, "trace": one.trace,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
-    detail += [look.Table(("", "condition", "verdict", "rate"), tuple(table)), *apart]
+    said, outcomes, counted_ok = _recheck_counted_ok(
+        settings, done, sum(len(finding.cases) * finding.repeats for finding in findings
+                            if finding.number in compared), beside_old=old is not None)
+    detail += [look.Table(("", "condition", "verdict", "rate"), tuple(table)), *outcomes, *apart]
     short = [one.repeats_needed for one in done
              if one.phrase == "too small to tell" and one.repeats_needed is not None]
     if short:
@@ -2271,6 +2326,7 @@ def _recheck(call: _Call) -> int:
                     f"{look.fmt_count(less)} {sentence}")
     else:
         sentence = f"{look.fmt_count(less)} {of} {sentence}"
+    sentence += said
     # a document has the command behind every finding; a screen has room for the one to read first
     behind = done if args.json else [_matters_most(done)]
     look.show(look.Result("rechecked", sentence,
@@ -2279,7 +2335,7 @@ def _recheck(call: _Call) -> int:
                           schema=_schema("recheck"),
                           data={"hunt": hunt.name, "findings": listed, **named, "old": args.old,
                                 "check": bool(args.check), "strict": bool(args.strict),
-                                "passed": code == EXIT_DONE,
+                                "passed": code == EXIT_DONE, **counted_ok,
                                 **_money_data(settings, hunt.budget())}))
     return code
 
