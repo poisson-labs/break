@@ -6,6 +6,10 @@ the runs are there, `replay` picks as it did: the first case with the most failu
 
 A pull request may add a case, which a gate takes, so `replay` takes it there too, where the finding's own cases are. In the
 folder that hunted, cases other than the hunt's are refused as they were.
+
+Where the runs are not there it counts what `recheck --fixed` counts as a failure: the words of `[fails]` now, those the
+hunt had, and a run the agent itself ends as "failed". So the command a red gate prints shows the failure. In the folder that
+hunted it goes by `[fails]` as it is now.
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ import pytest
 
 from tests.commands_support import CODES, Project, cli, json_document, nexts, refused_once, stored
 from tests.fixed_support import (
-    ALWAYS, CASES, FIXED, agent, at, checkout, everywhere, gate, hunted, kept, numbered, orders, put, said_notes, swap,
+    ALWAYS, CASES, FALLS_OVER, FIXED, agent, at, checkout, everywhere, gate, hunted, kept, numbered, orders, put, said_notes, swap,
     tool_file)
 
 NOTE = "this folder holds none of the hunt's runs, so this is the finding's first case on its first seed"
@@ -162,6 +166,58 @@ def test_where_the_runs_are_there_a_case_added_is_refused_as_it_was(made: Projec
     assert ran.exit == CODES["refused"] and whole.runs() == [], ran
     assert ('the hunt "desk-1" was made with other cases than these: "c4824" is new. Put them back, or start a new hunt'
             in " ".join(ran.err.split())), ran
+
+
+#: A fix taken out that `[fails]` as it is now does not see: the change to the list, how the desk ends a run then, and the
+#: kind of the failure.
+UNSEEN: Mapping[str, tuple[tuple[str, str] | None, dict[str, str], str]] = {
+    "ends_as_failed": (None, {"word": "failed"}, "failed"),
+    "an_outcome_that_left": (('"outcomes" = ["unresolved"]', '"outcomes" = []'), {"word": "unresolved"}, "failed"),
+    "a_check_that_left": (('"run_seconds" = 30', '"run_seconds" = 30\n"checks" = []'), {"badly": FALLS_OVER}, "crashed"),
+}
+
+
+@pytest.mark.parametrize("how", UNSEEN)
+def test_it_counts_what_the_gate_counts(made: Project, tmp_path: Path, how: str) -> None:
+    change, ends, kind = UNSEEN[how]
+    clone = checkout(made, tmp_path / "clone")
+    if change is not None:
+        swap(clone, "break.toml", *change)
+    put(clone, "desk.py", agent(everywhere("lookup_order"), **ends))
+    doc, said = replayed(clone, "1")
+    assert (doc["verdict"], doc["kind"]) == ("failed", kind) and NOTE in said, (doc, said)
+    put(clone, "desk.py", FIXED)
+    assert replayed(clone, "1")[0]["verdict"] == "did not fail"
+
+
+@pytest.mark.parametrize("how", UNSEEN)
+def test_the_command_a_red_gate_prints_shows_what_the_gate_counted(made: Project, tmp_path: Path, how: str) -> None:
+    change, ends, _ = UNSEEN[how]
+    clone = checkout(made, tmp_path / "clone")
+    if change is not None:
+        swap(clone, "break.toml", *change)
+    put(clone, "desk.py", agent(everywhere("lookup_order"), **ends))
+    (line,) = gate(clone, exit="check")["next"]
+    ran = cli(clone, *line.split()[1:])
+    assert ran.exit == CODES["done"] and ran.out.startswith("failed  finding "), ran
+
+
+def test_a_word_the_list_does_not_name_is_no_failure_there_either(made: Project, tmp_path: Path) -> None:
+    clone = checkout(made, tmp_path / "clone")
+    put(clone, "desk.py", agent(everywhere("lookup_order"), word="handed_over"))
+    assert replayed(clone, "1")[0]["verdict"] == "did not fail"
+
+
+@pytest.mark.parametrize("how", UNSEEN)
+def test_where_the_runs_are_there_it_goes_by_the_list_as_it_is_now(made: Project, tmp_path: Path, how: str) -> None:
+    change, ends, _ = UNSEEN[how]
+    whole = Project(folder=tmp_path / "whole", home=made.home, runs_log=tmp_path / "runs.jsonl", env=dict(made.env))
+    shutil.copytree(made.folder, whole.folder)
+    if change is not None:
+        swap(whole, "break.toml", *change)
+    put(whole, "desk.py", agent(everywhere("lookup_order"), **ends))
+    doc, said = replayed(whole, "1")
+    assert doc["verdict"] == "did not fail" and said == [], (doc, said)
 
 
 def test_an_unknown_case_and_an_unknown_finding_are_refused_as_before(made: Project, tmp_path: Path) -> None:
