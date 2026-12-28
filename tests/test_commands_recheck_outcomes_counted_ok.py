@@ -80,16 +80,22 @@ def ends(proj: Project, error: Mapping[str, float], timeout: Mapping[str, float]
     (proj.folder / file).write_text(json.dumps({"error": error, "timeout": timeout, **more}), encoding="utf-8")
 
 
-def hunted(folder: Path, error: Mapping[str, float], timeout: Mapping[str, float]) -> Project:
-    """Two findings, each of a fault under which the desk ended so when it was hunted and confirmed."""
+def searched(folder: Path, error: Mapping[str, float], timeout: Mapping[str, float]) -> Project:
+    """Two candidates, each a fault under which the desk ended so when it was hunted."""
     proj = project(folder, cases(12), entry="desk:desk", confirm={"repeats": 4}, vary={"tools": list(KINDS)},
                    search={"cases_per_condition": 12, "runs": 100}, tools={"look_up": {"class": "read", "at": "desk:look_up"}})
     (proj.folder / "desk.py").write_text(DESK, encoding="utf-8")
     ends(proj, error, timeout)
-    for words in (("hunt", "--yes"), ("confirm", "--yes")):
-        ran = cli(proj, *words)
-        assert ran.exit == CODES["done"], ran
-    assert ran.out.count("  confirmed  ") == 2, ran
+    ran = cli(proj, "hunt", "--yes")
+    assert ran.exit == CODES["done"] and "found  2 candidates in " in ran.out, ran
+    return proj
+
+
+def hunted(folder: Path, error: Mapping[str, float], timeout: Mapping[str, float]) -> Project:
+    """The same two, confirmed on the same desk."""
+    proj = searched(folder, error, timeout)
+    ran = cli(proj, "confirm", "--yes")
+    assert ran.exit == CODES["done"] and ran.out.count("  confirmed  ") == 2, ran
     return proj
 
 

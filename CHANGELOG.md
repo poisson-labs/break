@@ -48,6 +48,11 @@
   line goes on `: the run ended "failed", which is counted as no failure`, and an `outcomes` row has the
   line to set. The verdict word and `outcome` are what they were. Under `--json` it is
   `outcomes_counted_ok`, there only when there is one, and from Python `reported` on a `Replayed` (#155).
+- **`confirm` says when the agent ended runs as `failed` and they were not counted.** It said `nothing
+  confirmed  0 of 3 candidates fail more than the control` of an agent that crashed when it was hunted and
+  caught the error by the time it was confirmed. The first line now ends with how many of the stage's runs
+  ended so, and an `outcomes` row has the line to set. Under `--json` it is `outcomes_counted_ok`, there
+  only when there is one. No verdict and no exit code moved.
 - **`hunt` says when the agent fails with nothing changed and nothing was searched.** It opened with `no
   condition failed more than the control`, and named no command, for an agent that crashed in every run
   for want of a key. The first line now says `the agent failed 60 of 60 runs with nothing changed, so

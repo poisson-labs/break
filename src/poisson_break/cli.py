@@ -1852,6 +1852,11 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
                        "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
     detail: list[look.Row | look.Line | look.Table] = [
         look.Table(("", "condition", "verdict", "rate", "difference"), tuple(table))]
+    ran = [row for arm, _ in done.design.arms for row in hunt.rows(arm)]
+    ended_failed = sum(row.outcome == "ok" and row.reported == "failed" for row in ran)
+    named = (("failed", ended_failed),) if ended_failed else ()
+    if named:
+        detail.append(_counted_ok(settings, named, len(ran)))
     folder = Path(settings.output.folder) / hunt.name / "findings"
     if done.findings:
         paths = [f"{folder.as_posix()}/{done.findings[0].number}.toml"]
@@ -1870,10 +1875,13 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
         "wrote": [] if already else [f"{folder.as_posix()}/{finding.number}.toml"
                                      for finding in done.findings],
         "reference_runs": len(done.findings) * done.design.reference_per_finding,
-        "already_finished": already, **_money_data(settings, hunt.budget())}
+        "already_finished": already, **_counted_ok_data(named),
+        **_money_data(settings, hunt.budget())}
     fail = "fails" if len(done.findings) == 1 else "fail"
     sentence = (f"{look.fmt_count(len(done.findings))} of {_n(len(done.tested), 'candidate')} "
                 f"{fail} more than the control{shown}")
+    if named:
+        sentence += _not_failures(ended_failed, _n(len(ran), "run"))
     if already:
         sentence = (f"confirm stage {done.stage} of {hunt.name} is already finished, so nothing "
                     f"ran: {sentence}")
