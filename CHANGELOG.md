@@ -79,9 +79,9 @@ made by 0.3.6, are taken up as before.
   finding whose old side this version begins. Its manifest in the hunt's store gave the function in
   `break.toml` as `target_id`, for runs of the one `--old` names. An old side that 0.3.8 began keeps
   that name when this version finishes it, and each run made since names its own function in `target`.
-  Where both sides fail equally often on every case, Trace's own report now says that one run may
-  replay the other; the two sides run on seeds of their own, so neither does. Its verdict and numbers
-  are the same.
+  Where both sides fail equally often on every case, the report of Trace 0.6.2 and earlier now says
+  that one run may replay the other; the two sides run on seeds of their own, so neither does. Its
+  verdict and numbers are the same.
 - **A missing or old Trace is refused in place of the plan (#133).** `confirm` and `recheck` printed
   the whole plan and refused after it.
 - **A whole number above 9223372036854775807 is refused as that (#134).** The line said that it was
