@@ -17,9 +17,9 @@ to it and is not run.
 
 **The record.** ``session.calls`` is a tuple of ``Call``, one per tool call in the order the
 agent made them: the tool, the call number, the change that landed by its whole name or
-``None``, and whether the real tool ran. ``session.applied`` is a tuple of ``Applied``, one per
-change in the condition's order: whether it applied, and the first call it landed on. Nothing in
-either is content: no argument, no result, no marker.
+``None``, and whether the real tool, or its stand-in, ran. ``session.applied`` is a tuple of
+``Applied``, one per change in the condition's order: whether it applied, and the first call it
+landed on. Nothing in either is content: no argument, no result, no marker.
 
 **What the run saw.** ``session.seen`` is a tuple of ``Seen``, one per tool call the record
 holds, in the same order and apart from the two records: the tool, the call number, the call's

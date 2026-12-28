@@ -1958,6 +1958,13 @@ def _plain(value: Any) -> Any:
     return value
 
 
+def _stand_in_ran(hunt: Any, one: Any) -> bool:
+    """Whether what ran on a call was the tool's stand-in: a tool whose line names one is never
+    called itself."""
+    line = hunt.tools.get(one.tool)
+    return one.real_ran and isinstance(line, Mapping) and "stand_in" in line
+
+
 def _replay(call: _Call) -> int:
     from poisson_break.confirm import read_finding, replay
     from poisson_break.hunt import HuntError
@@ -1985,12 +1992,15 @@ def _replay(call: _Call) -> int:
     data = {"hunt": hunt.name, "finding": done.finding, "case": done.case, "seed": done.seed,
             "outcome": done.outcome, "kind": done.kind, "error": done.error,
             "calls": [{"tool": one.tool, "call": one.call, "change": one.change,
-                       "real_ran": one.real_ran} for one in done.calls]}
+                       "real_ran": one.real_ran, "stand_in_ran": _stand_in_ran(hunt, one)}
+                      for one in done.calls]}
     if done.outcome not in ("failed", "ok"):
         raise look.Stopped(look.Result("stopped", done.error or "the run was not counted",
                                        schema=_schema("replay"), data=data), code=EXIT_STOPPED)
     rows = tuple((str(at), one.tool, str(one.call), one.change or "none",
-                  "yes" if one.real_ran else "no") for at, one in enumerate(done.calls, start=1))
+                  "no, its stand-in did" if _stand_in_ran(hunt, one)
+                  else "yes" if one.real_ran else "no")
+                 for at, one in enumerate(done.calls, start=1))
     sentence = f"finding {done.finding} on case {done.case}, seed {done.seed}"
     if done.kind:
         sentence += f": {done.kind}"

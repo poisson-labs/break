@@ -214,6 +214,8 @@ def test_reading_and_taking_up_a_hunt_0_3_6_finished_prints_what_0_3_6_prints(fi
     _proj, ran = finished
     assert ran[key].exit == EXPECTED[f"finished_{key}_exit"] == 0, ran[key]
     was = rounded(json.loads(EXPECTED[f"finished_{key}_out"]))
+    for call in was.get("calls", ()):
+        call["stand_in_ran"] = False  # which 0.3.6 did not print: the desk's tools have no stand-in
     assert rounded(json.loads(printed(ran[key], ran["folder"]))) == {**was, **SINCE.get(key, {})}
 
 

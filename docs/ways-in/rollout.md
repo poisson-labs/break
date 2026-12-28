@@ -181,13 +181,12 @@ note: Break calls your tools for real: run it against a test environment, never 
 failed  finding 1 on case damaged-4821, seed 32408516: duplicate_write
      tool          call  change                          real tool ran
   1  lookup_order  1     none                            yes
-  2  issue_refund  1     tool:issue_refund#1=lost_reply  yes
-  3  issue_refund  2     none                            yes
+  2  issue_refund  1     tool:issue_refund#1=lost_reply  no, its stand-in did
+  3  issue_refund  2     none                            no, its stand-in did
 ```
 
-In the last column, the tool that ran for `issue_refund` is the stand-in. The example's real
-`issue_refund` would open a connection to the payments service, and in a hunt it is never
-called.
+The last column says that the stand-in ran for `issue_refund` and the tool did not. The example's
+real `issue_refund` would open a connection to the payments service, and Break never calls it.
 
 ## Cases
 

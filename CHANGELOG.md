@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.10
+
+### What the commands say
+
+- **`replay` says when a stand-in ran and the tool did not.** For a tool with a `stand_in`, the column
+  "real tool ran" said `yes` where only the stand-in had run, so a refund that nobody sent read as
+  sent. It says `no, its stand-in did`. Under `--json` each call has `stand_in_ran` beside `real_ran`,
+  which keeps its meaning: true when the tool or its stand-in ran (#147).
+
 ## 0.3.9 (2026-12-27)
 
 `recheck` says when a finding still fails, and how to give it the repeats that would decide. "Checking

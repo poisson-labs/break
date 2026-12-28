@@ -60,7 +60,7 @@ ITEMS: dict[tuple[str, str], tuple[set[str], ...]] = {
          "p", "adjusted_p", "repeats_needed", "no_outcome", "left_out"},),
     ("poisson_break.findings-result/1", "findings"): ({"number", "condition", "rate", "difference"},),
     ("poisson_break.findings-result/1", "control"): ({"case", "failed", "runs", "kinds", "set_aside"},),
-    ("poisson_break.replay-result/1", "calls"): ({"tool", "call", "change", "real_ran"},),
+    ("poisson_break.replay-result/1", "calls"): ({"tool", "call", "change", "real_ran", "stand_in_ran"},),
     ("poisson_break.recheck-result/1", "findings"): (
         {"number", "condition", "phrase", "rate_before", "rate_now", "difference", "lo", "hi", "p",
          "adjusted_p", "repeats_needed", "gap_days", "before", "now", "trace", "no_outcome",

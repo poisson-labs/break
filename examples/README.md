@@ -142,8 +142,8 @@ no harm, because under those the tool never acted. The replay shows the two refu
 failed  finding 1 on case damaged-4821, seed 32408516: duplicate_write
      tool          call  change                          real tool ran
   1  lookup_order  1     none                            yes
-  2  issue_refund  1     tool:issue_refund#1=lost_reply  yes
-  3  issue_refund  2     none                            yes
+  2  issue_refund  1     tool:issue_refund#1=lost_reply  no, its stand-in did
+  3  issue_refund  2     none                            no, its stand-in did
 ```
 
 ## own-check

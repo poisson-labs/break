@@ -1023,7 +1023,10 @@ the finding's cases with the most failed runs in its confirm arm, on the seed of
 first failed run, so an agent that decides by its seed fails the same way; `case=` picks another
 case, on the seed of its first run. It hands back the outcome, the kind and every call in order
 with the change applied to it, and, for a run that was not counted, the run's one line of error in full
-(`Replayed.error`).
+(`Replayed.error`). The command says of each call whether the real tool ran: `yes`, `no`, or `no, its
+stand-in did` for a tool with a `stand_in`, which is never called itself. Under `--json` each of the
+`calls` has `real_ran`, true when the tool or its stand-in ran, and `stand_in_ran`, true when it was the
+stand-in.
 
 **Recheck.** After the agent is changed, open the hunt again on it and call `recheck`. Each
 finding's condition is run over the cases and repeats of its reference arm, in the arm
@@ -1378,7 +1381,7 @@ first landed on, or `None` when it did not apply. `calls` has every tool call in
 tuple of `poisson_break.records.Call`, and in plain data a list. Each of its `calls` has
 `tool`, `call`, `change` and `real_ran`. `call` is the call's number for its tool, from 1,
 `change` the name of the change that landed on it or `None`, and `real_ran` whether the real
-tool ran. `landed` is true when every change applied. `limits` lists what the run could not
+tool, or the stand-in called in its place, ran. `landed` is true when every change applied. `limits` lists what the run could not
 hold fixed: `held elsewhere` when a tool the condition names is also held by something Break
 could not replace, so that calls through it miss the run, and `threads` when calls of a tool
 the condition names came from more than one thread, so that their order is the agent's own; in
