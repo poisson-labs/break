@@ -251,11 +251,11 @@ is `ok` until `outcomes` lists the word. So `hunt` prints an `outcomes` row for 
 failure, with how many of the hunt's runs ended so and the line to set under `[fails]`, and `init`
 says it while no outcome is listed. A word is named when a change brought it: a run under a change
 ended so, and no run of the same case without a change did. `failed` is named wherever a run ended
-so. A word that every run without a change ended in is never named. The row does not say that the
-word is a failure: an agent that hands a request over when a tool is down may be doing as it should.
-It misses a word that the agent also ends the same case with when nothing is wrong. The screen names
-the three most common, and `--json` has them all in `outcomes_counted_ok`, each with its `outcome`
-and its `runs`; with none to name the key is not there.
+so, by an agent that ends every run so too. Any other word that every run without a change ended in
+is never named. The row does not say that the word is a failure: an agent that hands a request over
+when a tool is down may be doing as it should. It misses a word that the agent also ends the same
+case with when nothing is wrong. The screen names the three most common, and `--json` has them all in
+`outcomes_counted_ok`, each with its `outcome` and its `runs`; with none to name the key is not there.
 
 **When a call was sent.** Break counts a call as sent when it reaches the wrapped tool. Two calls
 that overlap, from two threads say, are told apart from one sent again after the loss. An agent

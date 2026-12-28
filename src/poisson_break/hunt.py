@@ -741,10 +741,11 @@ class Hunt:
         many of the hunt's runs ended so, the most first: over the control, search and shrink
         stages, where ``[fails] outcomes`` does not list it.
 
-        ``failed`` is one wherever a run ended so. Any other outcome is one where a change
-        brought it: a run under a change ended so, and no run of its case without a change did.
-        An outcome that every counted run without a change ended in is never one: a healthy agent
-        has such an outcome. It runs nothing and writes nothing."""
+        ``failed`` is one wherever a run ended so, faults or none: no healthy agent ends every run
+        so. Any other outcome is one where a change brought it: a run under a change ended so, and
+        no run of its case without a change did. One that every counted run without a change ended
+        in is never one: a healthy agent has such an outcome. It runs nothing and writes
+        nothing."""
         if not self.store.is_dir():
             return ()
         with _store(f'the store of the hunt "{self.name}" could not be read'):
@@ -759,8 +760,6 @@ class Hunt:
         fine = [row for row in rows if row.outcome == "ok" and row.reported is not None]
         named = {row.reported for row in fine
                  if row.reported == "failed" or row.reported not in by_case.get(row.case, usual)}
-        if len(usual) == 1:
-            named -= usual
         counts = Counter(row.reported for row in fine if row.reported in named)
         return tuple(sorted(((str(word), runs) for word, runs in counts.items()),
                             key=lambda one: (-one[1], one[0])))

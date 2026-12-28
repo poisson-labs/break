@@ -6,8 +6,8 @@ unless `[fails] outcomes` lists the word. `hunt` says so.
 - The row gives each such outcome with how many of the hunt's runs ended so, and the line to set under `[fails]`, with the
   outcomes listed already kept in it. The line, put in as printed, makes the next hunt count them.
 - An outcome is named where a change brought it: a run under a change ended so, and no run of its case without a change
-  did. `failed` is named wherever a run ended so.
-- An outcome every run without a change ended in is never named, `failed` among them, nor one that is a case's own.
+  did. `failed` is named wherever a run ended so, faults or none: no healthy agent ends every run "failed".
+- Any other outcome that every run without a change ended in is never named, nor one that is a case's own.
 - `--json` has them all in `outcomes_counted_ok`, and no such key where there is none.
 - `init` has a row of its own for it while no outcome is listed.
 """
@@ -100,7 +100,6 @@ def test_the_runs_the_agent_ended_failed_are_named_with_the_line_that_counts_the
     pytest.param([(["refunded"], "refunded"), (["declined"], "declined"), (["escalated"], "escalated")],
                  id="each case has its own"),
     pytest.param([(["done", "waiting"], "waiting")] * 3, id="a word it also ends the case with when nothing is wrong"),
-    pytest.param([(["failed"], "failed")] * 3, id="failed on every run without a change"),
 ])
 def test_an_agent_that_no_change_moves_has_no_row(tmp_path: Path, ends: list[tuple[list[str], str]]) -> None:
     assert said_of(desk(tmp_path, *ends)) == (None, None)
@@ -120,6 +119,26 @@ def test_failed_is_named_where_only_runs_without_a_change_ended_so(tmp_path: Pat
     said, document = said_of(desk(tmp_path, (["done", "failed"], "done"), (["done"], "done"), (["done"], "done")))
     assert said is not None and re.match(r'1 of \d+ runs ended "failed", which is counted', said), said
     assert document == [{"outcome": "failed", "runs": 1}]
+
+
+@pytest.mark.parametrize("under", ["failed", "done"], ids=["every run", "every run without a change"])
+def test_failed_is_named_where_every_run_without_a_change_ended_so(tmp_path: Path, under: str) -> None:
+    """An agent that fails whatever is done to it, and one that only a change gets out of failing."""
+    proj = desk(tmp_path, *[(["failed"], under)] * 3)
+    said, document = said_of(proj)
+    ended = [one["meta"]["poisson_break"]["target_outcome"] for arm in ("control", "search") for one in stored(proj, "desk-1", arm)]
+    assert {"outcome": "failed", "runs": ended.count("failed")} in document
+    assert said is not None and f" of {len(ended)} runs ended " in said and f'{ended.count("failed")} ' in said, said
+    line = re.search(r"(outcomes = \[.*\]) under \[fails\] in break.toml and hunt again", said)
+    assert line is not None and "failed" in tomllib.loads(line[1])["outcomes"], said
+
+
+def test_an_agent_that_ends_every_run_failed_is_named_whole(tmp_path: Path) -> None:
+    said, document = said_of(desk(tmp_path, *[(["failed"], "failed")] * 3))
+    runs = document[0]["runs"]
+    assert document == [{"outcome": "failed", "runs": runs}]
+    assert said == (f'{runs} of {runs} runs ended "failed", which is counted as no failure; if it is one, set '
+                    'outcomes = ["failed"] under [fails] in break.toml and hunt again')
 
 
 def test_the_outcomes_listed_already_stay_in_the_line(tmp_path: Path) -> None:
