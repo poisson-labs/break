@@ -23,8 +23,8 @@
   The screen has one `next:` line, for the finding that matters most, where it had one for each;
   `--json` still has them all. No phrase and no exit code moved (#150).
 - **`confirm` names its two numbers** `rate` and `difference`, as `findings` does, where one column
-  headed `numbers` held both. A candidate too small to tell now shows them too, before the repeats that
-  would decide. `recheck` heads its shares before and now `rate`.
+  headed `numbers` held both. A candidate too small to tell shows its rate beside the repeats that would
+  decide, where it had only the repeats. `recheck` heads its shares before and now `rate`.
 
 ## 0.3.9 (2026-12-27)
 

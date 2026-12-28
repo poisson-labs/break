@@ -1778,14 +1778,16 @@ def _more(runs: int) -> str:
 def _two_shares(one: Any) -> tuple[str, str]:
     """A tested candidate's ``rate`` and ``difference``, under the names ``findings`` gives them:
     the share of its runs that failed, and how much more that is than the control's, with
-    Trace's interval and the repeats that would decide, where Trace gives them."""
+    Trace's interval. For one too small to tell, the repeats that would decide stand in the
+    difference's place where Trace gives them: with both, the table is too wide for most
+    terminals."""
+    if one.verdict == "too small to tell" and one.repeats_needed is not None:
+        return _rate(one.rate), f"{_n(one.repeats_needed, 'repeat')} would decide"
     difference = ("no difference" if one.difference is None
                   else look.fmt_rate(one.difference, signed=True))
     if one.difference is not None and one.lo is not None and one.hi is not None:
         difference += (f" ({look.fmt_rate(one.lo, signed=True)} to "
                        f"{look.fmt_rate(one.hi, signed=True)})")
-    if one.verdict == "too small to tell" and one.repeats_needed is not None:
-        difference += f" · {_n(one.repeats_needed, 'repeat')} would decide"
     return _rate(one.rate), difference
 
 

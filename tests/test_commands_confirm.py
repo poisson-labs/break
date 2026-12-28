@@ -187,9 +187,7 @@ def test_too_small_to_tell_carries_trace_s_repeats_that_would_decide(mixed: tupl
     proj, ran, done = mixed
     t = done.tested[1]
     assert t.repeats_needed
-    assert numbers_of(result_of(ran, "confirmed"), t) == (
-        f"{written_rate(t.rate)}  {written_difference(t.difference)} ({written_difference(t.lo)} to "
-        f"{written_difference(t.hi)}) · {t.repeats_needed} repeats would decide")
+    assert numbers_of(result_of(ran, "confirmed"), t) == f"{written_rate(t.rate)}  {t.repeats_needed} repeats would decide"
 
 
 def test_a_candidate_trace_had_nothing_to_compare_for_says_so_under_both_headings() -> None:
