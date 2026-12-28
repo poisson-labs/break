@@ -2073,12 +2073,16 @@ def _stand_in_ran(hunt: Any, one: Any) -> bool:
 
 
 def _replay(call: _Call) -> int:
-    from poisson_break.confirm import read_finding, replay
-    from poisson_break.hunt import HuntError
+    from poisson_break.confirm import holds_runs_of, read_finding, replay
+    from poisson_break.hunt import HuntError, NotAsMade, check_cases
 
     args = call.args
     settings = _settings(call)
-    hunt = _open(call, settings, name=_which(call, settings), existing=True)
+    name = _which(call, settings)
+    # a copy with the hunt's files and none of its runs, as a fresh clone is
+    fresh = not holds_runs_of(Path(settings.output.folder) / name, int(args.number))
+    hunt = (_open_held(call, settings, name) if fresh
+            else _open(call, settings, name=name, existing=True))
     try:
         finding = read_finding(hunt, int(args.number))
     except _refusals() as wrong:
@@ -2087,6 +2091,14 @@ def _replay(call: _Call) -> int:
         raise look.Refused(f'finding {finding.number} has no case with the id "{args.case}"',
                            nexts=(_ours(call.prog, "findings", str(finding.number),
                                                "--hunt", hunt.name),))
+    if fresh:
+        try:
+            check_cases(hunt, finding.cases)
+        except NotAsMade as wrong:
+            raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "hunt"),)) from None
+        look.note("this folder holds none of the hunt's runs, so this is "
+                  + ("the finding's first case" if args.case is None else f"case {args.case}")
+                  + " on its first seed")
     look.note(REAL)
     try:
         done = replay(hunt, finding, case=args.case)

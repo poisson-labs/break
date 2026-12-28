@@ -98,6 +98,7 @@ from types import FrameType, MappingProxyType, TracebackType
 from typing import Any, Final
 
 from poisson_prove import Episode
+from poisson_prove.executor import derive_seed as _derive_seed
 from poisson_prove.executor import plan as _plan_run
 from poisson_prove.sampler import SweepSpec
 from poisson_prove.store import EpisodeRecord, RunManifest, Store, StoreError, config_hash
@@ -198,6 +199,8 @@ __all__ = [
     "check_counted",
     "check_most_counted",
     "check_condition",
+    "check_cases",
+    "first_seed",
     "reached_now",
     "held_by",
     "load_target",
@@ -1420,7 +1423,10 @@ def _same_hunt(data: Mapping[str, Any], settings: Settings, ids: tuple[str, ...]
             or len(set(kept)) != len(kept)):
         raise HuntError(f'the hunt "{name}" has no list of the cases it was made with in its '
                         f"{_HUNT_FILE}")
-    changed = _cases_changed(kept, ids)
+    _refuse_changed(name, _cases_changed(kept, ids))
+
+
+def _refuse_changed(name: str, changed: str) -> None:
     if changed:
         raise NotAsMade(f'the hunt "{name}" was made with other cases than these: {changed}. Put '
                         "them back, or start a new hunt")
@@ -2173,6 +2179,26 @@ def _taken(conditions: Iterable[Condition], lines: Mapping[str, Any],
             raise HuntError(str(wrong)) from wrong
 
 
+def check_cases(hunt: Hunt, cases: Sequence[str]) -> None:
+    """Refuse cases of the hunt, by their ids, that are not among those it is open with, in the
+    line a hunt opened with other cases than its own is refused in: ``NotAsMade``."""
+    hunt = _of(hunt)
+    own = {str(case["id"]) for case in hunt.cases}
+    _refuse_changed(hunt.name, _cases_changed([case for case in cases if case not in own], []))
+
+
+def first_seed(hunt: Hunt, arm: str, case: str) -> int:
+    """The seed the first run of a case has in an arm, by its word: the one a stored row of it
+    holds, worked out from the seed the hunt was made with, so it is known where no run is kept."""
+    hunt = _of(hunt)
+    made = _read_file(hunt.folder).get("settings")
+    seed = made.get("search", {}).get("seed") if isinstance(made, dict) else None
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise HuntError(f'the hunt "{hunt.name}" does not hold the seed it was made with in its '
+                        f"{_HUNT_FILE}")
+    return _derive_seed(_salt_of(seed, arm), config_hash({"case": case}), 0)
+
+
 def reached_now(hunt: Hunt, tool: str) -> Reached | None:
     """How Break reaches a tool by now, after the agent has run: as the way in found it for one
     whose line has an ``at``, and asked again for any other, since an agent may import what holds
@@ -2224,7 +2250,11 @@ def _known(hunt: Hunt, cases: object) -> list[str]:
 def _salt(hunt: Hunt, word: str) -> str:
     """An arm's salt: the settings' seed and the arm's own word, and nothing of the hunt's
     name, so the same settings give the same seeds wherever the hunt is kept."""
-    return f"{hunt.settings.search.seed}-{word}"
+    return _salt_of(hunt.settings.search.seed, word)
+
+
+def _salt_of(seed: int, word: str) -> str:
+    return f"{seed}-{word}"
 
 
 def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None = None,

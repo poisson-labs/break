@@ -98,8 +98,10 @@ from poisson_break.hunt import (
     Target,
     _run_unstored,
     _store,
+    check_cases,
     check_counted,
     control,
+    first_seed,
     open_hunt,
     run_arm,
 )
@@ -128,6 +130,7 @@ __all__ = [
     "reference",
     "replay",
     "Replayed",
+    "holds_runs_of",
     "recheck",
     "Rechecked",
     "planned_recheck",
@@ -1660,6 +1663,23 @@ def _given(hunt: Hunt, finding: int | Finding) -> Finding:
     return read_finding(hunt, finding)
 
 
+def holds_runs_of(folder: Path, number: int) -> bool:
+    """Whether a hunt's folder holds runs of a finding's confirm arm, which a copy of the hunt
+    with its ``hunt.json`` and its findings alone does not. Runs that cannot be read are there; so
+    are those of a finding whose file is not there or cannot be read, since nothing says which
+    they would be: what opens them says what is wrong."""
+    try:
+        arm = tomllib.loads(records.plain_file(folder / _FINDINGS_FOLDER / f"{number}.toml")
+                            .read_text(encoding="utf-8"))["arm"]
+    except (OSError, ValueError, KeyError, RecursionError):
+        return True
+    return not isinstance(arm, str) or not _RUN_NAME.fullmatch(arm) or _holds_arm(folder, arm)
+
+
+def _holds_arm(folder: Path, arm: str) -> bool:
+    return os.path.lexists(folder / "store" / arm)
+
+
 def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Replayed:
     """Run one finding once, and store nothing: no row, no line in the hunt's file, and nothing
     a cap counts.
@@ -1669,10 +1689,23 @@ def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Re
     confirm arm, and the seed that of the case's first failed run there, so an agent that
     decides by its seed fails the same way. ``case`` picks another of the finding's cases, on
     the seed of that case's first run in the arm. Hands back the outcome, the kind and every
-    call in order with the change applied to it."""
+    call in order with the change applied to it.
+
+    Where the hunt's folder holds none of the arm's runs, as a fresh copy of the hunt's
+    ``hunt.json`` and findings does not, the case is the first Trace flagged, or the finding's
+    first where it flagged none, on the seed of its first run in the arm, which is worked out
+    from the hunt's own settings. Every case of the finding has to be one of the cases the hunt
+    was opened with: ``NotAsMade`` otherwise."""
     hunt = _of(hunt)
     found = _given(hunt, finding)
     _inside(hunt, found, found.arm)
+    if case is not None and case not in found.cases:
+        raise HuntError(f"finding {found.number} has no case with the id \"{case}\"")
+    if not _holds_arm(hunt.folder, found.arm):
+        check_cases(hunt, found.cases)
+        flagged = [ident for ident in found.flagged if ident in found.cases]
+        first = case if case is not None else (*flagged, *found.cases)[0]
+        return _replayed(hunt, found, first, first_seed(hunt, _word(hunt, found.arm), first))
     by_case: dict[str, list[_Row]] = {ident: [] for ident in found.cases}
     for row in _Stored(hunt).rows(found.arm):
         by_case.setdefault(row.case, []).append(row)
@@ -1683,16 +1716,17 @@ def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Re
         chosen = next((ident for ident in found.cases if len(failed[ident]) == most), None)
         pool = [] if chosen is None else (failed[chosen] or by_case[chosen])
     else:
-        if case not in found.cases:
-            raise HuntError(f"finding {found.number} has no case with the id \"{case}\"")
         chosen, pool = case, by_case[case]
     if chosen is None or not pool:
         raise ConfirmError(f"finding {found.number} cannot be replayed: its confirm arm, "
                            f"{found.arm}, holds no run of the case to take a seed from",
                            reason="unknown finding")
-    seed = pool[0].seed
-    ran, calls, error = _run_unstored(hunt, found.arm, chosen, found.condition, seed=seed)
-    return Replayed(finding=found.number, case=chosen, seed=seed, outcome=ran.outcome,
+    return _replayed(hunt, found, chosen, pool[0].seed)
+
+
+def _replayed(hunt: Hunt, found: Finding, case: str, seed: int) -> Replayed:
+    ran, calls, error = _run_unstored(hunt, found.arm, case, found.condition, seed=seed)
+    return Replayed(finding=found.number, case=case, seed=seed, outcome=ran.outcome,
                     kind=ran.kind, calls=calls, error=error, reported=ran.reported)
 
 
