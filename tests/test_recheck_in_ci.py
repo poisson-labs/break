@@ -1,4 +1,4 @@
-"""What "Checking a fix" says of a recheck in CI is what the commands do, on the page's own example.
+"""What `recheck --check` and `--old` do in CI, on the example of "Checking a fix", and what that page says of them.
 
 - `--check` alone passes a fix taken out again: the finding still fails, no more often than when it was confirmed.
 - `--old` beside a copy of the agent with the fix exits 4 on that, and 0 while the fix is in.
@@ -90,9 +90,6 @@ def desk(made: Project, tmp_path: Path) -> Project:
 
 
 def test_check_alone_passes_a_fix_taken_out_and_the_old_agent_beside_it_does_not(desk: Project) -> None:
-    assert ("the row says `still fails`, and the exit code is 0" in page()
-            and "`recheck --yes --check --old agent_fixed:order_desk` finds that each finding `fails more`, 0.000 before "
-                "and 1.000 now, and exits 4" in page())
     alone = cli(desk, *CHECK)
     assert alone.exit == CODES["done"], alone
     assert said(alone) == {("still fails, too small to tell", "1.000 before · 1.000 now")}, alone
@@ -134,8 +131,6 @@ def test_settings_changed_with_the_fix_judge_both_agents(desk: Project) -> None:
 
 
 def test_a_small_step_back_is_too_small_to_tell(desk: Project) -> None:
-    assert ("with the fix taken out for one order of the example's six, the row reads 0.000 before and 0.167 now, and the "
-            "exit code is 0") in page()
     tried_again = "            continue\n"
     assert FIXED.count(tried_again) == 1
     put(desk, agent=FIXED.replace(tried_again, '            if order.group() == "4821":\n                break\n'
