@@ -158,7 +158,8 @@ poisson-break recheck --yes --fixed
 ```
 
 It runs the agent as the pull request has it on the cases of every finding, with nothing changed and then
-with the finding's own fault, and compares the two. It reads no earlier run, so it works in a fresh clone.
+with the finding's own fault, and compares the two. It compares with no earlier run, so it works in a
+fresh clone.
 
 - **Green, exit code 0:** `passed  3 of 3 findings stay fixed`.
 - **Red, exit code 4:** a fault breaks the agent again, or a finding could not be checked.
@@ -196,10 +197,20 @@ says one of four things:
 | `too few runs to tell` | more runs failed with the fault, by so few that it can be chance; `next:` gives the line with twice the runs | green |
 | `stays fixed` | no more runs failed with the fault than without | green |
 
-A finding is `not checked` when its file or one of its cases is gone, when your own check judged it and
-`[fails]` names none now, when Break no longer reaches its tool, or when every run of one of its cases
-failed with no fault at all. A fix taken out could hide behind each of these, so the build is red until it
-is mended, or the finding is [excepted](#findings-nobody-has-fixed-yet).
+"More" goes case by case: each case with the fault is held beside the same case without it.
+
+A finding is `not checked` when:
+
+- its file or one of its cases is gone;
+- your own check judged it, and `[fails]` names none now;
+- Break no longer reaches its tool;
+- every run of one of its cases failed with no fault at all. A run that crashed or hung is one of these
+  whatever `[fails]` lists, so an agent that is down is never green;
+- more than one in ten of the runs of one of its cases could not be counted, with the fault or without, as
+  when your own check raises an error. At fewer than ten runs of a case, one is enough.
+
+A fix taken out could hide behind each of these, so the build is red until it is mended, or the finding is
+[excepted](#findings-nobody-has-fixed-yet).
 
 ### The workflow
 
@@ -241,7 +252,8 @@ break-runs/*/*
 !break-runs/*/findings/
 ```
 
-`replay` works in a clone with these files too, on the first case Trace flagged. A `recheck` with neither
+`replay` works in a clone with these files too. It takes the first case Trace flagged in the finding, or
+the finding's first case where Trace flagged none; `--case ID` names another. A `recheck` with neither
 `--fixed` nor `--old` also needs each finding's reference run, the folders
 `break-runs/<hunt>/store/<hunt>-reference-<n>`.
 
@@ -292,9 +304,10 @@ poisson-break recheck --yes --fixed --except 1,2,3
 ```
 
 The red screen has the option ready to copy, on its `never fixed?` row. The findings you except are still
-run and shown, and fail nothing. In the pull request that fixes finding 2, take the 2 off: from then on
-the build holds it. If one is left on, the build says so: `finding 2 (tool:lookup_order#1=timeout) no
-longer breaks the agent: take 2 off --except`. When the last one is fixed, take the option off.
+run and shown, and fail nothing, also where their runs could not be counted. In the pull request that fixes
+finding 2, take the 2 off: from then on the build holds it. If one is left on, the build says so: `finding
+2 (tool:lookup_order#1=timeout) no longer breaks the agent: take 2 off --except`. When the last one is
+fixed, take the option off.
 
 An excepted finding is also the way out where the outcome a finding fails by is one your team now holds
 to be right. Except it, hunt again, and then name the new hunt with `--hunt` or take the old hunt's folder
@@ -307,16 +320,17 @@ times the runs of a case. The example has 3 findings on 6 cases and runs each ca
 every pull request. Eight findings on 3 cases are 162.
 
 A case is run as often as `confirm` ran it, and at least 4 times for one finding, 5 for two to six, and 6
-for seven to 23. That is enough for a fault that breaks one case every time to turn the build red. The
-plan at the top of the output has the count, and `--dry-run` shows it and runs nothing. `[limits]` in
-`break.toml` holds for each build by itself: what the hunt cost does not count, and a build that meets
-a cap has checked nothing and exits 3.
+for seven to 23. That is enough for a fault that breaks one case every time to turn the build red, where
+the agent does not fail by itself. The plan at the top of the output has the count, and `--dry-run` shows
+it and runs nothing. `[limits]` in `break.toml` holds for each build by itself: what the hunt cost does not
+count, and a build that meets a cap has checked nothing and exits 3.
 
 ### When the agent does not fail every time
 
-A fault that breaks the agent every time it comes is always caught. One that breaks it now and then can
-be missed. Give `--repeats 10`, which runs every case ten times with a fault and with none. Of builds that
-take one fix out, with eight findings on 3 cases, this many turn red:
+Where the agent never fails with no fault, a fault that breaks it every time it comes is always caught at
+the usual count. Two kinds can be missed: a fault that breaks the agent now and then, and any fault on an
+agent that often fails by itself. Give `--repeats 10`, which runs every case ten times with a fault and
+with none. Of builds that take one fix out, with eight findings on 3 cases, this many turn red:
 
 | With the fault the agent fails | At the usual 6 runs of a case | With `--repeats 10` |
 |---|---|---|
@@ -337,10 +351,17 @@ landed in no run. It is for an agent that never fails by chance.
 
 - An excepted finding that gets worse, and a fault that no finding names.
 - A fault that breaks the agent only now and then, at the usual count. Give `--repeats 10`.
+- A fix taken out where the agent, or the test environment, remembers earlier runs. The runs with no fault
+  come first, and the runs with a fault can find what they left behind: an answer in a cache, an order
+  already in the queue. So [start each run clean](reference.md#what-the-range-needs). Break cannot put
+  your test environment back, and `hunt` and `confirm` have the same limit.
 - A fix taken out in a pull request that also does one of these. Each is in the diff for a reviewer to see:
-  - It renames the outcome the agent ends with, to a word that is not `failed` and not in `[fails]`. An
-    outcome or a check taken out of `[fails]` still counts, and a run the agent itself ends as `failed`
-    always does.
+  - It renames the outcome the agent ends with, to a word that is not `failed` and not in `[fails]`. A run
+    the agent itself ends as `failed` always counts.
+  - It takes out of `[fails]` a word that came in after the hunt, as when an outcome was renamed since, in
+    the agent and in `[fails]`. Break knows the words `[fails]` has now and those in `hunt.json`: what it
+    listed when the hunt was made, and each time runs were added to the hunt. A word in either still
+    counts when it is taken out. One that only an earlier build saw does not.
   - It raises a number in `[fails]`, or loosens your own check or a tool's stand-in.
   - It edits a finding's case: its `input`, or what it should `expect`.
   - It stops reading a setting of your own that a finding changes (`env:...`).
@@ -349,11 +370,14 @@ landed in no run. It is for an agent that never fails by chance.
   - It edits `--except`, the workflow or a finding's file, or takes a whole hunt's folder away while
     another hunt has findings.
 
-Two more things turn a build red with every fix in:
+Three more things turn a build red with every fix in:
 
-- **A pull request from a fork has no key for a hosted model,** so every run fails.
+- **A pull request from a fork has no key for a hosted model,** so every run fails and every finding is
+  `not checked`.
 - **A case that rightly ends as `failed` with no fault** makes every finding that has it `not checked`.
   Except those findings.
+- **A check of your own that now and then gives no answer,** as one that asks a model can. At fewer than ten
+  runs of a case one such run is enough, and `--repeats 10` allows one in ten.
 
 ## What a recheck does not show
 

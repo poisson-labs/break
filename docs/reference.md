@@ -58,7 +58,8 @@ then the command that goes on with it.
 
 **Names, never hashes.** A hunt is named with `--name` or numbered from the target's name
 (`refund-agent-1`); `findings`, `replay`, `confirm` and `recheck` take the latest hunt, and
-`--hunt NAME` another. `rate` takes the latest rate, numbered on its own (`refund-agent-rate-1`),
+`--hunt NAME` another. `recheck --fixed` takes the only hunt that has findings.
+`rate` takes the latest rate, numbered on its own (`refund-agent-rate-1`),
 and the other commands pass over it. A finding is a number within its hunt. Nothing any verb prints asks you
 to paste a hash.
 
@@ -1071,10 +1072,11 @@ runs whatever is missing of them after a stop.
 the finding's cases with the most failed runs in its confirm arm, on the seed of that case's
 first failed run, so an agent that decides by its seed fails the same way; `case=` picks another
 case, on the seed of its first run. Where the hunt's folder holds none of the arm's runs, as a fresh
-clone of `hunt.json` and `findings/` does not, it takes the first case Trace flagged, on the seed of that
-case's first run in the arm, which it works out from `hunt.json`. The command says so in a note, counts as
-a failure all that `recheck --fixed` does, and refuses where a case of the finding is no longer in the case
-file. It hands back the outcome, the kind and every call in order
+clone of `hunt.json` and `findings/` does not, it takes the first case Trace flagged, which is the first of
+the finding's `flagged`, or the first of its `cases` where that is empty. The seed is that of the case's
+first run in the arm, worked out from `hunt.json`. The command says in a note that it has none of the runs.
+There `replay` counts as a failure all that `recheck --fixed` does, from Python too, and refuses where a
+case of the finding is no longer in the case file. It hands back the outcome, the kind and every call in order
 with the change applied to it, and one line of error (`Replayed.error`): for a run that was not
 counted, the run's own in full, and for one that crashed, the error's type, its message, and the file
 and line it came from, `KeyError: 'status' (agent.py:31)`. The line is the last one the error came
@@ -1122,22 +1124,38 @@ it is now. [In CI](recheck.md#in-ci) is how to use it; this is what it does.
   case is run as often as `confirm` ran it, and at least 4 times for one finding held, 5 for two to six
   and 6 for seven to 23. The rule: the fewest runs at which one case that fails every time with the fault,
   and never without, is told from chance once the p-values are adjusted. `--repeats N` sets the count.
-- **It reads** `break.toml`, the case file, the hunt's `hunt.json` and its `findings/`, and no stored run.
+- **It reads** `break.toml`, the case file, the hunt's `hunt.json` and its `findings/`, and compares with
+  no earlier run. In the folder that hunted it reads the control's runs too, for the plan's estimate alone.
   A case added to the case file since the hunt is no matter. The runs are on seeds made from `[search]
   seed`, so the same files give the same seeds.
 - **It compares** the two sets with Trace's `fix-check`. The p-values are adjusted with Prove's `bh`
-  across the findings held; those excepted, and those whose tool Break no longer reaches, are left out of
-  that. `breaks the agent` is *different*, failing more, at an adjusted p-value at or under the `q` in the
-  finding's file.
-- **A failure** is every outcome, check and `never_call` tool that `[fails]` lists now or listed at any
-  time since the hunt was made, and `failed` whether listed or not. The numbers in `[fails]` are today's.
+  across the findings held; those excepted, and those that are `not checked`, are left out of that.
+  `breaks the agent` is *different*, failing more, at an adjusted p-value at or under the `q` in the
+  finding's file. Failing more without that is `too few runs to tell`. Which way they differ is Trace's to
+  say for both: it goes case by case, so where some runs were not counted the plain counts beside it can
+  lean the other way.
+- **A failure** is every outcome, check and `never_call` tool that `[fails]` lists now or that the hunt's
+  `hunt.json` holds, and `failed` whether listed or not. That file holds what `[fails]` listed when the
+  hunt was made and each time `hunt`, `confirm` or `recheck` without `--fixed` added runs to it. A word
+  that came and went between two builds is in neither. The numbers in `[fails]` are today's.
   Where `over_budget` was taken out together with its two numbers, the hunt's last numbers hold. A word that
   left `[fails]` and still counts is named in a note when the check fails.
 - **It needs one hunt.** With no `--hunt` it takes the only hunt that has findings, and refuses where there
   are two or more. A rate is passed over.
+- **Runs not counted.** More than one run in ten of a set stops it, exit 3: of the runs with no fault, or
+  of those with the fault of a finding that is held. A finding that is excepted is then `not checked,
+  excepted`, and the others are checked. In a set under that limit, more than one in ten of the runs of
+  one case, with the fault or without, leave every finding that has the case `not checked`.
+- **An agent that is down** is never green. A case that gets through no run with no fault, since each
+  failed, crashed or was cut off, leaves every finding that has it `not checked`, whether `[fails]` lists
+  `crashed` and `hung` or not. With the fault, a crash goes by `[fails]`.
 - **It keeps** its runs in `break-runs/<hunt>/fixed/`, a Prove store of its own, for the last call only.
   The hunt's folder is otherwise not written to, its runs count toward no cap here, and the runs made here
-  count toward none of the hunt's. More than one run in ten of a set not counted stops it, exit 3.
+  count toward none of the hunt's. A folder of that name that holds a hunt is refused, by its name, and
+  left as it was.
+- **It ends** with one command to run next. After a fault that breaks the agent it is `replay`, with
+  `--case` where the case `replay` would take by itself did not fail in these runs: the case that failed
+  most, the first of them.
 
 With `--strict` the check also fails where a finding is `too few runs to tell`, and where a fault landed in
 no run. `--old` beside `--fixed` is refused, `--check` beside it adds nothing, and `--except` and
@@ -1158,7 +1176,7 @@ Each of `findings` has `number`, `condition`, `verdict` (`breaks the agent`, `to
 fixed` or `not checked`), `excepted`, `why` (null unless `not checked`), `failed` of `counted` runs with
 the fault, `failed_clean` of `counted_clean` runs of the same cases with none, `landed` (the runs the
 fault took effect in), `p`, `adjusted_p` (null for one that is not held), `run` and `trace`, the command
-for Trace's full report. What was not run is null. A stop has `hunt` and `reason` instead.
+for Trace's full report. What was not run, or not compared, is null. A stop has `hunt` and `reason` instead.
 
 From Python it is `poisson_break.fixed`:
 

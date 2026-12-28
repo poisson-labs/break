@@ -66,12 +66,14 @@ have changed between the two sets of runs. Break prints the gap in days, and `re
 runs the old agent and the new one side by side instead.
 
 `recheck --fixed` asks something else: whether a finding's fault breaks the agent as it is now. A pass
-says three things less than it may seem to.
+says four things less than it may seem to.
 
 - **`stays fixed` is not proof that a fault does nothing.** It says that no more runs failed with the
   fault than without it, in the runs that were made. A fault that breaks the agent only now and then can
   pass; [more repeats](recheck.md#when-the-agent-does-not-fail-every-time) make that rarer.
 - **It holds the findings you have and nothing else.** A fault that no finding names is not looked for.
+- **It takes each run as the first.** Where the agent or its test environment remembers earlier runs, a fix
+  taken out can stay green. Start each run clean.
 - **It goes by the code and the settings in the pull request.** One that also changes what counts as a
   failure, or a finding's case, can pass with a fix taken out:
   [what it does not see](recheck.md#what-it-does-not-see).

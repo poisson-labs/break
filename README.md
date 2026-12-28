@@ -238,7 +238,7 @@ The `full-loop` example goes round the whole loop, and
 
 **In CI, `poisson-break recheck --yes --fixed` turns the build red when somebody takes a fix out again.**
 It runs the agent as the pull request has it, with each finding's fault and with none, and exits 4 when
-a fault breaks the agent. It reads no earlier run, so a fresh clone is enough.
+a fault breaks the agent. It compares with no earlier run, so a fresh clone is enough.
 [In CI](https://github.com/poisson-labs/break/blob/main/docs/recheck.md#in-ci) has the workflow to copy, what it costs, and
 what to do about the findings nobody has fixed yet.
 
