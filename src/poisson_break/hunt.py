@@ -98,7 +98,6 @@ from types import FrameType, MappingProxyType, TracebackType
 from typing import Any, Final
 
 from poisson_prove import Episode
-from poisson_prove.executor import derive_seed as _derive_seed
 from poisson_prove.executor import plan as _plan_run
 from poisson_prove.sampler import SweepSpec
 from poisson_prove.store import EpisodeRecord, RunManifest, Store, StoreError, config_hash
@@ -2196,7 +2195,10 @@ def first_seed(hunt: Hunt, arm: str, case: str) -> int:
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise HuntError(f'the hunt "{hunt.name}" does not hold the seed it was made with in its '
                         f"{_HUNT_FILE}")
-    return _derive_seed(_salt_of(seed, arm), config_hash({"case": case}), 0)
+    # Prove plans the one run, with a salt of its own given: that reads no store and makes none.
+    one = SweepSpec.build([{"case": case}], replicates=1, target_id=hunt.name, t_unit=_TIME_UNIT)
+    planned = _plan_run(one, Store(hunt.store), backend=_BACKEND, run_salt=_salt_of(seed, arm))
+    return planned.pairs[0].seed
 
 
 def reached_now(hunt: Hunt, tool: str) -> Reached | None:
