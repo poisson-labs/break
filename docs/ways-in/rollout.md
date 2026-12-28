@@ -213,7 +213,8 @@ poisson-break doctor
 
 `doctor` reads the settings and the cases, imports the agent, lists its tools and names the
 first problem it finds. `doctor --run` also runs the first case once with no change, after
-asking, and stores nothing. In the example's folder it prints:
+asking, and stores nothing: an agent that crashes in that run is `not ready`, with what it raised and
+where. In the example's folder `doctor` prints:
 
 ```text
 note: Break calls your tools for real: run it against a test environment, never against anything that matters

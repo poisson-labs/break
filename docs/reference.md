@@ -259,6 +259,7 @@ case with when nothing is wrong. The screen names the three most common, and `--
 A hunt stopped partway has the row and the key too, for the runs it holds. `rate` has them for
 `failed` alone, since it has no control to tell another word by, and its first line says how many
 runs ended so before it gives its number. A stopped rate, which gives no number, has neither.
+`doctor --run` has them where its one run ended as `failed`.
 
 **When a call was sent.** Break counts a call as sent when it reaches the wrapped tool. Two calls
 that overlap, from two threads say, are told apart from one sent again after the loss. An agent
@@ -493,6 +494,14 @@ writes the line with no `at`. `doctor` says how each tool that is not `off` is r
 something Break cannot replace also holds, and a tool with no `at` and no `wrap` line that ran
 while the agent loaded, each get one `note:`, and `doctor` is still `ready`.
 
+`doctor --run` makes one run of the first case with nothing changed, and `run` under `--json` holds
+its `case`, `outcome` and `kind`, or `null` where no run was made. An agent that crashes in it is
+`not ready`, exit 4: the `error` row, and `error` in `run`, say what it raised, with the file and line
+of your own code, as `replay` does. An agent that fails the case in any other way is `ready`, since a
+hunt on it can still find what makes it fail more, and the first line says that it failed. A run that
+could not be counted has the same `error`, with why. The text of an error is shown and kept in no
+file.
+
 `doctor` also asks Trace for its version, and for nothing else. With no Trace installed, or one
 older than 0.1.0, it gives one `note:` saying that `confirm` and `recheck` need Poisson Trace
 0.1.0 or later. The note changes neither the verdict nor the exit code, since `hunt` uses no Trace. Under
@@ -646,7 +655,10 @@ of your own that cannot be loaded, and a stand-in that cannot be loaded. A name 
 none, hunts are numbered from the last part of the target's entry: `refund-agent-1`, then
 `refund-agent-2`. `latest_hunt(settings)` names the hunt made last. `run_once(settings,
 target=, case=)` runs one case once with no change, through the same applier and failure check
-as a stored run, and stores nothing: no hunt, no store, no cap; it is what `doctor --run` runs.
+as a stored run, and stores nothing: no hunt, no store, no cap; it is what `doctor --run` runs. It
+hands back a row as a stage does, with `condition`, `case`, `seed`, `outcome`, `kind` and `reported`,
+the outcome your agent itself reported, and in `error` what the agent raised where it crashed, or why
+the run was not counted. The row of a stored run has no `error`: no store holds that text.
 
 **A hunt opened again goes on as it was made.** A new hunt's folder is made last, after the
 commit is read, and is taken away again if `hunt.json` cannot be written, so a hunt that was

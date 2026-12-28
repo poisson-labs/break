@@ -2383,12 +2383,14 @@ def _doctor(call: _Call) -> int:
     # on every result, ready or not: hunt needs no Trace, so this is a note and never a problem
     trace, trace_note = _trace_note()
 
-    def problem(sentence: str, nexts: Sequence[str], **data: Any) -> int:
+    def problem(sentence: str, nexts: Sequence[str], detail: Sequence[look.Row] = (),
+                **data: Any) -> int:
         # one shape for every problem: each key null or empty where it does not apply
-        held = {"key": None, "line": None, "unclassed": [], **data}
+        held = {"key": None, "line": None, "unclassed": [], "run": None, **data}
         if trace_note is not None:
             look.note(trace_note)
-        look.show(look.Result("not ready", sentence, nexts=tuple(nexts), schema=_schema("doctor"),
+        look.show(look.Result("not ready", sentence, detail=tuple(detail), nexts=tuple(nexts),
+                              schema=_schema("doctor"),
                               data={"settings": SETTINGS_FILE, **held, "trace": trace}))
         return EXIT_CHECK
 
@@ -2435,6 +2437,8 @@ def _doctor(call: _Call) -> int:
                             "kind": settings.target.kind, "tools": tools,
                             "cases": len(cases), "run": None, "reached": reached,
                             "trace": trace}
+    sentence = (f"{settings.target.entry} loads, with {_n(len(tools), 'tool')} and "
+                f"{_n(len(cases), 'case')}")
     if args.run and look.ask("run the first case once, with no change?", False):
         first = cases[0]
         try:
@@ -2443,18 +2447,32 @@ def _doctor(call: _Call) -> int:
             return problem(_one_line(refused),
                            (_classing_line(call, settings, cases, [refused.tool]),),
                            unclassed=[refused.tool])
+        made = {"case": row.case, "outcome": row.outcome, "kind": row.kind}
+        error = [] if row.error is None else [look.Row("error", row.error)]
+        if error:
+            made["error"] = row.error
+        if row.kind == "crashed":
+            # with nothing changed: a hunt would set the case aside, or have none left to search
+            look.note(REAL)
+            return problem(f"{settings.target.entry} crashed on its first case, {row.case}, with "
+                           "nothing changed", (_ours(call.prog, "doctor", "--run"),), error,
+                           run=made)
+        if row.outcome == "failed":
+            sentence += f", and failed its first case, {row.case}, with nothing changed"
         said = f"{row.case}: {row.outcome}" + (f" ({row.kind})" if row.kind else "")
-        detail.append(look.Row("run", said))
-        data["run"] = {"case": row.case, "outcome": row.outcome, "kind": row.kind}
+        detail += [look.Row("run", said), *error]
+        data["run"] = made
+        if row.outcome == "ok" and row.reported == "failed":
+            named = ((row.reported, 1),)
+            detail.append(_counted_ok(settings, named, 1, then="then hunt"))
+            data.update(_counted_ok_data(named))
     look.note(REAL)
-    for sentence in _reached_notes(reached):
-        look.note(sentence)
+    for note in _reached_notes(reached):
+        look.note(note)
     if trace_note is not None:
         look.note(trace_note)
-    look.show(look.Result("ready", f"{settings.target.entry} loads, with "
-                                   f"{_n(len(tools), 'tool')} and {_n(len(cases), 'case')}",
-                          detail=tuple(detail), nexts=(_ours(call.prog, "hunt"),),
-                          schema=_schema("doctor"), data=data))
+    look.show(look.Result("ready", sentence, detail=tuple(detail),
+                          nexts=(_ours(call.prog, "hunt"),), schema=_schema("doctor"), data=data))
     return EXIT_DONE
 
 

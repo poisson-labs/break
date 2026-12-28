@@ -20,6 +20,13 @@
   not counted as failures` before the number, and an `outcomes` row has the line to set. The number and
   its range are what they were. Under `--json` it is `outcomes_counted_ok`, and from Python the same on
   a `Rate`. A rate made by 0.3.9 or before says it when it is shown again (#152).
+- **`doctor --run` calls no agent ready that crashed on its own first case.** It said `ready`, exit 0,
+  and named `hunt` next. It is `not ready`, exit 4, with what the agent raised as `replay` shows it, and
+  names itself to run again. An agent that fails that case in another way is ready, and the first line now
+  says that it failed. A run ended as `failed` that nothing counts has the `outcomes` row, and one that
+  could not be counted says why. Under `--json`, every `not ready` document has `run`, null where no run
+  was made, and `error` is in it for a crash. From Python, `run_once` hands back `error` and `reported`
+  on its row (#153).
 - **`replay` of a crash shows what the agent raised,** with the message and the file and line of your
   own code, and `error` under `--json` holds the same line, where it was null. An error's message can
   hold what the agent read, so it is shown and written to no file (#149).

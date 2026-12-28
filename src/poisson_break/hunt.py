@@ -402,13 +402,20 @@ class Limits:
 class RunRow:
     """One run, as a stage hands it back: the ``condition`` it ran under, the ``case`` by its
     id, its ``seed``, which is the one in the stored row, its ``outcome`` (``ok``, ``failed`` or
-    ``not counted``) and the failure ``kind``, or ``None``."""
+    ``not counted``) and the failure ``kind``, or ``None``. ``reported`` is the outcome the target
+    itself reported, or ``None`` where it reported none.
+
+    ``error`` is there in the row ``run_once`` hands back, for a run that crashed, with what the
+    agent raised and where, and for one that was not counted, with why. No store holds that text, so
+    the row of a stored run never has it."""
 
     condition: Condition
     case: str
     seed: int
     outcome: str
     kind: str | None
+    reported: str | None = None
+    error: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1438,7 +1445,7 @@ class _Kept:
     def row(self, condition: Condition) -> RunRow:
         return RunRow(condition=condition, case=self.case, seed=self.seed,
                       outcome=_NOT_COUNTED if self.outcome is None else self.outcome,
-                      kind=self.kind)
+                      kind=self.kind, reported=self.reported)
 
 
 def _rows_of(hunt: Hunt, store: Store, run_id: str) -> list[_Kept]:
@@ -2488,7 +2495,8 @@ def run_once(settings: Settings, *, target: Target, case: Mapping[str, Any]) -> 
 
     ``target`` is the way in, already made, as ``load_target`` makes one. ``case`` is one case
     as ``read_cases`` hands it, a mapping with its ``id``, handed to the target as it is; the row
-    names the case by that id and its condition is the empty one. The run is on the settings'
+    names the case by that id and its condition is the empty one, and its ``error`` says what the
+    agent raised where it crashed. The run is on the settings'
     own seed and held to the settings' ``run_seconds``. What ``open_hunt`` refuses before any
     run is refused here too: a listed tool with no line, a ``[vary]`` entry the way in cannot
     make, a check or a stand-in that cannot be loaded. A tool nobody classed, met in the run,
@@ -2507,9 +2515,9 @@ def run_once(settings: Settings, *, target: Target, case: Mapping[str, Any]) -> 
     # writes to it. It is only what the run reads its settings, cases and tool lines from.
     hunt = Hunt(name=_ONCE, folder=_output_folder(settings) / _ONCE, settings=settings,
                 cases=held, target=target, plan=plan, listed=listed, capabilities=capabilities)
-    row, _, _ = _run_unstored(hunt, _ONCE, ident, Condition(changes=()),
-                              seed=settings.search.seed, stage="control")
-    return row
+    row, _, error = _run_unstored(hunt, _ONCE, ident, Condition(changes=()),
+                                  seed=settings.search.seed, stage="control")
+    return replace(row, error=error)
 
 
 def _rate(failed: int, counted: int) -> float | None:
