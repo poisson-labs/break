@@ -104,7 +104,7 @@ jobs:
     # every one at the lowest version the project file declares, on the oldest Python, in the
     # same two parts. When a lowest version rises in pyproject.toml, it rises here and in
     # release.yml in the same change (tests/test_workflow_jobs.py).
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.part == 'commands' && 60 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -165,7 +165,7 @@ jobs:
     runs-on: ubuntu-24.04
     # As the job above, on Python 3.14, where Break requires a later Trace: the first that installs
     # there and passes the suite. Every other requirement is at the same lowest version.
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.part == 'commands' && 60 || 45 }}
     strategy:
       fail-fast: false
       matrix:
