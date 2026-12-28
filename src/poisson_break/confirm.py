@@ -123,6 +123,7 @@ __all__ = [
     "write_finding",
     "read_finding",
     "read_findings",
+    "finding_numbers",
     "short_command",
     "reference",
     "replay",
@@ -132,6 +133,8 @@ __all__ = [
     "planned_recheck",
     "PlannedRecheck",
     "ask_trace",
+    "compare",
+    "Compared",
     "trace_installed",
     "check_trace",
 ]
@@ -689,6 +692,29 @@ def ask_trace(store: Path | str, old_run: str, new_run: str, *, max_difference: 
     if wrong is not None:
         raise _no_answer(wrong, old_run, new_run)
     return doc
+
+
+@dataclass(frozen=True, kw_only=True)
+class Compared:
+    """What Trace says of two runs of one store. ``fails_more`` is whether the second failed more
+    than the first by more than chance gives, before any correction for asking several times,
+    ``p`` the p-value of its test, and ``trace`` the command that prints its full report."""
+
+    fails_more: bool
+    p: float
+    trace: str
+
+
+def compare(store: Path | str, old_run: str, new_run: str, *, max_difference: float) -> Compared:
+    """Trace's answer on two runs of ``store`` that share a case, read: ``ask_trace`` with what
+    it says in this module's words. Trace refusing to compare them is a ``ConfirmError`` with the
+    reason ``trace answer``."""
+    doc = ask_trace(store, old_run, new_run, max_difference=max_difference)
+    if doc is None:
+        raise _no_answer(_REFUSED, old_run, new_run)
+    return Compared(fails_more=doc["verdict"] == _DIFFERENT and doc["direction"] == _MORE,
+                    p=float(doc["test"]["p"]),
+                    trace=_shown_command(old_run, new_run, store, max_difference))
 
 
 def _installed_version(folder: Path) -> str | None:
@@ -1553,15 +1579,20 @@ def read_findings(hunt: Hunt) -> tuple[Finding, ...]:
     return tuple(_written(_of(hunt)))
 
 
+def finding_numbers(folder: Path) -> tuple[int, ...]:
+    """The numbers of the findings a hunt's folder has a file for, in order, read from the files'
+    names alone."""
+    held = folder / _FINDINGS_FOLDER
+    if not held.is_dir():
+        return ()
+    return tuple(sorted(int(path.stem) for path in held.glob("*.toml")
+                        if path.stem.isascii() and path.stem.isdigit() and int(path.stem) >= 1
+                        and str(int(path.stem)) == path.stem))
+
+
 def _written(hunt: Hunt) -> list[Finding]:
     """Every finding the hunt has a file for, in the order of their numbers."""
-    folder = hunt.folder / _FINDINGS_FOLDER
-    if not folder.is_dir():
-        return []
-    numbers = sorted(int(path.stem) for path in folder.glob("*.toml")
-                     if path.stem.isascii() and path.stem.isdigit() and int(path.stem) >= 1
-                     and str(int(path.stem)) == path.stem)
-    return [_read_finding_file(hunt, number) for number in numbers]
+    return [_read_finding_file(hunt, number) for number in finding_numbers(hunt.folder)]
 
 
 def _word(hunt: Hunt, run_id: str) -> str:

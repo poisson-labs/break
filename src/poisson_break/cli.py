@@ -5,7 +5,8 @@ the settings, loads the target and lists its tools, and runs one case once if as
 runs the control, search and shrink stages and writes the candidates; ``confirm`` tests them
 against a control on fresh runs and keeps what holds as findings; ``findings`` lists them or
 shows one; ``replay`` runs one finding once and shows what the agent did, call by call;
-``recheck`` runs the findings on the agent as it is now and prints Trace's answer for each;
+``recheck`` runs the findings on the agent as it is now and prints Trace's answer for each, and
+with ``--fixed`` fails a build in which a finding's fault breaks the agent again;
 ``rate`` measures how often the agent fails under a mix of conditions, and finishes or shows a rate
 that is there; ``catalog`` lists every change Break knows. ``python -m poisson_break`` is the same
 command.
@@ -13,7 +14,8 @@ command.
 **The command computes nothing.** Every number it prints is the library's: the settings module
 reads and writes ``break.toml`` and works out a plan's counts, the runs module runs and stores
 the arms, draws a rate's runs and works out what it came to, the search module proposes and scores,
-the confirm module asks Trace and writes the findings. What is here is the command line, the words
+the confirm module asks Trace and writes the findings, the fixed module holds them to being fixed.
+What is here is the command line, the words
 on screen, and the order of the calls.
 
 **Everything printed goes through the look** (``poisson_break.look``): one result a verb,
@@ -48,7 +50,7 @@ import json
 import os
 import random
 import sys
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -454,10 +456,25 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
                               "findings' own reference runs are the before")
     recheck.add_argument("--check", action="store_true",
                          help="exit 4 when any finding fails more than it did; left out, the "
-                              "exit code does not depend on the findings")
+                              "exit code does not depend on the findings, except with --fixed, "
+                              "which sets it itself")
     recheck.add_argument("--strict", action="store_true",
-                         help="with --check, a finding too small to tell fails the check too; "
-                              "left out, only a finding that fails more fails it")
+                         help="with --check, a finding too small to tell fails the check too; with "
+                              "--fixed, so does one that fails more by too few runs to tell, and "
+                              "one whose fault landed in no run; left out, only a finding that "
+                              "fails more or breaks the agent fails it")
+    recheck.add_argument("--fixed", action="store_true",
+                         help="for CI: check that the findings stay fixed; each is run on the "
+                              "agent as it is now, with its fault and with none, and the exit code "
+                              "is 4 where the fault breaks the agent or a finding cannot be "
+                              "checked; left out, each is compared with how it failed before")
+    recheck.add_argument("--except", dest="excepted", metavar="N[,N]",
+                         help="with --fixed, the numbers of the findings nobody has fixed yet, as "
+                              "in 2,5: they are run and shown and do not fail the check; left out, "
+                              "every finding is held")
+    recheck.add_argument("--repeats", type=int, metavar="N",
+                         help="with --fixed, how often each case is run with a fault and with "
+                              "none; left out, as often as confirm ran it, and at least 4 times")
 
     rate = made["rate"]
     rate.add_argument("--hunt", metavar="NAME",
@@ -478,7 +495,8 @@ _VERB_EXAMPLES: Mapping[str, tuple[str, ...]] = {
     "confirm": ("confirm", "confirm --repeats 10", "confirm --hunt refund-agent-1 --yes"),
     "findings": ("findings", "findings 2", "findings --hunt refund-agent-1"),
     "replay": ("replay 2", "replay 2 --case refund-7"),
-    "recheck": ("recheck", "recheck --check", "recheck --old my_app.agents:refund_agent_v1"),
+    "recheck": ("recheck", "recheck --yes --fixed", "recheck --yes --fixed --except 2,5",
+                "recheck --old my_app.agents:refund_agent_v1"),
     "rate": ("rate", "rate --dry-run", "rate --again", "rate --hunt refund-agent-rate-1"),
     "catalog": ("catalog", "catalog --labels", "catalog --json"),
 }
@@ -2198,6 +2216,11 @@ def _recheck(call: _Call) -> int:
     from poisson_break.hunt import HuntStopped
 
     args = call.args
+    if args.fixed:
+        return _fixed(call)
+    for option, given in (("--except", args.excepted), ("--repeats", args.repeats)):
+        if given is not None:
+            raise look.Refused(f"{option} goes with --fixed")
     settings = _settings(call)
     hunt = _open(call, settings, name=_which(call, settings), existing=True)
     try:
@@ -2340,6 +2363,242 @@ def _recheck(call: _Call) -> int:
     return code
 
 
+def _held_hunt(call: _Call, settings: Settings) -> Any:
+    """The hunt ``--fixed`` holds, as its folder has it: the one named with ``--hunt``, else the
+    one hunt with a finding. Two of them are refused, since a line that held one alone would pass
+    with a fix of the other taken out."""
+    from poisson_break.fixed import numbers
+    from poisson_break.hunt import HuntError, made_hunt, made_hunts
+
+    name = call.args.hunt
+    try:
+        if name is not None:
+            _refuse_a_rate(call, settings, name)
+            _refuse_findings_alone(settings, name)
+            made = made_hunt(settings, name)
+        else:
+            _refuse_findings_alone(settings)
+            held = [one for one in made_hunts(settings) if numbers(one)]
+            if len(held) > 1:
+                named = [one.name for one in held]
+                raise look.Refused(
+                    f"{len(held)} hunts have findings, {_and(named)}, and --fixed holds one at a "
+                    "time: give each hunt you want held its own line, with "
+                    + _and([f"--hunt {one}" for one in named]))
+            made = held[0] if held else made_hunt(settings, _which(call, settings))
+    except HuntError as wrong:
+        nexts = (_ours(call.prog, "hunt"),) if "no hunt named" in str(wrong) else ()
+        raise look.Refused(_one_line(wrong), nexts=nexts) from None
+    if not numbers(made):
+        raise look.Refused(f'the hunt "{made.name}" has no finding to check')
+    return made
+
+
+def _excepted(given: str | None) -> list[int]:
+    """The numbers ``--except`` was given, in order."""
+    if given is None:
+        return []
+    words = [word.strip() for word in given.split(",")]
+    if not all(word.isascii() and word.isdigit() and int(word) >= 1 for word in words):
+        raise look.Refused("--except takes the numbers of findings with commas between, as in "
+                           "--except 2,5")
+    return sorted({int(word) for word in words})
+
+
+def _open_held(call: _Call, settings: Settings, name: str) -> Any:
+    """A hunt opened to hold its findings to the agent as it is now, which asks for no more of the
+    hunt's cases than the findings have."""
+    from poisson_break.hunt import open_held
+
+    _refuse_a_rate(call, settings, name)
+    _refuse_findings_alone(settings, name)
+    cases, target = _cases(call, settings), _target(call, settings)
+    try:
+        return open_held(settings, target=target, cases=cases, name=name,
+                         agent_version=call.agent_version)
+    except _refusals() as wrong:
+        raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "doctor"),)) from None
+
+
+def _finding_named(one: Any) -> str:
+    return f"{one.number} {one.condition}".rstrip()
+
+
+def _not_checked(findings: Iterable[Any], excepted: Collection[int]) -> list[look.Row]:
+    """A row for each finding that cannot be checked, with why."""
+    return [look.Row("not checked, excepted" if one.number in excepted else "not checked",
+                     f"{_finding_named(one)}: {one.why}") for one in findings]
+
+
+def _run_priced(call: _Call, settings: Settings, hunt: Any) -> Any:
+    """What the control measured a run to cost, for a plan that needs it for nothing else: ``None``
+    in a folder that holds no whole control, or one that cannot be read."""
+    unknown: tuple[type[Exception], ...] = (*_refusals(), look.Refused, look.Stopped)
+    try:
+        if _control_is_as_made(hunt) and _control_complete(hunt):
+            return _control_summary(call, settings, hunt, "recheck")
+    except unknown:
+        pass
+    return None
+
+
+def _fixed_plan(call: _Call, settings: Settings, gate: Any) -> look.Plan:
+    """What ``recheck --fixed`` is to run."""
+    held = [one for one in gate.findings if one.number not in gate.excepted]
+    apart = [one for one in gate.findings if one.number in gate.excepted]
+    rows: list[look.Row | look.Line | look.Table] = []
+    for label, some in (("findings", held), ("excepted", apart)):
+        if some:
+            rows.append(look.Row(label, ", ".join(_finding_named(one) for one in some)))
+    rows += _not_checked(gate.unchecked, gate.excepted)
+    runs = look.fmt_count(gate.runs)
+    if gate.findings:
+        sizes = [look.fmt_count(size) for size in sorted({one.runs for one in gate.findings})]
+        each = sizes[0] if len(sizes) == 1 else ", ".join(sizes[:-1]) + " or " + sizes[-1]
+        runs += (f": {look.fmt_count(gate.clean_runs)} with no fault, and {each} with "
+                 + ("the finding's fault" if len(gate.findings) == 1 else "each finding's fault"))
+    rows += [look.Row("runs", runs), look.Row("cap", _cap(settings, runs=False))]
+    listed = sorted(one.number for one in (*gate.findings, *gate.unchecked))
+    count = len([number for number in listed if number not in gate.excepted])
+    said = (f"check that {_n(count, 'finding')} {'stays' if count == 1 else 'stay'} fixed, on the "
+            "agent as it is now" if count else
+            f"run {_n(len(listed), 'finding')} on the agent as it is now, with none of them held")
+    summary = _run_priced(call, settings, gate.hunt)
+    estimate, source = (_spend_estimate(settings, summary, gate.runs) if summary is not None
+                        else (_n(gate.runs, "run"), "the plan's counts"))
+    return look.Plan(said, estimate=estimate, source=source, detail=tuple(rows),
+                     schema=_plan_schema("fixed"),
+                     data={"dollars": _spend_dollars(settings, summary, gate.runs),
+                           "hunt": gate.hunt.name, "findings": listed,
+                           "excepted": sorted(gate.excepted), "runs": gate.runs})
+
+
+def _fixed(call: _Call) -> int:
+    """``recheck --fixed``: the findings held to being fixed, for CI."""
+    from poisson_break.confirm import check_trace
+    from poisson_break.fixed import plan_gate, run_gate
+    from poisson_break.hunt import HuntStopped, failing
+
+    args = call.args
+    if args.old is not None:
+        raise look.Refused("--fixed and --old answer two questions: --fixed runs the agent as it "
+                           "is now with each fault and with none, --old compares it with another "
+                           "agent. Give one of them")
+    if args.repeats is not None and args.repeats < 1:
+        raise look.Refused("--repeats is a whole number of 1 or more")
+    excepted = _excepted(args.excepted)
+    settings = _settings(call)
+    made = _held_hunt(call, settings)
+    _refuse_unknown(made, excepted)
+    hunt = _open_held(call, settings, made.name)
+    try:
+        gate = plan_gate(hunt, made, counts=failing(settings, made.name), excepted=excepted,
+                         repeats=args.repeats)
+        check_trace(hunt)  # no plan for what this Trace would refuse
+    except _refusals() as wrong:
+        raise look.Refused(_one_line(wrong)) from None
+    if not _start(call, _fixed_plan(call, settings, gate)):
+        return EXIT_DONE
+
+    def again(repeats: int | None) -> str:
+        """This command with every option it was given, at ``repeats`` runs of a case."""
+        words = ["recheck", "--fixed"]
+        if args.hunt is not None:
+            words += ["--hunt", args.hunt]
+        if excepted:
+            words += ["--except", ",".join(map(str, excepted))]
+        if repeats is not None:
+            words += ["--repeats", str(repeats)]
+        return _ours(call.prog, *words, *(["--strict"] if args.strict else []))
+
+    def stopped(why: str, reason: str, code: int) -> look.Stopped:
+        return look.Stopped(look.Result(
+            "stopped", f"{why}: nothing was checked, and the same command begins again",
+            nexts=(again(args.repeats),), schema=_schema("fixed"),
+            data={"hunt": made.name, "reason": reason}), code=code)
+
+    bar, tell = _progress("recheck", gate.runs)
+    ran = 0
+
+    def told(done: int, total: int) -> None:
+        nonlocal ran
+        ran = done
+        tell(done, total)
+
+    try:
+        with bar:
+            out = run_gate(gate, strict=args.strict, on_progress=told)
+    except HuntStopped as stop:
+        raise stopped(_one_line(stop), stop.reason, EXIT_STOPPED) from None
+    except KeyboardInterrupt:
+        raise stopped(f"interrupted after {_n(ran, 'run')}", "interrupted",
+                      EXIT_INTERRUPTED) from None
+    except _refusals() as wrong:
+        raise look.Refused(_one_line(wrong)) from None
+    for line in out.notes:
+        look.note(line)
+    look.show(_fixed_result(call, gate, out, excepted, again))
+    return EXIT_DONE if out.passed else EXIT_CHECK
+
+
+def _refuse_unknown(made: Any, excepted: Sequence[int]) -> None:
+    """Refuse an ``--except`` that names a finding the hunt never had."""
+    from poisson_break.fixed import numbers
+
+    held = numbers(made)
+    for number in excepted:
+        if number not in held:
+            raise look.Refused(f"--except {number} names no finding of {made.name}, which has "
+                               + _and([str(one) for one in held]))
+
+
+def _fixed_result(call: _Call, gate: Any, out: Any, excepted: Sequence[int],
+                  again: Callable[[int | None], str]) -> look.Result:
+    """What ``recheck --fixed`` says of every finding, and the one thing to do next."""
+    from poisson_break.fixed import BREAKS, SMALL, UNCHECKED
+
+    table = tuple(
+        (str(one.number), one.condition, f"{one.verdict}, excepted" if one.excepted
+         else one.verdict, f"{look.fmt_count(one.failed)} of {look.fmt_count(one.counted)}",
+         f"{look.fmt_count(one.failed_clean)} of {look.fmt_count(one.counted_clean)}")
+        for one in out.findings if one.counted is not None)
+    detail: list[look.Row | look.Line | look.Table] = []
+    if table:
+        detail.append(look.Table(("", "condition", "verdict", "failed with the fault",
+                                  "failed without"), table))
+    detail += _not_checked([one for one in out.findings if one.verdict == UNCHECKED],
+                           gate.excepted)
+    breaks = [one.number for one in out.held if one.verdict == BREAKS]
+    if breaks:
+        every = ",".join(map(str, sorted({*excepted, *breaks})))
+        detail.append(look.Row("never fixed?", f"--except {every} passes " + (
+            "it until it is" if len(breaks) == 1 else "them until they are")))
+    unlanded = [one.number for one in out.held if one.unlanded]
+    nexts: tuple[str, ...] = ()
+    if breaks:
+        nexts = (_ours(call.prog, "replay", str(breaks[0]), "--hunt", gate.hunt.name),)
+    elif any(one.out_of_reach for one in out.held):
+        nexts = (_ours(call.prog, "doctor", "--run"),)
+    elif any(one.verdict == SMALL for one in out.held):
+        nexts = (again(2 * gate.repeats),)
+    elif call.args.strict and unlanded:
+        # the calls the agent makes now, and that none of them is the one the fault is for
+        nexts = (_ours(call.prog, "replay", str(unlanded[0]), "--hunt", gate.hunt.name),)
+    return look.Result(
+        "passed" if out.passed else "failed", out.sentence, detail=tuple(detail), nexts=nexts,
+        schema=_schema("fixed"),
+        data={"hunt": gate.hunt.name, "passed": out.passed, "strict": bool(call.args.strict),
+              "excepted": list(excepted),
+              "clean": {"failed": out.failed_clean, "counted": out.counted_clean},
+              "notes": list(out.notes),
+              "findings": [{"number": one.number, "condition": one.condition,
+                            "verdict": one.verdict, "excepted": one.excepted, "why": one.why,
+                            "failed": one.failed, "counted": one.counted,
+                            "failed_clean": one.failed_clean, "counted_clean": one.counted_clean,
+                            "landed": one.landed, "p": one.p, "adjusted_p": one.adjusted_p,
+                            "run": one.run, "trace": one.trace} for one in out.findings]})
+
+
 # ---------------------------------------------------------------------------
 # doctor
 # ---------------------------------------------------------------------------
@@ -2384,19 +2643,15 @@ def _reached_rows(reached: Sequence[Mapping[str, Any]]) -> list[look.Row]:
     return rows
 
 
-_HELD = {"closure": "a closure", "partial": "a partial", "container": "a collection",
-         "object": "an attribute of an object or a class"}
-
-
 def _reached_notes(reached: Sequence[Mapping[str, Any]]) -> list[str]:
     """What ``doctor`` says of the tools Break does not reach, or not wholly: one note for each
     tool that something Break cannot replace also holds, one for each tool nothing was seen to
     reach, and one where what else holds the tools could not be checked."""
+    from poisson_break.hunt import held_by
+
     notes = []
     for one in reached:
-        held = [_HELD.get(part["kind"], "something") + (f" in {part['where']}" if part["where"]
-                                                         else "")
-                for part in one["held_elsewhere"] or ()]
+        held = [held_by(part["kind"], part["where"]) for part in one["held_elsewhere"] or ()]
         if held:
             it = "it" if len(held) == 1 else "them"
             notes.append(f"{one['tool']} is also held by {_and(held)}, which Break cannot "
