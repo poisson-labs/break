@@ -337,9 +337,9 @@ def _spending(parser: argparse.ArgumentParser, what: str) -> None:
                              "runs once agreed to")
 
 
-def _hunt_option(parser: argparse.ArgumentParser, what: str) -> None:
-    parser.add_argument("--hunt", metavar="NAME",
-                        help=f"the hunt to {what}, by its name; the latest hunt when left out")
+def _hunt_option(parser: argparse.ArgumentParser, what: str, besides: str = "") -> None:
+    parser.add_argument("--hunt", metavar="NAME", help=f"the hunt to {what}, by its name; the "
+                        f"latest hunt when left out{besides}")
 
 
 def build_parser(prog: str) -> argparse.ArgumentParser:
@@ -449,7 +449,8 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
 
     recheck = made["recheck"]
     _spending(recheck, "the first run")
-    _hunt_option(recheck, "recheck the findings of")
+    _hunt_option(recheck, "recheck the findings of",
+                 ", and with --fixed the only one that has findings")
     recheck.add_argument("--old", metavar="MODULE:NAME",
                          help="the agent as it was, to run beside the agent as it is now, so the "
                               "two are compared on runs made at the same time; left out, the "
@@ -462,7 +463,8 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
                          help="with --check, a finding too small to tell fails the check too; with "
                               "--fixed, so does one that fails more by too few runs to tell, and "
                               "one whose fault landed in no run; left out, only a finding that "
-                              "fails more or breaks the agent fails it")
+                              "fails more fails it, and with --fixed one that breaks the agent or "
+                              "could not be checked")
     recheck.add_argument("--fixed", action="store_true",
                          help="for CI: check that the findings stay fixed; each is run on the "
                               "agent as it is now, with its fault and with none, and the exit code "
@@ -2450,20 +2452,10 @@ def _not_checked(findings: Iterable[Any], excepted: Collection[int]) -> list[loo
                      f"{_finding_named(one)}: {one.why}") for one in findings]
 
 
-def _run_priced(call: _Call, settings: Settings, hunt: Any) -> Any:
-    """What the control measured a run to cost, for a plan that needs it for nothing else: ``None``
-    in a folder that holds no whole control, or one that cannot be read."""
-    unknown: tuple[type[Exception], ...] = (*_refusals(), look.Refused, look.Stopped)
-    try:
-        if _control_is_as_made(hunt) and _control_complete(hunt):
-            return _control_summary(call, settings, hunt, "recheck")
-    except unknown:
-        pass
-    return None
-
-
-def _fixed_plan(call: _Call, settings: Settings, gate: Any) -> look.Plan:
+def _fixed_plan(settings: Settings, gate: Any) -> look.Plan:
     """What ``recheck --fixed`` is to run."""
+    from poisson_break.hunt import control_measured
+
     held = [one for one in gate.findings if one.number not in gate.excepted]
     apart = [one for one in gate.findings if one.number in gate.excepted]
     rows: list[look.Row | look.Line | look.Table] = []
@@ -2483,7 +2475,8 @@ def _fixed_plan(call: _Call, settings: Settings, gate: Any) -> look.Plan:
     said = (f"check that {_n(count, 'finding')} {'stays' if count == 1 else 'stay'} fixed, on the "
             "agent as it is now" if count else
             f"run {_n(len(listed), 'finding')} on the agent as it is now, with none of them held")
-    summary = _run_priced(call, settings, gate.hunt)
+    # for the estimate alone, so a folder with no control, or a damaged one, has none
+    summary = control_measured(gate.hunt)
     estimate, source = (_spend_estimate(settings, summary, gate.runs) if summary is not None
                         else (_n(gate.runs, "run"), "the plan's counts"))
     return look.Plan(said, estimate=estimate, source=source, detail=tuple(rows),
@@ -2517,7 +2510,7 @@ def _fixed(call: _Call) -> int:
         check_trace(hunt)  # no plan for what this Trace would refuse
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong)) from None
-    if not _start(call, _fixed_plan(call, settings, gate)):
+    if not _start(call, _fixed_plan(settings, gate)):
         return EXIT_DONE
 
     def again(repeats: int | None) -> str:
@@ -2575,6 +2568,7 @@ def _refuse_unknown(made: Any, excepted: Sequence[int]) -> None:
 def _fixed_result(call: _Call, gate: Any, out: Any, excepted: Sequence[int],
                   again: Callable[[int | None], str]) -> look.Result:
     """What ``recheck --fixed`` says of every finding, and the one thing to do next."""
+    from poisson_break.confirm import case_replayed
     from poisson_break.fixed import BREAKS, SMALL, UNCHECKED
 
     table = tuple(
@@ -2588,15 +2582,21 @@ def _fixed_result(call: _Call, gate: Any, out: Any, excepted: Sequence[int],
                                   "failed without"), table))
     detail += _not_checked([one for one in out.findings if one.verdict == UNCHECKED],
                            gate.excepted)
-    breaks = [one.number for one in out.held if one.verdict == BREAKS]
+    breaks = [one for one in out.held if one.verdict == BREAKS]
     if breaks:
-        every = ",".join(map(str, sorted({*excepted, *breaks})))
+        every = ",".join(map(str, sorted({*excepted, *(one.number for one in breaks)})))
         detail.append(look.Row("never fixed?", f"--except {every} passes " + (
             "it until it is" if len(breaks) == 1 else "them until they are")))
     unlanded = [one.number for one in out.held if one.unlanded]
     nexts: tuple[str, ...] = ()
     if breaks:
-        nexts = (_ours(call.prog, "replay", str(breaks[0]), "--hunt", gate.hunt.name),)
+        first = breaks[0]
+        words = ["replay", str(first.number), "--hunt", gate.hunt.name]
+        taken = case_replayed(gate.hunt, first.number)
+        if taken is not None and taken not in first.failing and first.worst is not None:
+            # the case it takes by itself went well here, and would show nothing
+            words += ["--case", first.worst]
+        nexts = (_ours(call.prog, *words),)
     elif any(one.out_of_reach for one in out.held):
         nexts = (_ours(call.prog, "doctor", "--run"),)
     elif any(one.verdict == SMALL for one in out.held):

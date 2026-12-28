@@ -102,6 +102,7 @@ from poisson_break.hunt import (
     check_counted,
     control,
     first_seed,
+    open_held,
     open_hunt,
     run_arm,
 )
@@ -131,6 +132,7 @@ __all__ = [
     "replay",
     "Replayed",
     "holds_runs_of",
+    "case_replayed",
     "recheck",
     "Rechecked",
     "planned_recheck",
@@ -600,6 +602,10 @@ def _no_answer(why: str, old_run: str, new_run: str) -> ConfirmError:
                         f"{why}. The runs are kept", reason="trace answer")
 
 
+_ROUNDING = 1e-12
+"""A difference in share this small is none: adding up the cases rounds by less."""
+
+
 def _is_number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
@@ -699,11 +705,13 @@ def ask_trace(store: Path | str, old_run: str, new_run: str, *, max_difference: 
 
 @dataclass(frozen=True, kw_only=True)
 class Compared:
-    """What Trace says of two runs of one store. ``fails_more`` is whether the second failed more
-    than the first by more than chance gives, before any correction for asking several times,
-    ``p`` the p-value of its test, and ``trace`` the command that prints its full report."""
+    """What Trace says of two runs of one store. ``more`` is whether the second failed more than
+    the first, compared case by case, and ``different`` whether they differ by more than chance
+    gives, before any correction for asking several times. ``p`` is the p-value of its test, and
+    ``trace`` the command that prints its full report."""
 
-    fails_more: bool
+    more: bool
+    different: bool
     p: float
     trace: str
 
@@ -715,8 +723,9 @@ def compare(store: Path | str, old_run: str, new_run: str, *, max_difference: fl
     doc = ask_trace(store, old_run, new_run, max_difference=max_difference)
     if doc is None:
         raise _no_answer(_REFUSED, old_run, new_run)
-    return Compared(fails_more=doc["verdict"] == _DIFFERENT and doc["direction"] == _MORE,
-                    p=float(doc["test"]["p"]),
+    # shares that are the same can come out of the sum over the cases a rounding error apart
+    more = doc["direction"] == _MORE and float(doc["difference"]["points"]) > _ROUNDING
+    return Compared(more=more, different=doc["verdict"] == _DIFFERENT, p=float(doc["test"]["p"]),
                     trace=_shown_command(old_run, new_run, store, max_difference))
 
 
@@ -1665,7 +1674,8 @@ def _given(hunt: Hunt, finding: int | Finding) -> Finding:
 
 def holds_runs_of(folder: Path, number: int) -> bool:
     """Whether a hunt's folder holds runs of a finding's confirm arm, which a copy of the hunt
-    with its ``hunt.json`` and its findings alone does not. Runs that cannot be read are there; so
+    with its ``hunt.json`` and its findings alone does not. A folder with nothing of a run in it
+    holds none, as one that is there for a ``.gitkeep``. Runs that cannot be read are there; so
     are those of a finding whose file is not there or cannot be read, since nothing says which
     they would be: what opens them says what is wrong."""
     try:
@@ -1677,7 +1687,51 @@ def holds_runs_of(folder: Path, number: int) -> bool:
 
 
 def _holds_arm(folder: Path, arm: str) -> bool:
-    return os.path.lexists(folder / "store" / arm)
+    """Whether a store's folder of this name holds anything of a run: a manifest or a file of
+    rows. What cannot be looked into, or is no folder, is taken for a run that is damaged."""
+    kept = folder / "store" / arm
+    if not os.path.lexists(kept):
+        return False
+    try:
+        if kept.is_symlink() or os.path.lexists(kept / "manifest.json"):
+            return True
+        return any(kept.glob("episodes/*.parquet")) if os.listdir(kept) else False
+    except OSError:
+        return True
+
+
+def _case_flagged(found: Finding) -> str:
+    """The case that shows a finding best where none of its runs are there to say: the first that
+    Trace flagged, or the finding's first where it flagged none."""
+    return next((ident for ident in found.flagged if ident in found.cases), found.cases[0])
+
+
+def _rows_by_case(hunt: Hunt, found: Finding) -> dict[str, list[_Row]]:
+    """The runs of a finding's confirm arm, by their case, each case of the finding there."""
+    by_case: dict[str, list[_Row]] = {ident: [] for ident in found.cases}
+    for row in _Stored(hunt).rows(found.arm):
+        by_case.setdefault(row.case, []).append(row)
+    return by_case
+
+
+def _case_most_failed(found: Finding, by_case: Mapping[str, Sequence[_Row]]) -> str:
+    """The first of a finding's cases with the most failed runs in its confirm arm."""
+    return max(found.cases, key=lambda ident: sum(row.outcome == "failed"
+                                                  for row in by_case[ident]))
+
+
+def case_replayed(hunt: Hunt, finding: int | Finding) -> str | None:
+    """The case ``replay`` takes in this folder when it is given none, or ``None`` where the
+    finding or its runs cannot be read, so that it would be refused. Nothing is run."""
+    hunt = _of(hunt)
+    try:
+        found = _given(hunt, finding)
+        _inside(hunt, found, found.arm)
+        if not _holds_arm(hunt.folder, found.arm):
+            return _case_flagged(found)
+        return _case_most_failed(found, _rows_by_case(hunt, found))
+    except (ConfirmError, HuntError):
+        return None
 
 
 def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Replayed:
@@ -1694,8 +1748,9 @@ def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Re
     Where the hunt's folder holds none of the arm's runs, as a fresh copy of the hunt's
     ``hunt.json`` and findings does not, the case is the first Trace flagged, or the finding's
     first where it flagged none, on the seed of its first run in the arm, which is worked out
-    from the hunt's own settings. Every case of the finding has to be one of the cases the hunt
-    was opened with: ``NotAsMade`` otherwise."""
+    from the hunt's own settings. What fails the run is then what ``hunt.failing`` says, as for a
+    hunt opened with ``open_held``, however this one was opened. Every case of the finding has to
+    be one of the cases the hunt was opened with: ``NotAsMade`` otherwise."""
     hunt = _of(hunt)
     found = _given(hunt, finding)
     _inside(hunt, found, found.arm)
@@ -1703,21 +1758,16 @@ def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Re
         raise HuntError(f"finding {found.number} has no case with the id \"{case}\"")
     if not _holds_arm(hunt.folder, found.arm):
         check_cases(hunt, found.cases)
-        flagged = [ident for ident in found.flagged if ident in found.cases]
-        first = case if case is not None else (*flagged, *found.cases)[0]
-        return _replayed(hunt, found, first, first_seed(hunt, _word(hunt, found.arm), first))
-    by_case: dict[str, list[_Row]] = {ident: [] for ident in found.cases}
-    for row in _Stored(hunt).rows(found.arm):
-        by_case.setdefault(row.case, []).append(row)
+        first = _case_flagged(found) if case is None else case
+        held = open_held(hunt.settings, target=hunt.target, cases=hunt.cases, name=hunt.name,
+                         agent_version=hunt._agent_version)
+        return _replayed(held, found, first, first_seed(held, _word(held, found.arm), first))
+    by_case = _rows_by_case(hunt, found)
+    chosen = _case_most_failed(found, by_case) if case is None else case
+    pool = by_case[chosen]
     if case is None:
-        failed = {ident: [row for row in by_case[ident] if row.outcome == "failed"]
-                  for ident in found.cases}
-        most = max((len(rows) for rows in failed.values()), default=0)
-        chosen = next((ident for ident in found.cases if len(failed[ident]) == most), None)
-        pool = [] if chosen is None else (failed[chosen] or by_case[chosen])
-    else:
-        chosen, pool = case, by_case[case]
-    if chosen is None or not pool:
+        pool = [row for row in pool if row.outcome == "failed"] or pool
+    if not pool:
         raise ConfirmError(f"finding {found.number} cannot be replayed: its confirm arm, "
                            f"{found.arm}, holds no run of the case to take a seed from",
                            reason="unknown finding")

@@ -19,12 +19,19 @@ have changed between two calls.
 - ``stays fixed``: no larger share did.
 - ``not checked``: it could not be asked, with why. A fix taken out could hide there.
 
+Shares are compared case by case, as Trace compares them: where some runs of a case were not
+counted, the plain counts can lean the other way.
+
 A finding that is ``excepted`` is run and described like any other. It is not held: it counts in no
 correction and does not decide the result.
 
-**What counts as a failure** is ``hunt.failing``'s to say, and more than ``[fails]`` lists now. Runs
-that could not be counted, more than one in ten of a set of whatever size, stop everything with
-``HuntStopped``, for then nothing is known.
+**What counts as a failure** is ``hunt.failing``'s to say, and more than ``[fails]`` lists now.
+
+**Runs that could not be counted** say nothing of a fix. More than one in ten of a set, of whatever
+size, stop everything with ``HuntStopped``, for then nothing is known; the set of a finding that is
+excepted stops nothing, and that finding is ``not checked``. More than one in ten of the runs of one
+case leave every finding that has the case ``not checked``. So does a case that no run with no fault
+got through: each failed, or the agent handed nothing back, whether ``[fails]`` counts that or not.
 """
 
 from __future__ import annotations
@@ -44,6 +51,7 @@ from poisson_break.hunt import (
     Failing,
     Hunt,
     HuntError,
+    HuntStopped,
     MadeHunt,
     RunRow,
     begin_fixed,
@@ -52,8 +60,10 @@ from poisson_break.hunt import (
     check_fixed,
     check_most_counted,
     held_by,
+    not_counted,
     reached_now,
     run_arm,
+    tools_called,
 )
 from poisson_break.look import fmt_count
 
@@ -77,17 +87,21 @@ BREAKS: Final = "breaks the agent"
 """More runs fail with the fault than with none, by more than chance gives."""
 
 HOLDS: Final = "stays fixed"
-"""No larger share of the runs fails with the fault."""
+"""No larger share of the runs fails with the fault, compared case by case."""
 
 SMALL: Final = "too few runs to tell"
-"""A larger share of the runs fails with the fault, and these runs cannot tell it from chance."""
+"""A larger share of the runs fails with the fault, compared case by case, and these runs cannot
+tell it from chance."""
 
 UNCHECKED: Final = "not checked"
 """The finding could not be asked."""
 
 _CLEAN = "recheck-clean"
 _FAILED = "failed"
+# An outcome, and the reason of a stop.
 _NOT_COUNTED = "not counted"
+# What a run that handed nothing back did, where [fails] has no word for it.
+_NOTHING_BACK = "crashed or hung"
 # The level of Trace's test, above which it says no two runs differ.
 _TRACE_LEVEL = 0.05
 # How many cases a reason names before it counts the rest.
@@ -234,7 +248,8 @@ class Checked:
     ``counted_clean`` with none, on the same cases; the fault took effect in ``landed``. ``p`` is
     Trace's, and ``adjusted_p`` the one a finding that is held is held to. ``run`` is the Prove run
     of its fault and ``trace`` the command for Trace's full report. What was not run or not worked
-    out is ``None``."""
+    out is ``None``. ``worst`` is the case that failed most with the fault, the first of them, and
+    ``failing`` every case that failed with it."""
 
     number: int
     condition: str
@@ -252,6 +267,8 @@ class Checked:
     trace: str | None = None
     out_of_reach: bool = False
     """Whether it is ``not checked`` because Break no longer reaches its tool."""
+    worst: str | None = None
+    failing: frozenset[str] = frozenset()
 
     @property
     def unlanded(self) -> bool:
@@ -298,6 +315,17 @@ class _Runs:
         return len(self.rows)
 
 
+@dataclass(frozen=True)
+class _Ran:
+    """What the runs of one finding with its fault came to: the ``rows`` that counted, why they
+    cannot be read (``lost``), and, where they can, what Trace says of them beside those with no
+    fault."""
+
+    rows: _Runs
+    lost: str | None
+    compared: Compared | None
+
+
 def run_gate(gate: Gate, *, strict: bool = False,
              on_progress: Callable[[int, int], None] | None = None) -> Outcome:
     """Make the runs of a gate and say what came of them. Under ``strict`` a finding is held to
@@ -308,69 +336,85 @@ def run_gate(gate: Gate, *, strict: bool = False,
     hunt = begin_fixed(gate.hunt)
     made = 0
 
-    def runs_of(word: str, cases: Sequence[str], condition: str, repeats: int) -> _Runs:
+    def make(word: str, cases: Sequence[str], condition: str, repeats: int) -> None:
         nonlocal made
         before = made
+        made += len(cases) * repeats
         run_arm(hunt, word, cases, condition, repeats=repeats, on_progress=None
                 if on_progress is None else lambda done, _: on_progress(before + done, gate.runs))
-        made += len(cases) * repeats
         check_counted(hunt, word)
         check_most_counted(hunt, word)
+
+    def counted(word: str) -> _Runs:
         return _Runs(tuple(row for row in hunt.rows(word) if row.outcome != _NOT_COUNTED))
 
     clean = _Runs(())
     if gate.findings:
-        clean = runs_of(_CLEAN, gate.cases, "", gate.repeats)
+        make(_CLEAN, gate.cases, "", gate.repeats)
+        clean = counted(_CLEAN)
     unchecked = {one.number: one for one in gate.unchecked}
-    ran: dict[int, tuple[_Runs, Compared]] = {}
+    ran: dict[int, _Ran] = {}
     for one in gate.findings:
-        why = _fails_anyway(one, clean)
+        why = not_counted(hunt, _CLEAN, one.cases) or _fails_anyway(one, clean)
         if why is not None:
             unchecked[one.number] = Unchecked(number=one.number, condition=one.condition, why=why)
             continue
         word = f"recheck-{one.number}"
-        rows = runs_of(word, one.cases, one.condition, one.repeats)
-        ran[one.number] = rows, compare(hunt.store, f"{hunt.name}-{_CLEAN}", f"{hunt.name}-{word}",
-                                        max_difference=gate.made.max_difference)
+        try:
+            make(word, one.cases, one.condition, one.repeats)
+            lost = not_counted(hunt, word, one.cases)
+        except HuntStopped as stop:
+            if one.number not in gate.excepted or stop.reason != _NOT_COUNTED:
+                raise
+            lost = str(stop)
+        ran[one.number] = _Ran(rows=counted(word), lost=lost, compared=None if lost else compare(
+            hunt.store, f"{hunt.name}-{_CLEAN}", f"{hunt.name}-{word}",
+            max_difference=gate.made.max_difference))
 
     # asked once every run is made: an agent may import what holds its wrap line only then
     unreached = {one.number: why for one in gate.findings if one.number in ran
-                 and not any(row.landed for row in ran[one.number][0].rows)
-                 and (why := _unreached(hunt, gate.made, one.condition)) is not None}
-    judged = [one for one in gate.findings if one.number in ran and one.number not in unreached
-              and one.number not in gate.excepted]
-    adjusted = _adjusted({one.number: ran[one.number][1].p for one in judged})
+                 and ran[one.number].compared is not None
+                 and not any(row.landed for row in ran[one.number].rows.rows)
+                 and (why := _unreached(hunt, gate.made, one)) is not None}
+    adjusted = _adjusted({number: one.compared.p for number, one in ran.items()
+                          if one.compared is not None and number not in unreached
+                          and number not in gate.excepted})
 
     findings = [Checked(number=one.number, condition=one.condition, verdict=UNCHECKED, why=one.why,
                         excepted=one.number in gate.excepted) for one in unchecked.values()]
     for one in gate.findings:
         if one.number not in ran:
             continue
-        rows, compared = ran[one.number]
+        rows, compared = ran[one.number].rows, ran[one.number].compared
         beside = clean.of(one.cases)
-        why = unreached.get(one.number)
+        why = ran[one.number].lost or unreached.get(one.number)
         level = adjusted.get(one.number)
-        if why is not None:
+        if why is not None or compared is None:
             verdict = UNCHECKED
-        elif compared.fails_more and (compared.p if level is None else level) <= one.q:
-            verdict = BREAKS
-        elif rows.failed * len(beside) > beside.failed * len(rows):
-            verdict = SMALL
-        else:
+        elif not compared.more:
             verdict = HOLDS
+        elif compared.different and (compared.p if level is None else level) <= one.q:
+            verdict = BREAKS
+        else:
+            verdict = SMALL
+        failed = Counter(row.case for row in rows.rows if row.outcome == _FAILED)
         findings.append(Checked(
             number=one.number, condition=one.condition, verdict=verdict, why=why,
             excepted=one.number in gate.excepted, failed=rows.failed, counted=len(rows),
             failed_clean=beside.failed, counted_clean=len(beside),
-            landed=sum(row.landed for row in rows.rows), p=compared.p, adjusted_p=level,
-            run=f"{hunt.name}-recheck-{one.number}", trace=compared.trace,
-            out_of_reach=why is not None))
+            landed=sum(row.landed for row in rows.rows),
+            p=None if compared is None else compared.p, adjusted_p=level,
+            run=f"{hunt.name}-recheck-{one.number}",
+            trace=None if compared is None else compared.trace,
+            out_of_reach=one.number in unreached,
+            worst=max(one.cases, key=lambda case: failed[case]) if failed else None,
+            failing=frozenset(failed)))
     findings.sort(key=lambda one: one.number)
     passed, sentence = _sentence([one for one in findings if not one.excepted], strict=strict)
     notes = _beside(findings, clean)
     if not passed:
         notes = [*_counted_here(gate.counts, clean, {
-            number: rows for number, (rows, _) in ran.items() if number not in gate.excepted}),
+            number: one.rows for number, one in ran.items() if number not in gate.excepted}),
             *notes]
     return Outcome(passed=passed, sentence=sentence, findings=tuple(findings),
                    failed_clean=clean.failed, counted_clean=len(clean), notes=tuple(notes))
@@ -390,24 +434,30 @@ def _adjusted(p: Mapping[int, float]) -> dict[int, float]:
 
 
 def _fails_anyway(one: Held, clean: _Runs) -> str | None:
-    """Why a finding cannot be compared with the runs with no fault, or ``None``: a case of it
-    failed every one of them, so its fault can make nothing worse there."""
-    lost = [case for case in one.cases if len(runs := clean.of([case])) == runs.failed > 0]
+    """Why a finding cannot be compared with the runs with no fault, or ``None``: a case of it got
+    through none of them, so its fault can make nothing worse there. A run got through that did not
+    fail and handed something back: with no answer from the agent there is nothing to say of a fix,
+    whether ``[fails]`` counts a crash or not."""
+    lost = [case for case in one.cases if (runs := clean.of([case])).rows and not any(
+        row.outcome != _FAILED and row.came_back for row in runs.rows)]
     if not lost:
         return None
-    kinds = Counter(row.kind or _FAILED for row in clean.of(lost).rows)
+    kinds = Counter(row.kind or (_FAILED if row.outcome == _FAILED else _NOTHING_BACK)
+                    for row in clean.of(lost).rows)
     return (f"every run of {_named(lost)} failed with no fault ("
             + ", ".join(f"{kind} {count}" for kind, count in kinds.items()) + ")")
 
 
-def _unreached(hunt: Hunt, made: MadeHunt, condition: str) -> str | None:
+def _unreached(hunt: Hunt, made: MadeHunt, one: Held) -> str | None:
     """Why a fault that landed in no run could not have: Break does not reach a tool it is of.
-    ``None`` where nothing says so, as for an agent that no longer calls the tool."""
-    tools = (change.tool for change in check_condition(hunt, condition).changes
+    ``None`` where nothing says so, as for an agent that no longer calls the tool, and for a tool
+    of which a call came through in these runs, so that Break does reach it."""
+    came = tools_called(hunt, f"recheck-{one.number}")
+    tools = (change.tool for change in check_condition(hunt, one.condition).changes
              if change.surface == "tool" and change.tool is not None)
     for tool in tools:
         reached = reached_now(hunt, tool)
-        if reached is None:
+        if reached is None or tool in came:
             continue
         if reached.how == "not seen":
             return (f"Break no longer reaches {tool}: no wrap line ran for it, and its line in "
