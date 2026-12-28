@@ -207,6 +207,17 @@ def _text_of(wrong: BaseException) -> str:
         return ""
 
 
+def _text_outside(wrong: BaseException) -> str:
+    """The same outside a run, where nothing else takes an exit: nothing for an error whose text
+    exits or is cancelled as it is read. Ctrl-C passes through."""
+    try:
+        return _text_of(wrong)
+    except KeyboardInterrupt:
+        raise
+    except BaseException:
+        return ""
+
+
 # ---------------------------------------------------------------------------
 # the frozen objects
 # ---------------------------------------------------------------------------

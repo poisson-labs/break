@@ -10,13 +10,13 @@
   which keeps its meaning: true when the tool or its stand-in ran (#147).
 - **`hunt` names an outcome your agent reported that was counted as no failure.** An agent that
   catches its errors and ends the run as `failed` was counted as having done fine unless
-  `[fails] outcomes` listed the word, and nothing said so. A row now gives the word, how many runs
-  ended so and the line to set. It is there for `failed`, from an agent that ends every run so too,
-  and for a word that a change brought. Under `--json` it is `outcomes_counted_ok`, there only when
-  there is one. `init` has a row of its own for it, where it stood at the end of a long one (#148).
-  A hunt that is stopped partway has the row too, for the runs it holds. One that found nothing says it in
-  its first line where the word is `failed`: `no condition failed more than the control in 80 runs, with
-  80 that ended "failed" not counted as failures`.
+  `[fails] outcomes` listed the word or another check failed the run, and nothing said so. A row now
+  gives the word, how many runs ended so and the line to set. It is there for `failed`, from an agent
+  that ends every run so too, and for a word that a change brought. Under `--json` it is
+  `outcomes_counted_ok`, there only when there is one. `init` has a row of its own for it, where it
+  stood at the end of a long one (#148). A hunt that is stopped partway has the row too, for the runs it
+  holds. One that found nothing says it in its first line where the word is `failed`: `no condition
+  failed more than the control in 80 runs, with 80 that ended "failed" not counted as failures`.
 - **`rate` says so of runs your agent ended as `failed`,** where it said `failed in 0 of 200 runs: at
   most 1.9%` of an agent that ended 24 of them so. The first line now says `with 24 that ended "failed"
   not counted as failures` before the number, and an `outcomes` row has the line to set. The number and
@@ -24,11 +24,12 @@
   a `Rate`. A rate made by 0.3.9 or before says it when it is shown again (#152).
 - **`doctor --run` calls no agent ready that crashed on its own first case.** It said `ready`, exit 0,
   and named `hunt` next. It is `not ready`, exit 4, with what the agent raised as `replay` shows it, and
-  names itself to run again. An agent that fails that case in another way is ready, and the first line now
-  says that it failed. A run ended as `failed` that nothing counts has the `outcomes` row, and one that
-  could not be counted says why. Under `--json`, every `not ready` document has `run`, null where no run
-  was made, and `error` is in it for a crash. From Python, `run_once` hands back `error` and `reported`
-  on its row (#153).
+  names itself to run again. `--json` still has all it says of the agent. An agent that fails that case
+  in another way is ready, and the first line now says that it failed. A run ended as `failed` that
+  nothing counts has the `outcomes` row, and one that could not be counted says why. Under `--json`,
+  every `not ready` document has `run`, null where no run was made or the run met a tool that
+  `break.toml` does not list, and `error` is in it for a crash. From Python, `run_once` hands back
+  `error` and `reported` on its row (#153).
 - **`replay` of a crash shows what the agent raised,** with the message and the file and line of your
   own code, and `error` under `--json` holds the same line, where it was null. An error's message can
   hold what the agent read, so it is shown and written to no file (#149).
@@ -61,7 +62,12 @@
   word, `nothing found`, and exit code 0 are what they were (#156).
 - **`confirm` names its two numbers** `rate` and `difference`, as `findings` does, where one column
   headed `numbers` held both. A candidate too small to tell shows its rate beside the repeats that would
-  decide, where it had only the repeats. `recheck` heads its shares before and now `rate`.
+  decide, where it had only the repeats. One with nothing to compare shows `no rate` and `not measured`,
+  where it had `no numbers`. `recheck` heads its shares before and now `rate`.
+- **An error whose own text cannot be read no longer ends `doctor` or `hunt`.** One raised as the agent,
+  a stand-in or a strategy loads, or by a check of your own, that exits or raises as its text is read
+  ended the command with that exit code and nothing printed, or as an unexpected failure. It is named by
+  its type, and the command answers as it does for any other.
 
 ## 0.3.9 (2026-12-27)
 

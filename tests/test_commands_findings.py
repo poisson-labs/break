@@ -25,6 +25,7 @@ import contextlib
 import dataclasses
 import re
 import shlex
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -131,6 +132,18 @@ def test_a_finding_file_that_cannot_be_read_refuses_findings_in_one_line(tmp_pat
     confirmed(proj)
     (proj.hunt("desk-1") / "findings" / "2.toml").write_text("this is = = not toml\n", encoding="utf-8")
     refused_once(cli(proj, "findings"), CODES["refused"])
+
+
+def test_a_finding_with_no_difference_in_its_file_is_not_said_to_make_none(two: Project, tmp_path: Path) -> None:
+    """A finding file may leave its difference out."""
+    proj = Project(folder=tmp_path / "project", home=two.home, runs_log=tmp_path / "runs.jsonl", env=dict(two.env))
+    shutil.copytree(two.folder, proj.folder)
+    path = proj.hunt("desk-1") / "findings" / "1.toml"
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    path.write_text("".join(one for one in lines if not one.startswith(("difference =", "lo =", "hi ="))), encoding="utf-8")
+    listed, one = cli(proj, "findings"), cli(proj, "findings", "1")
+    assert re.search(r"^  1  tool:\S+ +\d\.\d{3}  not measured$", strip(listed.out), re.M), listed
+    assert re.search(r"^  difference +not measured$", strip(one.out), re.M), one
 
 
 def test_findings_with_none_says_ok_and_exits_0(tmp_path: Path) -> None:

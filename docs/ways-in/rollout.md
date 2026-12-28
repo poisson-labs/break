@@ -31,7 +31,7 @@ agent that draws random numbers should draw them from it, so that a run can be r
 
 | Field | What Break reads |
 |---|---|
-| `outcome` | your agent's own word for how the run ended. List the words that mean failure in `[fails] outcomes`; until a word is listed, a run that ends with it counts as no failure |
+| `outcome` | your agent's own word for how the run ended. List the words that mean failure in `[fails] outcomes`; until a word is listed, it fails no run by itself |
 | `meta` | optional facts: `reply` (what the agent answered), `tokens_in` and `tokens_out` (for prices and caps), and `ended = "limit"` when the agent stopped at its own step limit |
 
 With prices in `[limits]`, hand back both token counts as numbers: a hunt whose agent gives none

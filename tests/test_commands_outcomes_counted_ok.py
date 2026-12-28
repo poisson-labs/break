@@ -259,8 +259,17 @@ def init(tmp_path: Path, *words: str) -> Ran:
 def test_init_has_a_row_for_it_while_no_outcome_is_listed(tmp_path: Path) -> None:
     lines = detail(result_of(init(tmp_path), "wrote"))
     assert lines[0].startswith("  fails on ") and lines[0].endswith("wrong; no check of your own"), lines
-    assert lines[1] == ('  outcomes    none is listed, so a run your agent ends as "failed" counts as no failure; list each '
-                        'that is one, as in outcomes = ["failed"], under [fails] in break.toml')
+    assert lines[1] == ('  outcomes    none is listed, so the word "failed" from your agent fails no run by itself; list each '
+                        'word that means a failure, as in outcomes = ["failed"], under [fails] in break.toml')
+
+
+def test_another_check_still_fails_a_run_that_ends_with_an_unlisted_word(tmp_path: Path) -> None:
+    """Which is why no page says that such a run passes."""
+    proj = desk(tmp_path, (["failed"], "failed"))
+    text = (proj.folder / "desk.py").read_text(encoding="utf-8")
+    (proj.folder / "desk.py").write_text(text.replace('{"reply": "done"}', '{"reply": "done", "ended": "limit"}'), encoding="utf-8")
+    document = json_document(cli(proj, "doctor", "--run", "--yes", "--json"))
+    assert document["run"] == {"case": "k1", "outcome": "failed", "kind": "ran_out"} and "outcomes_counted_ok" not in document
 
 
 def test_init_has_no_such_row_once_one_is(tmp_path: Path) -> None:

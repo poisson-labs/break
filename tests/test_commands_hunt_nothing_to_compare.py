@@ -3,7 +3,8 @@
 - Where every case fails every run with nothing changed there is none to search. The first line says how many of those runs
   failed and that there was nothing to compare, with what they cost where there are prices, and `next:` is
   `poisson-break doctor --run`, which says what the agent does on its first case. The same hunt shown again says it again.
-- The same where some cases fail so and nothing can be changed in the others.
+- The same where some cases fail so and nothing can be changed in the others. Where those ended "failed", and the settings do
+  not list the word, the line says of how many runs.
 - A hunt that searched opens as it did, with cases set aside or without, and so does one that had something to search and
   whose strategy proposed nothing, and one of a sound agent with nothing to change.
 - The verdict word, the exit code and the rest of the document are what they were.
@@ -44,7 +45,7 @@ def desk(cfg, seed):
     if cfg.get("does") != "calls nothing":
         with contextlib.suppress(Exception):  # it answers without the order
             look_up(cfg["id"])
-    ended = "unresolved" if cfg.get("does") == "gives up" else "done"
+    ended = "unresolved" if cfg.get("does") == "gives up" else cfg.get("ends", "done")
     return Episode(outcome=ended, t=0.0, horizon=1.0, meta={"reply": "done", "tokens_in": 1000, "tokens_out": 0})
 
 
@@ -119,6 +120,15 @@ def test_some_cases_fail_so_and_nothing_can_be_changed_in_the_others(tmp_path: P
     assert opened(desk(tmp_path, ["crashes", "gives up", "calls nothing"])) == (
         "nothing found  the agent failed 4 of 6 runs with nothing changed, and no other case had anything to change, so there "
         "was nothing to compare", AGAIN)
+
+
+def test_the_others_ended_failed_and_were_not_counted(tmp_path: Path) -> None:
+    """One crash does not hide it: both are said."""
+    proj = desk(tmp_path, ["crashes", *[{"does": "calls nothing", "ends": "failed"}] * 5])
+    assert opened(proj) == (
+        'nothing found  the agent failed 2 of 12 runs with nothing changed, with 10 that ended "failed" not counted as failures, and '
+        "no other case had anything to change, so there was nothing to compare", AGAIN)
+    assert json_document(hunt(proj, "--hunt", "desk-1", "--json"))["outcomes_counted_ok"] == [{"outcome": "failed", "runs": 10}]
 
 
 @pytest.mark.parametrize(("does", "settings"), [

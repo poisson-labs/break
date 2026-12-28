@@ -75,7 +75,7 @@ from typing import Any
 
 from poisson_break import changes as _catalogue
 from poisson_break.apply import Session, ToolRefused, _is_async
-from poisson_break.changes import Change, Condition, InstrumentError, NeedsAdapter
+from poisson_break.changes import Change, Condition, InstrumentError, NeedsAdapter, _text_outside
 from poisson_break.changes import name as _name_of
 from poisson_break.interfaces import STRATEGY_INTERFACE_VERSION, Capabilities, Strategy
 from poisson_break.records import Selection, plain_file
@@ -154,7 +154,7 @@ def _shown(value: object) -> str:
 
 
 def _one_line(wrong: BaseException) -> str:
-    text = " ".join(str(wrong).split())
+    text = _text_outside(wrong)
     return f"{type(wrong).__name__}: {text}" if text else type(wrong).__name__
 
 
