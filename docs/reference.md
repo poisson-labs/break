@@ -246,6 +246,17 @@ kind, the first of these that applies, each computed from what the agent did:
 | a signal's word | a signal that `also` promotes counted something |
 | `own:<word>` | your own check returned a failure kind |
 
+**An outcome that no list names.** A run the agent ends as `failed`, or as any other word of its own,
+is `ok` until `outcomes` lists the word. So `hunt` prints an `outcomes` row for a word that may be a
+failure, with how many of the hunt's runs ended so and the line to set under `[fails]`, and `init`
+says it while no outcome is listed. A word is named when a change brought it: a run under a change
+ended so, and no run of the same case without a change did. `failed` is named wherever a run ended
+so. A word that every run without a change ended in is never named. The row does not say that the
+word is a failure: an agent that hands a request over when a tool is down may be doing as it should.
+It misses a word that the agent also ends the same case with when nothing is wrong. The screen names
+the three most common, and `--json` has them all in `outcomes_counted_ok`, each with its `outcome`
+and its `runs`; with none to name the key is not there.
+
 **When a call was sent.** Break counts a call as sent when it reaches the wrapped tool. Two calls
 that overlap, from two threads say, are told apart from one sent again after the loss. An agent
 that asks for two equal writes in one turn and then makes them one after the other does send the
@@ -510,7 +521,8 @@ and as TOML where it does not (`--folder '"--odd name"'`, `--outcomes '["a, b"]'
 own are written as the file writes them. Flags are written whole. `--outcomes none` and
 `--own-check none` mean no outcome counts as a failure and there is no check of your own, as when
 the flag is left out; an outcome your agent reports as the word itself is written
-`--outcomes '["none"]'`.
+`--outcomes '["none"]'`. `outcomes_line(["failed"])` gives the line of the file that lists them,
+`outcomes = ["failed"]`.
 
 ### The plan a hunt shows before it spends
 
@@ -739,6 +751,7 @@ these. Each refusal is a `HuntError` of one line:
 | `h.tools` | each tool's line by the tool's name, as `allowed` takes it for `tools` |
 | `h.rows(arm)` | the stored rows of one arm, by its word |
 | `h.none_counted(arm)` | whether the arm holds runs and none of them was counted |
+| `h.outcomes_counted_ok()` | each outcome the agent reported that may be a failure and is counted as none, with how many of the hunt's runs ended so, the most first |
 | `h.budget().no_token_count` | how many stored runs gave no token count and are priced by an estimate |
 | `check_loads(settings, capabilities)` | nothing, or the refusal of a check of your own or a stand-in that a run could not use |
 | `check_changes(settings, capabilities)` | nothing, or the refusal of settings that let a hunt change nothing |

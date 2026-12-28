@@ -88,6 +88,7 @@ import sys
 import threading
 import time
 import tomllib
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -732,6 +733,35 @@ class Hunt:
         counted. It runs nothing and writes nothing."""
         rows = self.rows(arm)
         return bool(rows) and all(row.outcome == _NOT_COUNTED for row in rows)
+
+    def outcomes_counted_ok(self) -> tuple[tuple[str, int], ...]:
+        """Each outcome the agent reported that may be a failure and was counted as none, with how
+        many of the hunt's runs ended so, the most first: over the control, search and shrink
+        stages, where ``[fails] outcomes`` does not list it.
+
+        ``failed`` is one wherever a run ended so. Any other outcome is one where a change
+        brought it: a run under a change ended so, and no run of its case without a change did.
+        An outcome that every counted run without a change ended in is never one: a healthy agent
+        has such an outcome. It runs nothing and writes nothing."""
+        if not self.store.is_dir():
+            return ()
+        with _store(f'the store of the hunt "{self.name}" could not be read'):
+            store = Store(self.store)
+        rows = [row for arm in _BUDGETED for row in _rows_of(self, store, f"{self.name}-{arm}")
+                if row.outcome is not None]
+        plain = [row for row in rows if not row.condition.changes]
+        usual = {row.reported for row in plain}
+        by_case: dict[str, set[str | None]] = {}
+        for row in plain:
+            by_case.setdefault(row.case, set()).add(row.reported)
+        fine = [row for row in rows if row.outcome == "ok" and row.reported is not None]
+        named = {row.reported for row in fine
+                 if row.reported == "failed" or row.reported not in by_case.get(row.case, usual)}
+        if len(usual) == 1:
+            named -= usual
+        counts = Counter(row.reported for row in fine if row.reported in named)
+        return tuple(sorted(((str(word), runs) for word, runs in counts.items()),
+                            key=lambda one: (-one[1], one[0])))
 
 
 def _fails_table(settings: Settings) -> Mapping[str, Any]:
@@ -1399,6 +1429,8 @@ class _Kept:
     tokens: tuple[float | None, float | None]
     came_back: bool
     calls: tuple[records.Call, ...]
+    reported: str | None
+    """The outcome the target reported, or ``None`` where it reported none."""
 
     def row(self, condition: Condition) -> RunRow:
         return RunRow(condition=condition, case=self.case, seed=self.seed,
@@ -1455,6 +1487,7 @@ def _kept_rows(store: Store, run_id: str) -> list[_Kept]:
                 tokens=(_number(spent.get("tokens_in")), _number(spent.get("tokens_out"))),
                 came_back=came_back is True,
                 calls=record.calls,
+                reported=record.target_outcome,
             ))
     return kept
 
@@ -1805,7 +1838,8 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
     return _Ran(record=row, kept=_Kept(
         key=key, condition=cell.condition, case=cell.case, seed=seed, outcome=verdict.outcome,
         kind=verdict.kind,
-        seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls),
+        seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls,
+        reported=record.target_outcome),
         why_not=None if verdict.outcome is not None else verdict.shown or row.error)
 
 

@@ -75,6 +75,7 @@ from poisson_break.settings import (
     equivalent_init_command,
     install_command,
     load,
+    outcomes_line,
     plan_confirm,
     plan_hunt,
     read_cases,
@@ -106,6 +107,8 @@ _LOOKS_OWN = ("--plain", "--debug")
 #: The one placeholder a printed command may hold, where only the user knows the value.
 _ENTRY_PLACEHOLDER = "MODULE:NAME"
 _DEFAULT_KIND = "rollout"
+#: How many of the outcomes counted as no failure `hunt` names on the screen; --json has them all.
+_OUTCOMES_SHOWN = 3
 _STARTER_CASES = (
     {"id": "order-status", "input": "Where is my order 4821?"},
     {"id": "refund", "input": "I want a refund for order 4821, it arrived broken."},
@@ -1443,6 +1446,33 @@ def _tried(ran_on: Mapping[Condition, set[str]]) -> str:
     return f"{tried}, {', '.join(parts[:-1])} and {parts[-1]}"
 
 
+def _counted_ok(settings: Settings, named: Sequence[tuple[str, int]], runs: int) -> look.Row:
+    """The outcomes the agent reported that were counted as no failure and may be one, the most
+    common first, and the line that lists them."""
+    shown = named[:_OUTCOMES_SHOWN]
+    (first, count), *others = shown
+    more = len(named) - len(shown)
+    words = [f'{look.fmt_count(count)} of {_n(runs, "run")} ended "{first}"']
+    words += [f'{look.fmt_count(times)} "{word}"' for word, times in others]
+    if more:
+        words.append(f"others in {_n(more, 'more way')}")
+    ended = words[0] if len(words) == 1 else ", ".join(words[:-1]) + f" and {words[-1]}"
+    listed = settings.fails.outcomes
+    if all(word in listed for word, _ in named):
+        # the hunt was taken up after its runs were made and the line was set
+        them = "it" if len(named) == 1 else "them"
+        return look.Row("outcomes",
+                        f"{ended}, counted as no failure when they were made; {SETTINGS_FILE} "
+                        f"lists {them} now, so a new hunt counts {them}")
+    line = outcomes_line(dict.fromkeys([*listed, *(word for word, _ in shown)]))
+    if len(named) == 1:
+        said = f"which is counted as no failure; if it is one, set {line} under [fails]"
+    else:
+        said = ("which are counted as no failure; list each of them that is one, as in "
+                f"{line} under [fails]")
+    return look.Row("outcomes", f"{ended}, {said} in {SETTINGS_FILE} and hunt again")
+
+
 def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen: Any,
                  found: Sequence[Condition], left_out: Sequence[Condition],
                  search_rows: Sequence[Any], shrink_rows: Sequence[Any]) -> look.Result:
@@ -1473,6 +1503,9 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     if not found:
         detail.append(cover_line)
     detail += [look.Row("control", control_text), look.Row("search", search_text)]
+    counted_ok = hunt.outcomes_counted_ok()
+    if counted_ok:
+        detail.append(_counted_ok(settings, counted_ok, spent.runs_spent))
     if found:
         table = []
         for number, condition in enumerate(found, start=1):
@@ -1523,6 +1556,8 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     }
     if spent.no_token_count:
         data["no_token_count"] = spent.no_token_count
+    if counted_ok:
+        data["outcomes_counted_ok"] = [{"outcome": word, "runs": runs} for word, runs in counted_ok]
     if found:
         return look.Result("found", f"{_n(len(found), 'candidate')} in "
                                     f"{_n(spent.runs_spent, 'run')}{money}",
@@ -3091,10 +3126,15 @@ def _chosen(settings: Settings) -> tuple[look.Row | look.Line, ...]:
     """What ``init`` did not ask, as the file now says it: what fails a run, what Break may
     change, how far a hunt may go and what it costs; then where to change any of it."""
     fails = settings.fails
-    own = []
-    own.append(f"the outcomes {', '.join(fails.outcomes)}" if fails.outcomes
-               else "no outcome your agent reports")
-    own.append(f"your check {fails.own}" if fails.own else "no check of your own")
+    own = [f"your check {fails.own}" if fails.own else "no check of your own"]
+    unlisted: list[look.Row] = []
+    if fails.outcomes:
+        own.insert(0, f"the outcomes {', '.join(fails.outcomes)}")
+    else:
+        unlisted.append(look.Row(
+            "outcomes", 'none is listed, so a run your agent ends as "failed" counts as no '
+                        f"failure; list each that is one, as in {outcomes_line(['failed'])}, "
+                        f"under [fails] in {SETTINGS_FILE}"))
     limits = settings.limits
     if limits.input_per_million is not None and limits.output_per_million is not None:
         prices = (f"{look.fmt_dollars(limits.input_per_million)} a million tokens in, "
@@ -3105,6 +3145,7 @@ def _chosen(settings: Settings) -> tuple[look.Row | look.Line, ...]:
         prices = "none, so no dollars are shown"
     return (
         look.Row("fails on", ", ".join(fails.checks) + "; " + ", and ".join(own)),
+        *unlisted,
         look.Row("may change", _may_change(settings)),
         look.Row("runs", f"at most {look.fmt_count(settings.search.runs)} a hunt, over at most "
                          f"{_hours(limits.hours)}"),

@@ -8,6 +8,12 @@
   "real tool ran" said `yes` where only the stand-in had run, so a refund that nobody sent read as
   sent. It says `no, its stand-in did`. Under `--json` each call has `stand_in_ran` beside `real_ran`,
   which keeps its meaning: true when the tool or its stand-in ran (#147).
+- **`hunt` names an outcome your agent reported that was counted as no failure.** An agent that
+  catches its errors and ends the run as `failed` was counted as having done fine unless
+  `[fails] outcomes` listed the word, and nothing said so. A row now gives the word, how many runs
+  ended so and the line to set. It is there for `failed`, and for a word that a change brought. Under
+  `--json` it is `outcomes_counted_ok`, there only when there is one. `init` has a row of its own for
+  it, where it stood at the end of a long one (#148).
 
 ## 0.3.9 (2026-12-27)
 

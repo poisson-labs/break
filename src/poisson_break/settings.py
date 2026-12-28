@@ -96,6 +96,7 @@ __all__ = [
     "INIT_FLAGS",
     "settings_from_init_args",
     "equivalent_init_command",
+    "outcomes_line",
     "install_command",
     "way_in_installed",
     "HuntPlan",
@@ -545,6 +546,12 @@ def _plain_value(value: object) -> str:
 
 def _array(items: Iterable[str]) -> str:
     return "[" + ", ".join(items) + "]"
+
+
+def outcomes_line(outcomes: Iterable[str]) -> str:
+    """The line of ``[fails]`` that lists these outcomes as failures, as the settings file has
+    it."""
+    return f"outcomes = {_array(_quoted(word) for word in outcomes)}"
 
 
 def _line_text(name: str, value: str) -> str:
