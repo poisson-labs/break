@@ -11,7 +11,7 @@ The commands, the settings file, how runs are stored, and the library under the 
 | `hunt` | the control stage, the search and the shrink stage; writes the candidates, best first | yes | `found`, `nothing found`, `stopped` |
 | `confirm` | the confirm stage against one shared control on fresh runs, Trace's test for each candidate, the findings written and their reference runs; `--repeats N` asks again about what was too small to tell | yes | `confirmed`, `nothing confirmed`, `stopped` |
 | `findings` | lists the latest hunt's findings, and each case that failed in the control under its own heading; `findings 2` shows one finding whole | nothing | `ok` |
-| `replay` | runs one finding once, on the case that failed most under it, and shows each call with the change applied to it; `--case ID` picks another | one run | `failed`, `did not fail`, `stopped` |
+| `replay` | runs one finding once, on the case that failed most under it, and shows each call with the change applied to it, and what the agent raised where it crashed; `--case ID` picks another | one run | `failed`, `did not fail`, `stopped` |
 | `recheck` | runs every finding on the agent as it is now, over the cases and repeats of its reference run, and reads Trace's answer; `--old MODULE:NAME` runs the old agent beside it; `--check` exits 4 when a finding fails more, `--strict` adds too small to tell | yes | `rechecked`, `stopped` |
 | `rate` | measures how often the agent fails under a mix of conditions: finishes the rate made last if it was stopped, shows its result if it ended, and makes the first where there is none; `--again` makes a new one, `--hunt NAME` finishes or shows another | yes, for runs it has left to make | `measured`, `no rate`, `stopped` |
 | `catalog` | lists every change Break knows, the ones that need an adapter marked; `--labels` adds the labels a change carries from two published lists, where it has one | nothing | `ok` |
@@ -1035,8 +1035,13 @@ runs whatever is missing of them after a stop.
 the finding's cases with the most failed runs in its confirm arm, on the seed of that case's
 first failed run, so an agent that decides by its seed fails the same way; `case=` picks another
 case, on the seed of its first run. It hands back the outcome, the kind and every call in order
-with the change applied to it, and, for a run that was not counted, the run's one line of error in full
-(`Replayed.error`). The command says of each call whether the real tool ran: `yes`, `no`, or `no, its
+with the change applied to it, and one line of error (`Replayed.error`): for a run that was not
+counted, the run's own in full, and for one that crashed, the error's type, its message, and the file
+and line it came from, `KeyError: 'status' (agent.py:31)`. The line is the last one the error came
+through in your own code: not Break's, not the standard library's, not an installed package's unless
+your agent is one. It is `None` for any other run, and it is the command's `error` row and its `error`
+under `--json`. An error's message can hold what the agent read, so Break writes it to no file. The
+command says of each call whether the real tool ran: `yes`, `no`, or `no, its
 stand-in did` for a tool with a `stand_in`, which is never called itself. Under `--json` each of the
 `calls` has `real_ran`, true when the tool or its stand-in ran, and `stand_in_ran`, true when it was the
 stand-in.

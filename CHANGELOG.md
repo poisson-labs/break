@@ -14,6 +14,9 @@
   ended so and the line to set. It is there for `failed`, and for a word that a change brought. Under
   `--json` it is `outcomes_counted_ok`, there only when there is one. `init` has a row of its own for
   it, where it stood at the end of a long one (#148).
+- **`replay` of a crash shows what the agent raised,** with the message and the file and line of your
+  own code, and `error` under `--json` holds the same line, where it was null. An error's message can
+  hold what the agent read, so it is shown and written to no file (#149).
 
 ## 0.3.9 (2026-12-27)
 

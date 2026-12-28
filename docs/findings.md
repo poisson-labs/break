@@ -137,7 +137,9 @@ failed  finding 1 on case status-4821, seed 56661626: failed
 
 `replay` runs the finding once more and stores nothing. It picks the case that failed most
 under the finding, on the seed of that case's first failed run, and lists every tool call the
-agent made with the change that landed on it. `--case ID` picks another of the finding's cases.
+agent made with the change that landed on it. Where the agent crashed, an `error` row gives what it
+raised, with the file and line of your own code; that is shown here and written to no file. `--case ID`
+picks another of the finding's cases.
 
 ## The file
 

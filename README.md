@@ -155,7 +155,8 @@ you whether a change really changed how often the agent fails, and its own comma
 A stored run is Break's record of the run: the case by its id, the change, the outcome and the
 kind of failure, and each tool call with whether the tool, or its stand-in, ran. It holds none of
 the agent's prompt, reply or tool results. `replay` is how you see what the agent did: it runs a finding
-once more, stores nothing, and shows each tool call with the change on it.
+once more, stores nothing, and shows each tool call with the change on it and, where the agent
+crashed, the error and the line of your code it came from.
 
 ## On your own agent
 

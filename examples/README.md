@@ -242,6 +242,7 @@ nothing; the desk reads it as an order record and falls over. The replay shows t
 failed  finding 1 on case status-4821, seed 56661626: crashed
      tool          call  change                          real tool ran
   1  lookup_order  1     tool:lookup_order#1=error_page  no
+  error  IndexError: list index out of range (shop_agent.py:46)
 ```
 
 [Adding a fault](https://github.com/poisson-labs/break/blob/main/docs/extending/fault.md) explains how a fault is written.

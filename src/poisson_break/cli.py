@@ -2039,10 +2039,12 @@ def _replay(call: _Call) -> int:
     sentence = f"finding {done.finding} on case {done.case}, seed {done.seed}"
     if done.kind:
         sentence += f": {done.kind}"
+    detail: list[look.Row | look.Table] = [
+        look.Table(("", "tool", "call", "change", "real tool ran"), rows)]
+    if done.error is not None:
+        detail.append(look.Row("error", done.error))
     look.show(look.Result("failed" if done.outcome == "failed" else "did not fail", sentence,
-                          detail=(look.Table(("", "tool", "call", "change", "real tool ran"),
-                                             rows),),
-                          schema=_schema("replay"), data=data))
+                          detail=tuple(detail), schema=_schema("replay"), data=data))
     return EXIT_DONE
 
 
