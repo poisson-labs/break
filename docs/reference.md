@@ -1072,8 +1072,9 @@ the finding's cases with the most failed runs in its confirm arm, on the seed of
 first failed run, so an agent that decides by its seed fails the same way; `case=` picks another
 case, on the seed of its first run. Where the hunt's folder holds none of the arm's runs, as a fresh
 clone of `hunt.json` and `findings/` does not, it takes the first case Trace flagged, on the seed of that
-case's first run in the arm, which it works out from `hunt.json`; the command says so in a note, and
-refuses where a case of the finding is no longer in the case file. It hands back the outcome, the kind and every call in order
+case's first run in the arm, which it works out from `hunt.json`. The command says so in a note, counts as
+a failure all that `recheck --fixed` does, and refuses where a case of the finding is no longer in the case
+file. It hands back the outcome, the kind and every call in order
 with the change applied to it, and one line of error (`Replayed.error`): for a run that was not
 counted, the run's own in full, and for one that crashed, the error's type, its message, and the file
 and line it came from, `KeyError: 'status' (agent.py:31)`. The line is the last one the error came
