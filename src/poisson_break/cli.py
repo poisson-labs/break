@@ -1816,6 +1816,10 @@ def _more(runs: int) -> str:
     return f"{look.fmt_count(runs)} more {'run' if runs == 1 else 'runs'}"
 
 
+#: The difference between two shares that nothing gave: no case had a counted run on both sides.
+_UNMEASURED = "not measured"
+
+
 def _two_shares(one: Any) -> tuple[str, str]:
     """A tested candidate's ``rate`` and ``difference``, under the names ``findings`` gives them:
     the share of its runs that failed, and how much more that is than the control's, with
@@ -1824,7 +1828,7 @@ def _two_shares(one: Any) -> tuple[str, str]:
     terminals."""
     if one.verdict == "too small to tell" and one.repeats_needed is not None:
         return _rate(one.rate), f"{_n(one.repeats_needed, 'repeat')} would decide"
-    difference = ("no difference" if one.difference is None
+    difference = (_UNMEASURED if one.difference is None
                   else look.fmt_rate(one.difference, signed=True))
     if one.difference is not None and one.lo is not None and one.hi is not None:
         difference += (f" ({look.fmt_rate(one.lo, signed=True)} to "
@@ -1985,7 +1989,7 @@ def _control_failures(
 
 def _listing(call: _Call, settings: Settings, hunt: Any, found: Sequence[Any]) -> look.Result:
     rows = tuple((str(finding.number), finding.condition, _rate(finding.rate),
-                  "no difference" if finding.difference is None
+                  _UNMEASURED if finding.difference is None
                   else look.fmt_rate(finding.difference, signed=True)) for finding in found)
     detail: list[look.Row | look.Line | look.Table] = []
     if rows:
@@ -2013,7 +2017,7 @@ def _one_finding(call: _Call, hunt: Any, finding: Any) -> look.Result:
     detail = (
         look.Row("fails", f"{_rate(finding.rate)} under it, {_rate(finding.control_rate)} under "
                           "the control"),
-        look.Row("difference", ("no difference" if finding.difference is None
+        look.Row("difference", (_UNMEASURED if finding.difference is None
                                 else look.fmt_rate(finding.difference, signed=True)) + span),
         look.Row("p", (f"{'none' if finding.p is None else look.fmt_p(finding.p)}, adjusted "
                        f"{'none' if finding.adjusted_p is None else look.fmt_p(finding.adjusted_p)}"
@@ -3291,9 +3295,9 @@ def _chosen(settings: Settings) -> tuple[look.Row | look.Line, ...]:
         own.insert(0, f"the outcomes {', '.join(fails.outcomes)}")
     else:
         unlisted.append(look.Row(
-            "outcomes", 'none is listed, so a run your agent ends as "failed" counts as no '
-                        f"failure; list each that is one, as in {outcomes_line(['failed'])}, "
-                        f"under [fails] in {SETTINGS_FILE}"))
+            "outcomes", 'none is listed, so the word "failed" from your agent fails no run by '
+                        "itself; list each word that means a failure, as in "
+                        f"{outcomes_line(['failed'])}, under [fails] in {SETTINGS_FILE}"))
     limits = settings.limits
     if limits.input_per_million is not None and limits.output_per_million is not None:
         prices = (f"{look.fmt_dollars(limits.input_per_million)} a million tokens in, "

@@ -246,20 +246,20 @@ kind, the first of these that applies, each computed from what the agent did:
 | a signal's word | a signal that `also` promotes counted something |
 | `own:<word>` | your own check returned a failure kind |
 
-**An outcome that no list names.** A run the agent ends as `failed`, or as any other word of its own,
-is `ok` until `outcomes` lists the word. So `hunt` prints an `outcomes` row for a word that may be a
-failure, with how many of the hunt's runs ended so and the line to set under `[fails]`, and `init`
-says it while no outcome is listed. A word is named when a change brought it: a run under a change
-ended so, and no run of the same case without a change did. `failed` is named wherever a run ended
-so, by an agent that ends every run so too. Any other word that every run without a change ended in
-is never named. The row does not say that the word is a failure: an agent that hands a request over
-when a tool is down may be doing as it should. It misses a word that the agent also ends the same
-case with when nothing is wrong. The screen names the three most common, and `--json` has them all in
-`outcomes_counted_ok`, each with its `outcome` and its `runs`; with none to name the key is not there.
-The first line of a hunt that found nothing says how many runs ended as `failed`. A hunt stopped
-partway has the row and the key too, for the runs it holds. `rate` has them for `failed` alone, since
-it has no control to tell another word by, and its first line says how many runs ended so before it
-gives its number. A stopped rate, which gives no number, has neither.
+**An outcome that no list names.** `failed`, or any other word the agent ends a run as, fails no run by
+itself until `outcomes` lists the word. Another check can still fail that run, `ran_out` for one. So
+`hunt` prints an `outcomes` row for a word that may be a failure, with how many of the hunt's runs ended
+so and the line to set under `[fails]`, and `init` says it while no outcome is listed. A word is named
+when a change brought it: a run under a change ended so, and no run of the same case without a change
+did. `failed` is named wherever a run ended so, by an agent that ends every run so too. Any other word
+that every run without a change ended in is never named. The row does not say that the word is a
+failure: an agent that hands a request over when a tool is down may be doing as it should. It misses a
+word that the agent also ends the same case with when nothing is wrong. The screen names the three most
+common, and `--json` has them all in `outcomes_counted_ok`, each with its `outcome` and its `runs`; with
+none to name the key is not there. The first line of a hunt that found nothing says how many runs ended
+as `failed`. A hunt stopped partway has the row and the key too, for the runs it holds. `rate` has them
+for `failed` alone, since it has no control to tell another word by, and its first line says how many
+runs ended so before it gives its number. A stopped rate, which gives no number, has neither.
 
 `confirm` has them for `failed` alone, over the runs of the stage's control and its candidates, and
 says it in its first line. `doctor --run` and `replay` have them where their one run ended as `failed`,
@@ -1080,8 +1080,8 @@ The command says of each call whether the real tool ran: `yes`, `no`, or `no, it
 stand-in did` for a tool with a `stand_in`, which is never called itself. Under `--json` each of the
 `calls` has `real_ran`, true when the tool or its stand-in ran, and `stand_in_ran`, true when it was the
 stand-in. `Replayed.reported` is the outcome your agent itself reported. Where it is `failed` and the
-settings do not list that word, the run did not fail by them, and the first line, an `outcomes` row and
-`outcomes_counted_ok` under `--json` say so.
+settings do not list that word, it does not fail the run. Where no other check does, the first line, an
+`outcomes` row and `outcomes_counted_ok` under `--json` say so.
 
 **Recheck.** After the agent is changed, open the hunt again on it and call `recheck`. Each
 finding's condition is run over the cases and repeats of its reference arm, in the arm
@@ -1250,7 +1250,8 @@ fewer than five passes, one end alone is printed and no percentage. How often th
 end holds the true rate depends on that rate and on `draws`: at least 92.8%, at the worst true rate,
 for every size we checked from 50 to 10,000.
 
-**A run the agent ended as `failed`** is a pass while `[fails] outcomes` does not list the word. The
+**A run the agent ended as `failed`** is a pass while `[fails] outcomes` does not list the word, unless
+another check fails it. The
 number and its range stay those of the failures the settings count, and the line says before them
 how many such runs are not counted as failures, as in
 `failed in 0 of 200 runs, with 24 that ended "failed" not counted as failures: at most 1.9%`. The

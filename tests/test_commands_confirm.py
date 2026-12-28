@@ -190,14 +190,41 @@ def test_too_small_to_tell_carries_trace_s_repeats_that_would_decide(mixed: tupl
     assert numbers_of(result_of(ran, "confirmed"), t) == f"{written_rate(t.rate)}  {t.repeats_needed} repeats would decide"
 
 
-def test_a_candidate_trace_had_nothing_to_compare_for_says_so_under_both_headings() -> None:
-    """No stage that runs reaches it: an arm with no counted run stops the stage first."""
-    from types import SimpleNamespace
+HALVES = '''
+import os
 
-    from poisson_break.cli import _two_shares
+from poisson_prove import Episode
 
-    none = dict.fromkeys(("rate", "difference", "lo", "hi", "repeats_needed"))
-    assert _two_shares(SimpleNamespace(verdict="nothing to compare", **none)) == ("no rate", "no difference")
+
+def look_up(order):
+    return order
+
+
+def desk(cfg, seed):
+    """At the confirm stage it answers one half of the cases with nothing changed, and the other half under `error`."""
+    half, late = int(cfg["id"][1:]) > 3, "LATE" in os.environ
+    try:
+        look_up(cfg["id"])
+    except Exception as wrong:
+        if late and half != (wrong.kind == "error"):
+            return None
+        return Episode(outcome="unresolved", t=0.0, horizon=1.0, meta={"reply": "sorry"})
+    return None if late and half else Episode(outcome="done", t=0.0, horizon=1.0, meta={"reply": "done"})
+'''
+
+
+def test_a_candidate_with_nothing_to_compare_is_not_said_to_make_no_difference(tmp_path: Path) -> None:
+    """No case has a counted run on both sides, so nothing says whether the two shares differ."""
+    proj = project(tmp_path, cases(6), entry="halves:desk", confirm={"repeats": 1}, search={"cases_per_condition": 6},
+                   tools={"look_up": {"class": "read", "at": "halves:look_up"}})
+    (proj.folder / "halves.py").write_text(HALVES, encoding="utf-8")
+    assert cli(proj, "hunt", "--yes").exit == CODES["done"]
+    ran = cli(proj, "confirm", "--yes", LATE="1")
+    assert ran.exit == CODES["done"] and "no difference" not in ran.out, ran
+    (line,) = [one for one in result_of(ran, "nothing confirmed") if "nothing to compare" in one]
+    assert re.search(r"=error +not confirmed, nothing to compare  no rate +not measured", line), ran
+    held = json_document(cli(proj, "confirm", "--yes", "--json", LATE="1"))["candidates"]
+    assert [one["difference"] for one in held if one["note"] == "nothing to compare"] == [None]
 
 
 def test_a_candidate_that_failed_less_is_shown_with_its_note(mixed: tuple[Project, Any, Any]) -> None:

@@ -10,13 +10,13 @@
   which keeps its meaning: true when the tool or its stand-in ran (#147).
 - **`hunt` names an outcome your agent reported that was counted as no failure.** An agent that
   catches its errors and ends the run as `failed` was counted as having done fine unless
-  `[fails] outcomes` listed the word, and nothing said so. A row now gives the word, how many runs
-  ended so and the line to set. It is there for `failed`, from an agent that ends every run so too,
-  and for a word that a change brought. Under `--json` it is `outcomes_counted_ok`, there only when
-  there is one. `init` has a row of its own for it, where it stood at the end of a long one (#148).
-  A hunt that is stopped partway has the row too, for the runs it holds. One that found nothing says it in
-  its first line where the word is `failed`: `no condition failed more than the control in 80 runs, with
-  80 that ended "failed" not counted as failures`.
+  `[fails] outcomes` listed the word or another check failed the run, and nothing said so. A row now
+  gives the word, how many runs ended so and the line to set. It is there for `failed`, from an agent
+  that ends every run so too, and for a word that a change brought. Under `--json` it is
+  `outcomes_counted_ok`, there only when there is one. `init` has a row of its own for it, where it
+  stood at the end of a long one (#148). A hunt that is stopped partway has the row too, for the runs it
+  holds. One that found nothing says it in its first line where the word is `failed`: `no condition
+  failed more than the control in 80 runs, with 80 that ended "failed" not counted as failures`.
 - **`rate` says so of runs your agent ended as `failed`,** where it said `failed in 0 of 200 runs: at
   most 1.9%` of an agent that ended 24 of them so. The first line now says `with 24 that ended "failed"
   not counted as failures` before the number, and an `outcomes` row has the line to set. The number and
