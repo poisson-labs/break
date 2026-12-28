@@ -300,13 +300,15 @@ def test_the_other_findings_are_still_checked_and_can_be_red(both: Project) -> N
     assert verdicts(doc) == [UNCHECKED, BREAKS] and doc["sentence"] == "1 of 1 finding breaks the agent", doc
 
 
-def test_a_cap_met_in_an_excepted_finding_s_runs_stops_it(both: Project) -> None:
-    priced = '"hours" = 2\n"dollars" = 0.05\n"input_per_million" = 1.0\n"output_per_million" = 1.0'
+@pytest.mark.parametrize(("excepted", "dollars", "made"), [("1", 0.05, 50), ("2", 0.09, 90)], ids=["first", "last"])
+def test_a_cap_met_in_an_excepted_finding_s_runs_stops_it(both: Project, excepted: str, dollars: float, made: int) -> None:
+    """At $0.001 a run, 40 runs with no fault and 40 of each finding. The last one has no other after it to meet the cap."""
+    priced = f'"hours" = 2\n"dollars" = {dollars}\n"input_per_million" = 1.0\n"output_per_million" = 1.0'
     swap(both, "break.toml", '"hours" = 2', priced)
     put(both, "desk.py", _DESK.replace("meta={}", 'meta={"tokens_in": 500, "tokens_out": 500}'))
-    ran = cli(both, "recheck", "--yes", "--fixed", "--except", "1", "--json")
+    ran = cli(both, "recheck", "--yes", "--fixed", "--except", excepted, "--json")
     doc = json_document(ran)
-    assert ran.exit == CODES["stopped"] and doc["reason"] == "dollars" and 40 < len(both.runs()) < 80, ran
+    assert ran.exit == CODES["stopped"] and doc["reason"] == "dollars" and made - 10 < len(both.runs()) <= made, ran
 
 
 # ---------------------------------------------------------------------------

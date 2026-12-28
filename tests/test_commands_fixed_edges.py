@@ -321,9 +321,11 @@ def test_the_next_command_names_the_case_that_failed_most(clone: Project) -> Non
 
 
 def test_the_next_command_in_the_folder_that_hunted(tmp_path: Path) -> None:
-    """There `replay` takes the case that failed most when the finding was confirmed, here the last one."""
+    """There `replay` takes the case that failed most when the finding was confirmed, here the last one, and not the first
+    that Trace flagged."""
     made = hunted(tmp_path / "made", {"desk.py": agent({"lookup_order": {"4821": 5, "4822": 5, "4823": EVERY_RUN}}),
                                       "tools.py": tool_file("lookup_order")}, confirm={"repeats": 6})
+    flag(made, "c4821", "c4823")
     put(made, "desk.py", only("4823"))
     assert gate(made, exit="check")["next"] == ["poisson-break replay 1 --hunt desk-1"]
     put(made, "desk.py", only("4821"))
