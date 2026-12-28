@@ -18,6 +18,10 @@ hunt.
 - **It tried each condition a few times.** The search runs a condition on a few cases. A
   failure that shows up one time in fifty can pass through a hunt unseen.
 
+An agent that fails every case with nothing changed leaves no condition to try. The line then says
+`the agent failed 60 of 60 runs with nothing changed, so there was nothing to compare`, and names
+`poisson-break doctor --run`, which says what the agent does on its first case.
+
 ## A candidate
 
 A hunt ends with candidates. A candidate is a condition that failed more than the control in
@@ -53,7 +57,9 @@ that.
 `fails less` means the finding's condition now fails less often than it did in its reference
 run, by Trace's test. It does not mean the agent is fixed for conditions the finding does not
 name. `no significant difference` and `too small to tell` are not passes: the first saw no
-change it could stand behind, and the second did not have the runs to see one.
+change it could stand behind, and the second did not have the runs to see one. All four go by what
+your settings call a failure: where the agent now ends runs as `failed` and `[fails] outcomes` does
+not list the word, the first line says how many were not counted.
 
 A recheck against old runs also spans time. If your agent calls a hosted model, that model may
 have changed between the two sets of runs. Break prints the gap in days, and `recheck --old`

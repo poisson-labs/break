@@ -33,7 +33,7 @@ STOP = {"reason", "arm", "kept", "unclassed"}
 DOCUMENTS: dict[str, set[str]] = {
     "poisson_break.init-result/1": {"file", "kind", "entry", "cases_file", "tools", "install"},
     "poisson_break.doctor-result/1": {"settings", "target", "kind", "tools", "cases", "run", "key",
-                                      "line", "unclassed", "reached", "trace"},
+                                      "line", "unclassed", "reached", "trace", "outcomes_counted_ok"},
     "poisson_break.hunt-plan/1": {"dollars", "target", "kind", "cases", "runs", "control_runs",
                                   "search_runs", "hunt"},
     "poisson_break.confirm-plan/1": {"dollars", "hunt", "candidates", "stage", "repeats", "runs",
@@ -42,11 +42,12 @@ DOCUMENTS: dict[str, set[str]] = {
     "poisson_break.hunt-result/1": {"hunt", "runs", "dollars", "no_token_count", "control", "search", "candidates",
                                     "left_out", "not_looked_at", "wrote", "outcomes_counted_ok"} | STOP,
     "poisson_break.confirm-result/1": {"hunt", "stage", "candidates", "findings", "wrote",
-                                       "reference_runs", "already_finished"} | STOP,
+                                       "reference_runs", "already_finished", "outcomes_counted_ok"} | STOP,
     "poisson_break.findings-result/1": {"hunt", "findings", "control", "finding"},
     "poisson_break.replay-result/1": {"hunt", "finding", "case", "seed", "outcome", "kind", "error",
-                                      "calls"},
-    "poisson_break.recheck-result/1": {"hunt", "findings", "old", "check", "strict", "passed"} | STOP,
+                                      "calls", "outcomes_counted_ok"},
+    "poisson_break.recheck-result/1": {"hunt", "findings", "old", "check", "strict", "passed",
+                                       "outcomes_counted_ok"} | STOP,
     "poisson_break.catalog-result/1": {"changes"},
 }
 PLANS = {name for name in DOCUMENTS if name.endswith("-plan/1")}

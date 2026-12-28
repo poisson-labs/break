@@ -79,6 +79,8 @@ gives; nothing here works one out.
   passes no high end and no percentage: the line gives the one end it can.
 - A run that was not counted is read both ways: as a pass for the low end, and as a failure for the
   high one. With more than a tenth of the planned draws not counted there is no rate.
+- Runs the agent ended as ``failed`` and that were counted as no failure are said to be that, before
+  the number.
 - An end is printed to a tenth of a percent, the low one rounded down and the high one up, so the
   printed range is never narrower than Prove's.
 """
@@ -806,10 +808,12 @@ def statement(failed: int, counted: int, not_counted: int, draws: int) -> dict[s
     }
 
 
-def sentence(result: Mapping[str, Any], document: Mapping[str, Any], *, cases: int) -> str:
+def sentence(result: Mapping[str, Any], document: Mapping[str, Any], *, cases: int,
+             ended_failed: int = 0) -> str:
     """The one line a rate that has ended prints, after its verdict word. ``result`` is what
     ``statement`` gives, ``document`` the mix the draws came from, and ``cases`` how many cases
-    they were drawn over."""
+    they were drawn over. ``ended_failed`` is how many of its runs the agent ended as ``failed``
+    and were counted as no failure: the line says so before its number, which they do not move."""
     failed, counted, lost, draws = (result[key] for key in ("failed", "counted", "not_counted",
                                                             "draws"))
     under = f"Under {_mix(document)}, on {_count(cases, 'case')},"
@@ -817,7 +821,12 @@ def sentence(result: Mapping[str, Any], document: Mapping[str, Any], *, cases: i
         return (f"{under} {lost} of the {counted + lost} runs made were not counted, more than a "
                 f"tenth of the {draws} planned, so there is no rate. Break, a stand-in or your "
                 "check failed in them.")
-    of = f"{counted} counted runs, with {lost} of {draws} not counted" if lost else f"{draws} runs"
+    apart = [f"{lost} of {draws} not counted"] if lost else []
+    if ended_failed:
+        apart.append(f'{ended_failed} that ended "failed" not counted as failures')
+    of = f"{counted} counted runs" if lost else f"{draws} runs"
+    if apart:
+        of += f", with {' and '.join(apart)}"
     head = f"{under} the agent failed in {failed} of {of}:"
     level = f"{100 * result['level']:g}%"
     if result["shown"] == "at_most":

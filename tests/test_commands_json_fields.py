@@ -257,8 +257,8 @@ def test_doctor_ready(road: Any) -> None:
 
 def _not_ready(document: dict[str, Any]) -> dict[str, Any]:
     assert document["schema"] == "poisson_break.doctor-result/1" and document["verdict"] == "not ready"
-    assert data_keys(document) == {"settings", "key", "line", "unclassed", "trace"}
-    assert document["settings"] == "break.toml"
+    assert data_keys(document) == {"settings", "key", "line", "unclassed", "run", "trace"}
+    assert document["settings"] == "break.toml" and document["run"] is None
     return document
 
 

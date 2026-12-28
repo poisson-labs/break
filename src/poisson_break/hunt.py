@@ -402,13 +402,20 @@ class Limits:
 class RunRow:
     """One run, as a stage hands it back: the ``condition`` it ran under, the ``case`` by its
     id, its ``seed``, which is the one in the stored row, its ``outcome`` (``ok``, ``failed`` or
-    ``not counted``) and the failure ``kind``, or ``None``."""
+    ``not counted``) and the failure ``kind``, or ``None``. ``reported`` is the outcome the target
+    itself reported, or ``None`` where it reported none.
+
+    ``error`` is there in the row ``run_once`` hands back, for a run that crashed, with what the
+    agent raised and where, and for one that was not counted, with why. No store holds that text, so
+    the row of a stored run never has it."""
 
     condition: Condition
     case: str
     seed: int
     outcome: str
     kind: str | None
+    reported: str | None = None
+    error: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -741,14 +748,17 @@ class Hunt:
         many of the hunt's runs ended so, the most first: over the control, search and shrink
         stages, where ``[fails] outcomes`` does not list it.
 
-        ``failed`` is one wherever a run ended so. Any other outcome is one where a change
-        brought it: a run under a change ended so, and no run of its case without a change did.
-        An outcome that every counted run without a change ended in is never one: a healthy agent
-        has such an outcome. It runs nothing and writes nothing."""
+        ``failed`` is one wherever a run ended so, faults or none: no healthy agent ends every run
+        so. Any other outcome is one where a change brought it: a run under a change ended so, and
+        no run of its case without a change did. One that every counted run without a change ended
+        in is never one: a healthy agent has such an outcome. In a rate it is ``failed`` alone. It
+        runs nothing and writes nothing."""
         if not self.store.is_dir():
             return ()
         with _store(f'the store of the hunt "{self.name}" could not be read'):
             store = Store(self.store)
+        if self.kind == _RATE:
+            return _ended_failed(_rows_of(self, store, f"{self.name}-{_RATE}"))
         rows = [row for arm in _BUDGETED for row in _rows_of(self, store, f"{self.name}-{arm}")
                 if row.outcome is not None]
         plain = [row for row in rows if not row.condition.changes]
@@ -759,8 +769,6 @@ class Hunt:
         fine = [row for row in rows if row.outcome == "ok" and row.reported is not None]
         named = {row.reported for row in fine
                  if row.reported == "failed" or row.reported not in by_case.get(row.case, usual)}
-        if len(usual) == 1:
-            named -= usual
         counts = Counter(row.reported for row in fine if row.reported in named)
         return tuple(sorted(((str(word), runs) for word, runs in counts.items()),
                             key=lambda one: (-one[1], one[0])))
@@ -1437,7 +1445,7 @@ class _Kept:
     def row(self, condition: Condition) -> RunRow:
         return RunRow(condition=condition, case=self.case, seed=self.seed,
                       outcome=_NOT_COUNTED if self.outcome is None else self.outcome,
-                      kind=self.kind)
+                      kind=self.kind, reported=self.reported)
 
 
 def _rows_of(hunt: Hunt, store: Store, run_id: str) -> list[_Kept]:
@@ -2487,7 +2495,8 @@ def run_once(settings: Settings, *, target: Target, case: Mapping[str, Any]) -> 
 
     ``target`` is the way in, already made, as ``load_target`` makes one. ``case`` is one case
     as ``read_cases`` hands it, a mapping with its ``id``, handed to the target as it is; the row
-    names the case by that id and its condition is the empty one. The run is on the settings'
+    names the case by that id and its condition is the empty one, and its ``error`` says what the
+    agent raised where it crashed. The run is on the settings'
     own seed and held to the settings' ``run_seconds``. What ``open_hunt`` refuses before any
     run is refused here too: a listed tool with no line, a ``[vary]`` entry the way in cannot
     make, a check or a stand-in that cannot be loaded. A tool nobody classed, met in the run,
@@ -2506,9 +2515,9 @@ def run_once(settings: Settings, *, target: Target, case: Mapping[str, Any]) -> 
     # writes to it. It is only what the run reads its settings, cases and tool lines from.
     hunt = Hunt(name=_ONCE, folder=_output_folder(settings) / _ONCE, settings=settings,
                 cases=held, target=target, plan=plan, listed=listed, capabilities=capabilities)
-    row, _, _ = _run_unstored(hunt, _ONCE, ident, Condition(changes=()),
-                              seed=settings.search.seed, stage="control")
-    return row
+    row, _, error = _run_unstored(hunt, _ONCE, ident, Condition(changes=()),
+                                  seed=settings.search.seed, stage="control")
+    return replace(row, error=error)
 
 
 def _rate(failed: int, counted: int) -> float | None:
@@ -2575,7 +2584,9 @@ class Rate:
     ``draws`` how many runs it plans, ``cases`` how many cases they are drawn over, ``seed`` the
     seed, and ``made`` how many of its runs are stored. ``kind`` and ``entry`` are the target it
     was made for. ``result`` is what it came to, as ``rate.json`` holds it, or ``None`` until it
-    ends."""
+    ends. ``outcomes_counted_ok`` is ``failed`` with how many of its runs the agent ended so and
+    were counted as no failure, as ``Hunt.outcomes_counted_ok`` gives it; empty where none was, and
+    until the rate ends."""
 
     name: str
     folder: Path
@@ -2589,11 +2600,19 @@ class Rate:
     kind: str
     entry: str
     result: Mapping[str, Any] | None
+    outcomes_counted_ok: tuple[tuple[str, int], ...] = ()
 
     @property
     def under(self) -> str:
         """The mix as a sentence names it, with the start of its id."""
         return _distribution._mix(self.mix)
+
+
+def _ended_failed(rows: Iterable[_Kept]) -> tuple[tuple[str, int], ...]:
+    """``failed``, with how many of a rate's runs the agent ended so and were counted as no
+    failure; nothing where none was. A rate has no control to tell another word by."""
+    runs = sum(row.outcome == "ok" and row.reported == "failed" for row in rows)
+    return (("failed", runs),) if runs else ()
 
 
 def latest_rate(settings: Settings) -> str | None:
@@ -2632,10 +2651,19 @@ def read_rate(settings: Settings, name: str) -> Rate:
         elif left.exists() and not _half_made(left):
             raise HuntError(f'the run "{run_id}" in the rate\'s store has no manifest, so what '
                             "it holds cannot be read")
+    result: Mapping[str, Any] | None = about["result"]
+    named: tuple[tuple[str, int], ...] = ()
+    if result is not None and listed:
+        with contextlib.suppress(HuntError):  # rows that cannot be read hide no rate
+            named = _ended_failed(_kept_rows(store, run_id))
+    if result is not None and named:
+        # a rate that 0.3.9 or an older Break ended has a sentence that does not say so
+        result = {**result, "sentence": _distribution.sentence(
+            result, data["distribution"], cases=about["cases"], ended_failed=named[0][1])}
     return Rate(name=name, folder=folder, number=about["number"], state=about["state"],
                 mix=data["distribution"], draws=about["draws"], cases=about["cases"],
                 seed=about["seed"], made=made, kind=target["kind"], entry=target["entry"],
-                result=about["result"])
+                result=result, outcomes_counted_ok=named)
 
 
 def _rate_file(folder: Path, name: str, data: Mapping[str, Any]) -> dict[str, Any]:
@@ -2650,7 +2678,8 @@ def _rate_file(folder: Path, name: str, data: Mapping[str, Any]) -> dict[str, An
                     (("number", 1), ("draws", 1), ("cases", 1), ("seed", 0)))
         ended = about["state"] != "unfinished"
         if not (about["schema"] == RATE_SCHEMA and whole and about["state"] in RATE_STATES
-                and (_result_whole(about["result"]) if ended else about["result"] is None)
+                and (_result_whole(about["result"], data["distribution"], about["cases"])
+                     if ended else about["result"] is None)
                 and about["cases"] == len(data["cases"])
                 and about["distribution"] == data["distribution"]["id"]):
             raise ValueError("it is not as Break writes it")
@@ -2673,10 +2702,10 @@ def rate_spent(settings: Settings, rate: Rate) -> Budget:
     return _Spent(arms={run_id: rows}, stages={run_id: _RATE}).budget(settings)
 
 
-def _result_whole(result: Any) -> bool:
+def _result_whole(result: Any, mix: Mapping[str, Any], cases: int) -> bool:
     """Whether what an ended rate came to holds everything a reader of it reads, each as Break
-    writes it: its sentence, its run counts, and for each condition of several changes a count
-    for each of them."""
+    writes it: its sentence and the numbers that sentence is made of, its run counts, and for each
+    condition of several changes a count for each of them."""
     def count(value: object) -> bool:
         return type(value) is int and value >= 0
 
@@ -2694,8 +2723,10 @@ def _result_whole(result: Any) -> bool:
                         and isinstance(one["landed"], list)
                         and len(one["landed"]) == len(pieces(one["condition"]))
                         and all(count(landed) for landed in one["landed"]) for one in several)
-                and all(isinstance(kind, str) and count(runs) for kind, runs in kinds.items()))
-    except (KeyError, TypeError):
+                and all(isinstance(kind, str) and count(runs) for kind, runs in kinds.items())
+                and all(count(result[key]) for key in ("failed", "counted", "draws"))
+                and bool(_distribution.sentence(result, mix, cases=cases)))
+    except (KeyError, TypeError, ValueError, ArithmeticError):
         return False
 
 
@@ -2886,8 +2917,11 @@ def _end_rate(rate: Rate) -> None:
                if outcome is not None]
     said = _distribution.statement(sum(failed for _, _, failed in counted), len(counted),
                                    len(rows) - len(counted), rate.draws)
+    ended_failed = sum(not failed and record.target_outcome == "failed"
+                       for record, _, failed in counted)
     result = {**said, "prove": importlib.metadata.version("poisson-prove"),
-              "sentence": _distribution.sentence(said, rate.mix, cases=rate.cases),
+              "sentence": _distribution.sentence(said, rate.mix, cases=rate.cases,
+                                                 ended_failed=ended_failed),
               "counts": _rate_counts(rate, run_id, counted)}
     about = json.loads((rate.folder / _RATE_FILE).read_text(encoding="utf-8"))
     about.update(state="no_rate" if said["shown"] == "no_rate" else "finished", result=result)

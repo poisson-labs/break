@@ -5,6 +5,7 @@ names a JSON file that lists runs by their number, from 1, counted over every ti
 
 - `lost`: the target hands back something that is no episode, so the run is Break's own failure and is not counted;
 - `failed`: the run reports the outcome the settings count as a failure;
+- `ended`: `{"n": word}`: run `n` reports that word as its outcome;
 - `crashed`: the agent falls over;
 - `stop`: the first time run number `n` is reached, the command gets Ctrl-C from inside it, before the run is noted, so
   that run is made when the rate is taken up again and keeps its number;
@@ -88,7 +89,8 @@ def _run(target: str, cfg: Mapping[str, Any], seed: int) -> Episode:
     tokens = script.get("tokens", {}).get(str(number), cfg.get("tokens"))
     if tokens:
         meta["tokens_in"], meta["tokens_out"] = tokens
-    return Episode(outcome=FAILING if number in script.get("failed", ()) else "done", t=0.0, horizon=1.0, meta=meta)
+    word = script.get("ended", {}).get(str(number), FAILING if number in script.get("failed", ()) else "done")
+    return Episode(outcome=word, t=0.0, horizon=1.0, meta=meta)
 
 
 def desk(cfg: Mapping[str, Any], seed: int) -> Episode:

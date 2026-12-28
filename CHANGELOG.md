@@ -11,9 +11,24 @@
 - **`hunt` names an outcome your agent reported that was counted as no failure.** An agent that
   catches its errors and ends the run as `failed` was counted as having done fine unless
   `[fails] outcomes` listed the word, and nothing said so. A row now gives the word, how many runs
-  ended so and the line to set. It is there for `failed`, and for a word that a change brought. Under
-  `--json` it is `outcomes_counted_ok`, there only when there is one. `init` has a row of its own for
-  it, where it stood at the end of a long one (#148).
+  ended so and the line to set. It is there for `failed`, from an agent that ends every run so too,
+  and for a word that a change brought. Under `--json` it is `outcomes_counted_ok`, there only when
+  there is one. `init` has a row of its own for it, where it stood at the end of a long one (#148).
+  A hunt that is stopped partway has the row too, for the runs it holds. One that found nothing says it in
+  its first line where the word is `failed`: `no condition failed more than the control in 80 runs, with
+  80 that ended "failed" not counted as failures`.
+- **`rate` says so of runs your agent ended as `failed`,** where it said `failed in 0 of 200 runs: at
+  most 1.9%` of an agent that ended 24 of them so. The first line now says `with 24 that ended "failed"
+  not counted as failures` before the number, and an `outcomes` row has the line to set. The number and
+  its range are what they were. Under `--json` it is `outcomes_counted_ok`, and from Python the same on
+  a `Rate`. A rate made by 0.3.9 or before says it when it is shown again (#152).
+- **`doctor --run` calls no agent ready that crashed on its own first case.** It said `ready`, exit 0,
+  and named `hunt` next. It is `not ready`, exit 4, with what the agent raised as `replay` shows it, and
+  names itself to run again. An agent that fails that case in another way is ready, and the first line now
+  says that it failed. A run ended as `failed` that nothing counts has the `outcomes` row, and one that
+  could not be counted says why. Under `--json`, every `not ready` document has `run`, null where no run
+  was made, and `error` is in it for a crash. From Python, `run_once` hands back `error` and `reported`
+  on its row (#153).
 - **`replay` of a crash shows what the agent raised,** with the message and the file and line of your
   own code, and `error` under `--json` holds the same line, where it was null. An error's message can
   hold what the agent read, so it is shown and written to no file (#149).
@@ -22,6 +37,28 @@
   which findings fail more and, under `--strict`, which are too small to tell or were not rechecked.
   The screen has one `next:` line, for the finding that matters most, where it had one for each;
   `--json` still has them all. No phrase and no exit code moved (#150).
+- **`recheck` says when the agent now ends runs as `failed` and they are not counted.** It said `3 of 3
+  findings now fail less` of an agent that had crashed under a fault and now catches the error and ends
+  every run so. The first line goes on `, with 180 of 180 new runs that ended "failed" not counted as
+  failures`, and an `outcomes` row under the table has the line to set. Reference runs that ended so are
+  not called new. Under `--json` it is `outcomes_counted_ok`, there only when there is one, and from
+  Python `ended_failed_before` and `ended_failed_now` on a `Rechecked`. No phrase and no exit code moved,
+  under `--check` too: it goes by what the settings call a failure (#155).
+- **`replay` says so of a run your agent ended as `failed`,** where it said only `did not fail`. The first
+  line goes on `: the run ended "failed", which is counted as no failure`, and an `outcomes` row has the
+  line to set. The verdict word and `outcome` are what they were. Under `--json` it is
+  `outcomes_counted_ok`, there only when there is one, and from Python `reported` on a `Replayed` (#155).
+- **`confirm` says when the agent ended runs as `failed` and they were not counted.** It said `nothing
+  confirmed  0 of 3 candidates fail more than the control` of an agent that crashed when it was hunted and
+  caught the error by the time it was confirmed. The first line now ends with how many of the stage's runs
+  ended so, and an `outcomes` row has the line to set. Under `--json` it is `outcomes_counted_ok`, there
+  only when there is one. No verdict and no exit code moved.
+- **`hunt` says when the agent fails with nothing changed and nothing was searched.** It opened with `no
+  condition failed more than the control`, and named no command, for an agent that crashed in every run
+  for want of a key. The first line now says `the agent failed 60 of 60 runs with nothing changed, so
+  there was nothing to compare`, and `next:` is `poisson-break doctor --run`, which says what the agent
+  raised. It is the same where some cases fail so and nothing can be changed in the others. The verdict
+  word, `nothing found`, and exit code 0 are what they were (#156).
 - **`confirm` names its two numbers** `rate` and `difference`, as `findings` does, where one column
   headed `numbers` held both. A candidate too small to tell shows its rate beside the repeats that would
   decide, where it had only the repeats. `recheck` heads its shares before and now `rate`.

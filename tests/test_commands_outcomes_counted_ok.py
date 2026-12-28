@@ -6,14 +6,17 @@ unless `[fails] outcomes` lists the word. `hunt` says so.
 - The row gives each such outcome with how many of the hunt's runs ended so, and the line to set under `[fails]`, with the
   outcomes listed already kept in it. The line, put in as printed, makes the next hunt count them.
 - An outcome is named where a change brought it: a run under a change ended so, and no run of its case without a change
-  did. `failed` is named wherever a run ended so.
-- An outcome every run without a change ended in is never named, `failed` among them, nor one that is a case's own.
+  did. `failed` is named wherever a run ended so, faults or none: no healthy agent ends every run "failed".
+- Any other outcome that every run without a change ended in is never named, nor one that is a case's own.
 - `--json` has them all in `outcomes_counted_ok`, and no such key where there is none.
+- A hunt that found nothing says in its first line how many runs ended "failed" and are not counted as failures.
+- A hunt stopped partway says it too, of the runs it holds.
 - `init` has a row of its own for it while no outcome is listed.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import tomllib
 from collections.abc import Sequence
@@ -26,11 +29,15 @@ from tests.commands_support import CODES, FAULTS, Project, cli, detail, json_doc
 from tests.look_support import Ran
 
 DESK = '''
+import signal
 from collections import Counter
+from pathlib import Path
 
+from poisson_break.apply import wrap
 from poisson_prove import Episode
 
 seen = Counter()
+ring = wrap("ring", lambda: None)
 
 
 def look_up(order):
@@ -38,7 +45,14 @@ def look_up(order):
 
 
 def desk(cfg, seed):
-    """Ends as `under` says when the look-up fails, and otherwise as the next of the words in `plain`."""
+    """Ends as `under` says when the look-up fails, and otherwise as the next of the words in `plain`; `stop` stops the hunt."""
+    if cfg.get("damage"):
+        for part in Path("break-runs").rglob("*.parquet"):
+            part.write_bytes(b"cut short")
+    if cfg.get("stop") == "ctrl-c":
+        signal.raise_signal(signal.SIGINT)
+    if cfg.get("stop") == "a tool nobody classed":
+        ring()
     try:
         look_up(cfg["id"])
     except Exception:
@@ -100,7 +114,6 @@ def test_the_runs_the_agent_ended_failed_are_named_with_the_line_that_counts_the
     pytest.param([(["refunded"], "refunded"), (["declined"], "declined"), (["escalated"], "escalated")],
                  id="each case has its own"),
     pytest.param([(["done", "waiting"], "waiting")] * 3, id="a word it also ends the case with when nothing is wrong"),
-    pytest.param([(["failed"], "failed")] * 3, id="failed on every run without a change"),
 ])
 def test_an_agent_that_no_change_moves_has_no_row(tmp_path: Path, ends: list[tuple[list[str], str]]) -> None:
     assert said_of(desk(tmp_path, *ends)) == (None, None)
@@ -120,6 +133,49 @@ def test_failed_is_named_where_only_runs_without_a_change_ended_so(tmp_path: Pat
     said, document = said_of(desk(tmp_path, (["done", "failed"], "done"), (["done"], "done"), (["done"], "done")))
     assert said is not None and re.match(r'1 of \d+ runs ended "failed", which is counted', said), said
     assert document == [{"outcome": "failed", "runs": 1}]
+
+
+@pytest.mark.parametrize("under", ["failed", "done"], ids=["every run", "every run without a change"])
+def test_failed_is_named_where_every_run_without_a_change_ended_so(tmp_path: Path, under: str) -> None:
+    """An agent that fails whatever is done to it, and one that only a change gets out of failing."""
+    proj = desk(tmp_path, *[(["failed"], under)] * 3)
+    said, document = said_of(proj)
+    ended = [one["meta"]["poisson_break"]["target_outcome"] for arm in ("control", "search") for one in stored(proj, "desk-1", arm)]
+    assert {"outcome": "failed", "runs": ended.count("failed")} in document
+    assert said is not None and f" of {len(ended)} runs ended " in said and f'{ended.count("failed")} ' in said, said
+    line = re.search(r"(outcomes = \[.*\]) under \[fails\] in break.toml and hunt again", said)
+    assert line is not None and "failed" in tomllib.loads(line[1])["outcomes"], said
+
+
+def test_an_agent_that_ends_every_run_failed_is_named_whole(tmp_path: Path) -> None:
+    said, document = said_of(desk(tmp_path, *[(["failed"], "failed")] * 3))
+    runs = document[0]["runs"]
+    assert document == [{"outcome": "failed", "runs": runs}]
+    assert said == (f'{runs} of {runs} runs ended "failed", which is counted as no failure; if it is one, set '
+                    'outcomes = ["failed"] under [fails] in break.toml and hunt again')
+
+
+@pytest.mark.parametrize(("plain", "under", "outcomes", "names_it"), [
+    pytest.param("failed", "failed", [], True, id="every run"),
+    pytest.param("done", "failed", [], True, id="every run under a fault"),
+    pytest.param("done", "escalated", [], False, id="another word"),
+    pytest.param("done", "done", [], False, id="none"),
+])
+def test_the_first_line_of_a_hunt_that_found_nothing_says_how_many_ended_failed(
+        tmp_path: Path, plain: str, under: str, outcomes: list[str], names_it: bool) -> None:
+    proj = desk(tmp_path, *[([plain], under)] * 3, outcomes=outcomes)
+    first = result_of(cli(proj, "hunt", "--yes"), "nothing found")[0]
+    document = json_document(cli(proj, "hunt", "--hunt", "desk-1", "--yes", "--json"))
+    said = "no condition failed more than the control in {} runs".format(document["runs"])
+    if names_it:
+        said += f', with {document["outcomes_counted_ok"][0]["runs"]} that ended "failed" not counted as failures'
+    assert first == f"nothing found  {said}" and document["sentence"] == said
+
+
+def test_the_first_line_of_a_hunt_that_found_something_does_not(tmp_path: Path) -> None:
+    proj = desk(tmp_path, (["done"], "unresolved"), (["done"], "failed"), (["done"], "failed"), outcomes=["unresolved"])
+    ran = cli(proj, "hunt", "--yes")
+    assert re.fullmatch(r"found  \d+ candidates? in \d+ runs", result_of(ran, "found")[0]) and row(ran, "found"), ran
 
 
 def test_the_outcomes_listed_already_stay_in_the_line(tmp_path: Path) -> None:
@@ -142,6 +198,37 @@ def test_a_hunt_taken_up_after_the_line_is_set_says_that_a_new_one_counts_them(t
     said = row(cli(proj, "hunt", "--hunt", "desk-1", "--yes"), "nothing found")
     assert said is not None and re.fullmatch(r'9 of \d+ runs ended "failed", counted as no failure when they were made; '
                                              "break.toml lists it now, so a new hunt counts it", said), said
+
+
+@pytest.mark.parametrize(("why", "code"), [("ctrl-c", "interrupted"), ("a tool nobody classed", "stopped")])
+@pytest.mark.parametrize("word", ["failed", "done"])
+def test_a_hunt_stopped_partway_says_it_of_the_runs_it_holds(tmp_path: Path, word: str, why: str, code: str) -> None:
+    """Two cases run twice each with no change, and the third stops the hunt."""
+    proj = desk(tmp_path, *[([word], word)] * 3)
+    lines = (proj.folder / "cases.jsonl").read_text(encoding="utf-8").splitlines()
+    lines[2] = json.dumps({**json.loads(lines[2]), "stop": why})
+    (proj.folder / "cases.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ran = cli(proj, "hunt", "--yes")
+    document = json_document(cli(proj, "hunt", "--hunt", "desk-1", "--yes", "--json"))
+    assert ran.exit == CODES[code] and document["verdict"] == "stopped", ran
+    assert len(stored(proj, "desk-1", "control")) == 4
+    if word == "done":
+        assert row(ran, "stopped") is None and "outcomes_counted_ok" not in document, ran
+        return
+    assert row(ran, "stopped") == ('4 of 4 runs ended "failed", which is counted as no failure; if it is one, set '
+                                   'outcomes = ["failed"] under [fails] in break.toml and start a new hunt'), ran
+    assert document["outcomes_counted_ok"] == [{"outcome": "failed", "runs": 4}]
+
+
+def test_a_store_that_cannot_be_read_hides_no_stop(tmp_path: Path) -> None:
+    """The stop is what matters: it is said with no row, and not in place of it that the store is damaged."""
+    proj = desk(tmp_path, *[(["failed"], "failed")] * 3)
+    lines = (proj.folder / "cases.jsonl").read_text(encoding="utf-8").splitlines()
+    lines[2] = json.dumps({**json.loads(lines[2]), "stop": "a tool nobody classed", "damage": True})
+    (proj.folder / "cases.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ran = cli(proj, "hunt", "--yes")
+    assert ran.exit == CODES["stopped"] and row(ran, "stopped") is None, ran
+    assert "ring" in ran.out and "could not be read" not in ran.out + ran.err, ran
 
 
 def test_a_word_is_written_as_the_settings_file_needs_it(tmp_path: Path) -> None:

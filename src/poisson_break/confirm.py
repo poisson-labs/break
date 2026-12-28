@@ -335,6 +335,10 @@ class Replayed:
     out. For a run that crashed, what the agent raised: the error's type, its message, and the
     file and line of the agent's own code, which no stored row carries. ``None`` for any other
     run."""
+    reported: str | None = None
+    """The outcome the agent itself reported, or ``None`` where it reported none. ``failed`` beside
+    an ``outcome`` of ``ok`` is a run the agent ended so and that was counted as no failure, since
+    ``[fails] outcomes`` does not list the word."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -347,7 +351,10 @@ class Rechecked:
     ``rate_before`` and ``rate_now`` are their failure shares over the cases Trace compared;
     ``difference``, ``lo``, ``hi`` and ``p`` are Trace's, and ``adjusted_p`` Prove's adjustment
     across the findings rechecked. ``repeats_needed`` is Trace's count when the phrase is
-    ``too small to tell``. ``left_out`` is Trace's count of the cases it left out and
+    ``too small to tell``. ``ended_failed_before`` and ``ended_failed_now`` are how many runs of
+    each the agent ended as ``failed`` and were counted as no failure, since ``[fails] outcomes``
+    did not list the word: the two rates leave them out of the failures.
+    ``left_out`` is Trace's count of the cases it left out and
     ``no_outcome`` the cases with no run that has an outcome in one of the two arms.
     ``gap_days`` is how far apart Trace says the two runs started, in days: ``None`` when both
     were run now, side by side, and when Trace could not read a start. ``trace`` is the Trace
@@ -370,6 +377,8 @@ class Rechecked:
     no_outcome: tuple[str, ...]
     gap_days: float | None
     trace: str
+    ended_failed_before: int = 0
+    ended_failed_now: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -500,6 +509,12 @@ class _Stored:
                              record=record))
         self._read[run_id] = (count, rows)
         return rows
+
+    def ended_failed(self, run_id: str) -> int:
+        """How many of a run's rows the agent ended as ``failed`` and were counted as no
+        failure."""
+        return sum(row.outcome == "ok" and row.record.target_outcome == "failed"
+                   for row in self.rows(run_id))
 
     def no_outcome(self, runs: Sequence[str], cases: Sequence[str]) -> tuple[str, ...]:
         """The cases with no row that has an outcome in one of ``runs``, in the cases' order."""
@@ -1647,7 +1662,7 @@ def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Re
     seed = pool[0].seed
     ran, calls, error = _run_unstored(hunt, found.arm, chosen, found.condition, seed=seed)
     return Replayed(finding=found.number, case=chosen, seed=seed, outcome=ran.outcome,
-                    kind=ran.kind, calls=calls, error=error)
+                    kind=ran.kind, calls=calls, error=error, reported=ran.reported)
 
 
 # ---------------------------------------------------------------------------
@@ -1858,5 +1873,7 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
             left_out=_read_only(doc["inputs"]["left_out"]),
             no_outcome=stored.no_outcome((before, now), finding.cases),
             gap_days=None if side_by_side or gap is None else float(gap) / _DAY,
-            trace=_shown_command(before, now, hunt.store, settings.max_difference)))
+            trace=_shown_command(before, now, hunt.store, settings.max_difference),
+            ended_failed_before=stored.ended_failed(before),
+            ended_failed_now=stored.ended_failed(now)))
     return rechecked

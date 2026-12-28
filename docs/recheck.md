@@ -65,6 +65,15 @@ next: poisson-trace fix-check order-desk-1-reference-1 order-desk-1-recheck-1-1 
 The first line counts the findings that fail less. Where some fail more it counts those first: `2 of 3
 findings now fail more, 1 fails less`.
 
+It also says when the agent itself now ends runs as `failed` and Break does not count them. An agent that
+used to crash, and now catches the error and ends the run as `failed`, fails less only because `[fails]
+outcomes` does not list that word. In the example such a change gives `3 of 3 findings now fail less, with
+54 of 54 new runs that ended "failed" not counted as failures`, and an `outcomes` row under the table has
+the line to set in `break.toml`. Set it and `recheck` again: those runs then count as failures. Where
+reference runs ended as `failed` too, the row says so and asks for a new hunt with the agent as it was
+before the fix, since a reference run keeps the count it was made with. `--check` goes by the settings as
+they are, so it passes such an agent until the line is set.
+
 The `next:` line is the `poisson-trace fix-check` command for one finding's whole report: one that
 fails more, else one that still fails, else one too small to tell. Both runs have the finding's number in
 their names, `reference-2` and `recheck-1-2` for finding 2, so for another finding put its number there.
