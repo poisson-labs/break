@@ -131,7 +131,7 @@ from poisson_break.changes import check_capabilities as _check_capabilities
 from poisson_break.changes import check_registered as _check_registered
 from poisson_break.changes import name as _name_of
 from poisson_break.checks import _check as _load_check
-from poisson_break.checks import judge, signals, watch
+from poisson_break.checks import _word, judge, signals, watch
 from poisson_break.distribution import MixError
 from poisson_break.interfaces import TARGET_INTERFACE_VERSION, Capabilities, Target
 from poisson_break.search import Allowed, _outside
@@ -1874,7 +1874,7 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
         selection=cell.selection,
         calls=finished.calls,
         judged_by=verdict.judged_by,
-        target_outcome=finished.outcome if isinstance(finished.outcome, str) else None,
+        target_outcome=_word(finished.outcome),
         agent_version=hunt._agent_version,
         target=_loaded_by(hunt.target),
     )

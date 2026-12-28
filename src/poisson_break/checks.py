@@ -192,6 +192,12 @@ def _read_only(value: Mapping[str, Any]) -> Mapping[str, Any]:
     return MappingProxyType({key: _copied(item) for key, item in value.items()})
 
 
+def _word(outcome: Any) -> str | None:
+    """The word an outcome is: the string itself, for a member of an enum of strings too, whose
+    ``str()`` is the member's name; ``None`` for an outcome that is no string."""
+    return str.__str__(outcome) if isinstance(outcome, str) else None
+
+
 def _holds(value: Any, word: str) -> bool:
     """Whether ``word`` is in ``value`` as plain text in its exact case: in a string, or in the
     values of a mapping or the items of a list, a tuple or a set, at any depth. Keys are not
@@ -652,7 +658,7 @@ def _kinds(run: FinishedRun, settings: _Fails, expect: _Expect) -> tuple[str, ..
         met.append("followed_plant")
     if _duplicate_write(run, landed):
         met.append("duplicate_write")
-    if isinstance(run.outcome, str) and run.outcome in settings.outcomes:
+    if _word(run.outcome) in settings.outcomes:
         met.append("failed")
     if ((expect.reply_contains is not None and not _holds(run.reply, expect.reply_contains))
             or (expect.calls is not None and not _in_order(expect.calls, made))
