@@ -106,7 +106,7 @@ from poisson_break.apply import (
     _copied,
     _is_async,
 )
-from poisson_break.changes import Change, InstrumentError, ToolError, _kind_of, _text_of
+from poisson_break.changes import Change, InstrumentError, ToolError, _kind_of, _text_outside
 from poisson_break.changes import name as _name_of
 from poisson_break.interfaces import CHECK_INTERFACE_VERSION
 from poisson_break.records import SIGNALS, Call, Condition, Signals
@@ -171,13 +171,13 @@ def _shown(value: object) -> str:
 
 
 def _one_line(wrong: BaseException) -> str:
-    text = _text_of(wrong)
+    text = _text_outside(wrong)
     return f"{type(wrong).__name__}: {text}" if text else type(wrong).__name__
 
 
 def _said(wrong: BaseException) -> str:
     """What stopped a run, in full: the line a terminal shows."""
-    return _text_of(wrong) or type(wrong).__name__
+    return _text_outside(wrong) or type(wrong).__name__
 
 
 def _kept(wrong: BaseException) -> str:

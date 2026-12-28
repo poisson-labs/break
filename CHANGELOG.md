@@ -62,7 +62,12 @@
   word, `nothing found`, and exit code 0 are what they were (#156).
 - **`confirm` names its two numbers** `rate` and `difference`, as `findings` does, where one column
   headed `numbers` held both. A candidate too small to tell shows its rate beside the repeats that would
-  decide, where it had only the repeats. `recheck` heads its shares before and now `rate`.
+  decide, where it had only the repeats. One with nothing to compare shows `no rate` and `not measured`,
+  where it had `no numbers`. `recheck` heads its shares before and now `rate`.
+- **An error whose own text cannot be read no longer ends `doctor` or `hunt`.** One raised as the agent,
+  a stand-in or a strategy loads, or by a check of your own, that exits or raises as its text is read
+  ended the command with that exit code and nothing printed, or as an unexpected failure. It is named by
+  its type, and the command answers as it does for any other.
 
 ## 0.3.9 (2026-12-27)
 

@@ -1071,9 +1071,11 @@ with the change applied to it, and one line of error (`Replayed.error`): for a r
 counted, the run's own in full, and for one that crashed, the error's type, its message, and the file
 and line it came from, `KeyError: 'status' (agent.py:31)`. The line is the last one the error came
 through in your own code: not Break's, not the standard library's, not an installed package's unless
-your agent is one. It is `None` for any other run, and it is the command's `error` row and its `error`
-under `--json`. An error's message can hold what the agent read, so Break writes it to no file. The
-command says of each call whether the real tool ran: `yes`, `no`, or `no, its
+your agent is one. For a group of errors, as a task group raises, it is the line of the first error in
+it, or of the group where that one never passed through your code. A file is named from the folder the
+command started in. `error` is `None` for any other run, and it is the command's `error` row and its
+`error` under `--json`. An error's message can hold what the agent read, so Break writes it to no file.
+The command says of each call whether the real tool ran: `yes`, `no`, or `no, its
 stand-in did` for a tool with a `stand_in`, which is never called itself. Under `--json` each of the
 `calls` has `real_ran`, true when the tool or its stand-in ran, and `stand_in_ran`, true when it was the
 stand-in. `Replayed.reported` is the outcome your agent itself reported. Where it is `failed` and the

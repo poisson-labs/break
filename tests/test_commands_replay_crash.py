@@ -3,7 +3,9 @@
 - The error's type, its message and the file and line of the agent's own code it came from: on the screen in an `error`
   row, and in `error` under `--json`.
 - The line is the innermost one that is the agent's: not Break's, not the standard library's, not an installed package's,
-  unless the agent is itself the installed package. A file under the current folder is named from there.
+  unless the agent is itself the installed package. A file under the folder the command started in is named from there,
+  wherever the agent has gone since. For a group of errors it is the first one's line, else the line of the group round it: a
+  library's own line is shown only where no line in any of them is the agent's.
 - An error's message can hold what the agent read. It is in no file: not in the store, `hunt.json`, a finding or the log,
   nor anywhere else under the project or the home folder, after a hunt, a confirm stage, a recheck and the replay itself.
 - A run that failed in another way, or did not fail, has no such row, and `error` is null.
@@ -11,6 +13,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import pytest
@@ -134,6 +138,38 @@ def read(got):
             wrong.append(one)
     raise ExceptionGroup("two parts fell over", [ExceptionGroup("inner", wrong), OSError("third")])
 '''
+A_LIBRARY_S_TASK = '''
+import asyncio
+
+
+async def work():
+    async with asyncio.TaskGroup() as group:  # here
+        group.create_task(asyncio.wait_for(asyncio.sleep(5), 0))
+
+
+def read(got):
+    return "done" if "status" in got else asyncio.run(work())
+'''
+#: Its first error has no line of the agent's: it is made in the library and handed on.
+INNER_GROUP = '''
+import json
+from concurrent.futures import ThreadPoolExecutor
+
+
+def inner():
+    with ThreadPoolExecutor(1) as pool:
+        wrong = pool.submit(json.loads, "").exception()
+    raise ExceptionGroup("inner", [wrong])  # here
+
+
+def read(got):
+    if "status" in got:
+        return "done"
+    try:
+        inner()
+    except ExceptionGroup as one:
+        raise ExceptionGroup("outer", [one, OSError("second")])
+'''
 CANNOT_BE_READ = '''
 class Mute(Exception):
     def __str__(self):
@@ -153,7 +189,20 @@ def read(got):
     pytest.param(IN_A_PACKAGE, "LookupError: nothing there (parts.py:{line})", id="raised in an installed package"),
     pytest.param(A_GROUP, "ExceptionGroup: two parts fell over (2 sub-exceptions), the first KeyError: 'first' "
                           "(parts.py:{line})", id="a group"),
+    pytest.param(A_LIBRARY_S_TASK, "ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception), the first TimeoutError "
+                                   "(parts.py:{line})", id="a group whose first error is a library's"),
+    pytest.param(INNER_GROUP, "ExceptionGroup: outer (2 sub-exceptions), the first JSONDecodeError: Expecting value: line 1 column 1 "
+                              "(char 0) (parts.py:{line})", id="the group nearest the first error"),
     pytest.param(CANNOT_BE_READ, "Mute (parts.py:{line})", id="its text cannot be read"),
+    pytest.param(CANNOT_BE_READ.replace('RuntimeError("no text")', "SystemExit(17)"), "Mute (parts.py:{line})",
+                 id="its text exits"),
+    pytest.param("import asyncio\n" + CANNOT_BE_READ.replace('RuntimeError("no text")', "asyncio.CancelledError"),
+                 "Mute (parts.py:{line})", id="its text is cancelled"),
+    pytest.param('def read(got):\n    if not got:\n        raise ValueError  # here\n    return "done"\n',
+                 "ValueError (parts.py:{line})", id="no text"),
+    pytest.param('import os\n\n\ndef read(got):\n    if got:\n        return "done"\n    os.makedirs("data", exist_ok=True)\n'
+                 '    os.chdir("data")\n    raise ValueError("lost")  # here\n', "ValueError: lost (parts.py:{line})",
+                 id="the agent is in another folder"),
     pytest.param('def read(got):\n    if not got:\n        raise SystemExit(3)  # here\n    return "done"\n',
                  "SystemExit: 3 (parts.py:{line})", id="the agent exits"),
     pytest.param('def read(got):\n    if not got:\n        raise ValueError("one\\n  two\\x1b[31m")  # here\n    return "done"\n',
@@ -192,8 +241,48 @@ def test_an_agent_that_leaves_a_folder_that_is_gone_is_still_shown_its_line(cras
                                '    raise ValueError("lost")  # here\n')
     ran = cli(crashed, "replay", "1")
     assert ran.exit == CODES["done"], ran
-    where = (crashed.folder / "parts.py").resolve()
-    assert strip(ran.out).splitlines()[-1] == f"  error  ValueError: lost ({where}:{line})", ran
+    assert strip(ran.out).splitlines()[-1] == f"  error  ValueError: lost (parts.py:{line})", ran
+
+
+def a_library_s() -> ValueError:
+    """An error with no line in it but the library's."""
+    try:
+        json.loads("")
+    except ValueError as wrong:
+        assert wrong.__traceback__ is not None
+        return wrong.with_traceback(wrong.__traceback__.tb_next)
+    raise AssertionError
+
+
+@pytest.mark.parametrize("where", ["another error of the group", "what the first came from"])
+def test_the_agent_s_line_is_looked_for_in_every_error_there_is(where: str) -> None:
+    from poisson_break.hunt import _crash_text
+
+    alone = a_library_s()
+    try:
+        raise OSError("mine")  # mine
+    except OSError as wrong:
+        mine = wrong
+    line = next(n for n, text in enumerate(Path(__file__).read_text(encoding="utf-8").splitlines(), start=1)
+                if text.endswith("  # mine"))
+    if where == "what the first came from":
+        alone.__cause__ = mine
+    said = _crash_text(ExceptionGroup("a group", [alone] if alone.__cause__ else [alone, mine]), "agent:desk", Path(__file__).parent)
+    assert said.endswith(f"(char 0) ({Path(__file__).name}:{line})"), said
+
+
+def test_a_library_s_line_is_shown_where_none_is_the_agent_s() -> None:
+    """No agent called as a function comes to it: its own line is in whatever escapes it."""
+    from poisson_break.hunt import _crash_text
+
+    said = _crash_text(ExceptionGroup("a group", [a_library_s()]), "agent:desk", None)
+    assert re.fullmatch(r"ExceptionGroup: a group \(1 sub-exception\), the first JSONDecodeError: .* \(/.+/json/decoder\.py:\d+\)", said), said
+
+
+def test_ctrl_c_as_the_text_is_read_stops_the_replay(crashed: Project) -> None:
+    with_parts(crashed, CANNOT_BE_READ.replace('RuntimeError("no text")', "KeyboardInterrupt"))
+    ran = cli(crashed, "replay", "1", "--json")
+    assert ran.exit == CODES["interrupted"] and json_document(ran)["verdict"] == "stopped", ran
 
 
 def test_a_run_past_its_limit_has_no_error(crashed: Project) -> None:
