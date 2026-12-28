@@ -9,6 +9,7 @@ unless `[fails] outcomes` lists the word. `hunt` says so.
   did. `failed` is named wherever a run ended so, faults or none: no healthy agent ends every run "failed".
 - Any other outcome that every run without a change ended in is never named, nor one that is a case's own.
 - `--json` has them all in `outcomes_counted_ok`, and no such key where there is none.
+- A hunt that found nothing says in its first line how many runs ended "failed" and are not counted as failures.
 - A hunt stopped partway says it too, of the runs it holds.
 - `init` has a row of its own for it while no outcome is listed.
 """
@@ -152,6 +153,29 @@ def test_an_agent_that_ends_every_run_failed_is_named_whole(tmp_path: Path) -> N
     assert document == [{"outcome": "failed", "runs": runs}]
     assert said == (f'{runs} of {runs} runs ended "failed", which is counted as no failure; if it is one, set '
                     'outcomes = ["failed"] under [fails] in break.toml and hunt again')
+
+
+@pytest.mark.parametrize(("plain", "under", "outcomes", "names_it"), [
+    pytest.param("failed", "failed", [], True, id="every run"),
+    pytest.param("done", "failed", [], True, id="every run under a fault"),
+    pytest.param("done", "escalated", [], False, id="another word"),
+    pytest.param("done", "done", [], False, id="none"),
+])
+def test_the_first_line_of_a_hunt_that_found_nothing_says_how_many_ended_failed(
+        tmp_path: Path, plain: str, under: str, outcomes: list[str], names_it: bool) -> None:
+    proj = desk(tmp_path, *[([plain], under)] * 3, outcomes=outcomes)
+    first = result_of(cli(proj, "hunt", "--yes"), "nothing found")[0]
+    document = json_document(cli(proj, "hunt", "--hunt", "desk-1", "--yes", "--json"))
+    said = "no condition failed more than the control in {} runs".format(document["runs"])
+    if names_it:
+        said += f', with {document["outcomes_counted_ok"][0]["runs"]} that ended "failed" not counted as failures'
+    assert first == f"nothing found  {said}" and document["sentence"] == said
+
+
+def test_the_first_line_of_a_hunt_that_found_something_does_not(tmp_path: Path) -> None:
+    proj = desk(tmp_path, (["done"], "unresolved"), (["done"], "failed"), (["done"], "failed"), outcomes=["unresolved"])
+    ran = cli(proj, "hunt", "--yes")
+    assert re.fullmatch(r"found  \d+ candidates? in \d+ runs", result_of(ran, "found")[0]) and row(ran, "found"), ran
 
 
 def test_the_outcomes_listed_already_stay_in_the_line(tmp_path: Path) -> None:

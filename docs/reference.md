@@ -256,7 +256,7 @@ is never named. The row does not say that the word is a failure: an agent that h
 when a tool is down may be doing as it should. It misses a word that the agent also ends the same
 case with when nothing is wrong. The screen names the three most common, and `--json` has them all in
 `outcomes_counted_ok`, each with its `outcome` and its `runs`; with none to name the key is not there.
-A hunt stopped partway has the row and the key too, for the runs it holds. `rate` has them for
+The first line of a hunt that found nothing says how many runs ended as `failed`. A hunt stopped partway has the row and the key too, for the runs it holds. `rate` has them for
 `failed` alone, since it has no control to tell another word by, and its first line says how many
 runs ended so before it gives its number. A stopped rate, which gives no number, has neither.
 `doctor --run` and `replay` have them where their one run ended as `failed`, and the first line of

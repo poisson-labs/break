@@ -1496,6 +1496,13 @@ def _counted_ok_data(named: Sequence[tuple[str, int]]) -> dict[str, Any]:
             } if named else {}
 
 
+def _not_failures(count: int, among: str = "") -> str:
+    """How a first line ends where the agent ended runs as ``failed`` that were counted as no
+    failure: ``count`` of them, of the runs ``among`` names where the line has not named them."""
+    runs = look.fmt_count(count) + (f" of {among}" if among else "")
+    return f', with {runs} that ended "failed" not counted as failures'
+
+
 def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen: Any,
                  found: Sequence[Condition], left_out: Sequence[Condition],
                  search_rows: Sequence[Any], shrink_rows: Sequence[Any]) -> look.Result:
@@ -1586,6 +1593,8 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
                            detail=tuple(detail), nexts=(_ours(call.prog, "confirm"),),
                            schema=_schema("hunt"), data=data)
     sentence = f"no condition failed more than the control in {_n(spent.runs_spent, 'run')}{money}"
+    if ended_failed := dict(counted_ok).get("failed"):
+        sentence += _not_failures(ended_failed)
     nexts: tuple[str, ...] = ()
     if summary.set_aside and not search_rows and not cover.singles_untried:
         # not a search that found nothing: the cases it could have run on failed without a change
@@ -2158,8 +2167,7 @@ def _recheck_counted_ok(settings: Settings, done: Sequence[Any], runs: int, *, b
         "hunt again with the agent as it was before the fix, then confirm and recheck, since "
         f"{look.fmt_count(before)} of {_n(runs, 'reference run')} ended so too")
     named = (("failed", now),)
-    return (f', with {look.fmt_count(now)} of {_n(runs, "new run")} that ended "failed" not '
-            "counted as failures",
+    return (_not_failures(now, _n(runs, "new run")),
             [_counted_ok(settings, named, runs, what="hunt" if before else "recheck", then=then,
                          of="new run")],
             _counted_ok_data(named))
