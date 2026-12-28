@@ -233,13 +233,14 @@ When you have changed the agent,
 `poisson-break recheck` runs every finding again on the agent as it is now, over the cases and
 repeats of the finding's reference runs, and prints Trace's answer for each: `fails less`,
 `fails more`, `no significant difference` or `too small to tell`.
-`poisson-break recheck --yes --check` exits 4 when a finding fails more than it did, and
-`--strict` adds a finding that is too small to tell. `--check` alone cannot see a fix taken out
-again, since it compares with runs made while the agent still failed. `--old MODULE:NAME` compares
-with an agent you keep importable:
-[what each can see](https://github.com/poisson-labs/break/blob/main/docs/recheck.md#a-fix-taken-out-again). The
-`full-loop` example goes round the whole loop, and
+The `full-loop` example goes round the whole loop, and
 [Checking a fix](https://github.com/poisson-labs/break/blob/main/docs/recheck.md) explains each part.
+
+**In CI, `poisson-break recheck --yes --fixed` turns the build red when somebody takes a fix out again.**
+It runs the agent as the pull request has it, with each finding's fault and with none, and exits 4 when
+a fault breaks the agent. It reads no earlier run, so a fresh clone is enough.
+[In CI](https://github.com/poisson-labs/break/blob/main/docs/recheck.md#in-ci) has the workflow to copy, what it costs, and
+what to do about the findings nobody has fixed yet.
 
 ## The examples
 
@@ -249,7 +250,7 @@ key and no network against a scripted model.
 | Example | What it is | What it ends with |
 |---|---|---|
 | `desk` | a help desk with two read tools | 3 findings: the desk gives up when its order look-up fails |
-| `full-loop` | an order desk, and the same desk with a fix | 3 findings; after the fix is copied in, `recheck` reads all 3 as `fails less` |
+| `full-loop` | an order desk, and the same desk with a fix | 3 findings; after the fix is copied in, `recheck` reads all 3 as `fails less`, and `recheck --fixed` passes |
 | `stand-in` | a refund desk whose refund tool moves money, with a stand-in for it | 1 finding: after a lost reply the desk refunds twice (`duplicate_write`) |
 | `own-check` | a desk that always answers, with a check of the team's own | 3 findings judged by that check (`own:made_up`) |
 | `own-fault` | a desk, with a fault the team added to the catalogue | 1 finding: the desk falls over on an error page (`crashed`) |
@@ -268,7 +269,8 @@ key and no network against a scripted model.
   and writes the findings.
 - `findings`: lists the findings; `findings 1` shows one whole.
 - `replay`: runs one finding once and shows each tool call with the change on it.
-- `recheck`: runs every finding on the agent as it is now and reads Trace's answer.
+- `recheck`: runs every finding on the agent as it is now and reads Trace's answer. `recheck --fixed`
+  is the one for CI: it exits 4 when a fix is gone.
 - `rate`: measures how often the agent fails when requests meet a mix of conditions you declare,
   as one sentence with a 95% range.
 - `catalog`: lists every change Break knows; `--labels` adds the labels a change carries from

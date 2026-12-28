@@ -2,8 +2,9 @@
 
 A finding names a condition under which your agent fails. After you change the agent, `recheck`
 runs every finding's condition again on the agent as it is now, and says for each whether it
-fails less than it did. This page goes round the whole loop on an example that runs with no key
-and no network: hunt, confirm, put a fix in, recheck.
+fails less than it did. Then one line in CI turns the build red when somebody takes the fix out:
+`poisson-break recheck --yes --fixed` ([In CI](#in-ci)). This page goes round the whole loop on an
+example that runs with no key and no network: hunt, confirm, put a fix in, recheck, keep it in.
 
 ## Find something to fix
 
@@ -15,25 +16,16 @@ poisson-break confirm --yes
 
 The example is an order desk in `agent.py` that looks an order up once and gives up when the
 look-up fails. The confirm stage ends with three findings, one for each way the look-up was
-made to fail:
-
-```text
-confirmed  3 of 3 candidates fail more than the control (0.000)
-     condition                         verdict    rate   difference
-  1  tool:lookup_order#1=error         confirmed  1.000  +1.000
-  2  tool:lookup_order#1=timeout       confirmed  1.000  +1.000
-  3  tool:lookup_order#1=rate_limited  confirmed  1.000  +1.000
-  wrote      break-runs/order-desk-1/findings/1.toml, 2.toml, 3.toml
-  reference  54 runs
-next: poisson-break findings 1
-```
+made to fail: an error, a timeout and a rate limit. `poisson-break findings` lists them, and
+[Reading a finding](findings.md) says what each number means.
 
 ## Put the fix in
 
 The folder also holds `agent_fixed.py`: the same desk, except that a failed look-up is tried
-again, twice at most. Copy it over the agent.
+again, twice at most. Keep the old agent under another name, and copy the fixed one over it.
 
 ```sh
+cp agent.py agent_before.py
 cp agent_fixed.py agent.py
 ```
 
@@ -119,7 +111,11 @@ days lie between them. If your agent calls a hosted model, the model may have ch
 time, and a difference may be the model's and not your fix's. To rule that out, keep the old
 agent importable and name it with `--old MODULE:NAME`, as in `recheck --old
 agent_before:order_desk`. Break then runs the old agent and the new one now, on the same cases,
-and compares those two sets of runs.
+and compares those two sets of runs. That is twice the runs.
+
+Both agents run in one Python process and in one folder, so what they share is on both sides as it is
+now: a module both import, a prompt file both open, `[fails]`, the cases. A fix made there is not a
+difference between the two.
 
 Break has to reach the old agent's tools too. It does where both agents call the same functions, and
 where each has a `wrap` line of its own. It does not where the old agent is a copy of a file that
@@ -130,9 +126,9 @@ When none of a finding's reference runs could be counted, there is no "before" t
 `recheck` then makes no run for that finding and names it as `not rechecked`, with why; the others
 are rechecked. `--old` rechecks it too, since it runs both agents now.
 
-## In CI
+## The exit code
 
-`--check` makes the exit code carry the answer.
+A recheck that ran exits 0 whatever it found. `--check` makes the exit code carry the answer.
 
 | Command | Exits 4 when |
 |---|---|
@@ -140,47 +136,103 @@ are rechecked. `--old` rechecks it too, since it runs both agents now.
 | `poisson-break recheck --yes --check --strict` | a finding fails more, is too small to tell, or was not rechecked |
 
 A check that failed ends with a `check` line that says why: `failed, exit 4: findings 1 and 3 fail more`.
-Under `--strict` it also names the findings that are too small to tell or were not rechecked. Without
-`--check` a recheck that ran exits 0 whatever it found. Under `--json` the document's `passed` says the
-same as the exit code.
+Under `--strict` it also names the findings that are too small to tell or were not rechecked. Under
+`--json` the document's `passed` says the same as the exit code.
 
-With a finding that is not fixed yet, `--strict` fails every pull request that does not fix it, for as
-long as the runs are too few to tell, so use it once every finding is fixed. It does not hold
-anyone to a fix: with repeats enough, 8 in the example, a finding nobody fixed is
+`--strict` does not hold anyone to a fix: with repeats enough, 8 in the example, a finding nobody fixed is
 `no significant difference` and passes. Beside `--old` it also needs the repeats to tell that
 nothing changed once the finding is fixed: with the example's 3 a pull request that changes nothing
 is `too small to tell` and fails, and with 4 it is `no significant difference` and passes.
 
-### A fix taken out again
+**`--check` is not for CI.** Its "before" is an agent that still failed, and one that fails as it did then
+has not got worse. So a pull request that takes the fix out again passes. The next part has the line that
+does not let it.
 
-`--check` alone cannot see a fix taken out again. Its "before" is the reference run, made while the
-agent still failed, and an agent that fails as it did then has not got worse: the row says
-`still fails`, and the exit code is 0.
+## In CI
 
-`--old MODULE:NAME` compares with an agent you keep importable instead, such as a copy of the agent's
-file made once the fix is in. In the example `agent_fixed.py` is that copy. With the fix taken out of
-`agent.py`, `recheck --yes --check --old agent_fixed:order_desk` finds that each finding `fails more`,
-0.000 before and 1.000 now, and exits 4. Each finding is run twice, once on each agent, so it makes
-twice the runs. What it can see depends on four things:
+Put this line in the job that runs on every pull request:
 
-- **The copy has the fix.** Beside a copy from before the fix, taking the fix out is no worse either. The
-  copy is a file like any other, so a pull request can change it too.
-- **The copy holds the code that was fixed.** Both agents run in one Python process and in one folder, so a
-  module both import, or a prompt file both open, is on both sides as it is now, and a fix taken out of
-  it is not seen. Nor is a copied file enough where `break.toml` finds a tool by `at`: see
-  [above](#what-the-before-is).
-- **Both sides are judged by the settings and the cases as they are now.** A pull request that changes
-  `[fails]`, or what a case asks or expects, changes how both are judged, and can hide a step back.
-- **There are the runs to tell.** A small step back can be `too small to tell`, which `--check` passes:
-  with the fix taken out for one order of the example's six, the row reads 0.000 before and 0.167 now,
-  and the exit code is 0.
+```sh
+poisson-break recheck --yes --fixed
+```
+
+It runs the agent as the pull request has it on the cases of every finding, with nothing changed and then
+with the finding's own fault, and compares the two. It reads no earlier run, so it works in a fresh clone.
+
+- **Green, exit code 0:** `passed  3 of 3 findings stay fixed`.
+- **Red, exit code 4:** a fault breaks the agent again, or a finding could not be checked.
+
+To see it red, take the fix out of the example by putting the old agent back:
+
+```sh
+cp agent_before.py agent.py
+poisson-break recheck --yes --fixed  # exits 4
+```
+
+```text
+plan  check that 3 findings stay fixed, on the agent as it is now
+  findings  1 tool:lookup_order#1=error, 2 tool:lookup_order#1=timeout, 3 tool:lookup_order#1=rate_limited
+  runs      120: 30 with no fault, and 30 with each finding's fault
+  cap       2 hours
+  estimate  120 runs, about 0 s; no prices, so no dollars, from the control stage's 0 s a run
+note: Break calls your tools for real: run it against a test environment, never against anything that matters
+failed  3 of 3 findings break the agent
+     condition                         verdict           failed with the fault  failed without
+  1  tool:lookup_order#1=error         breaks the agent  30 of 30               0 of 30
+  2  tool:lookup_order#1=timeout       breaks the agent  30 of 30               0 of 30
+  3  tool:lookup_order#1=rate_limited  breaks the agent  30 of 30               0 of 30
+  never fixed?  --except 1,2,3 passes them until they are
+next: poisson-break replay 1 --hunt order-desk-1
+```
+
+The `next:` line runs one finding once, in your own clone, and shows each call the agent made. Each row
+says one of four things:
+
+| A row says | What it means | The build |
+|---|---|---|
+| `breaks the agent` | runs fail with the fault that do not fail without it | red |
+| `not checked` | Break could not ask, and a row under the table says why | red |
+| `too few runs to tell` | more runs failed with the fault, by so few that it can be chance; `next:` gives the line with twice the runs | green |
+| `stays fixed` | no more runs failed with the fault than without | green |
+
+A finding is `not checked` when its file or one of its cases is gone, when your own check judged it and
+`[fails]` names none now, when Break no longer reaches its tool, or when every run of one of its cases
+failed with no fault at all. A fix taken out could hide behind each of these, so the build is red until it
+is mended, or the finding is [excepted](#findings-nobody-has-fixed-yet).
+
+### The workflow
+
+On GitHub, as `.github/workflows/break.yml`:
+
+```yaml
+name: break
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  recheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      # What your agent needs to run. If the repository is a Python package: pip install poisson-break .
+      - run: pip install poisson-break
+      - run: poisson-break recheck --yes --fixed
+```
+
+Break runs in the folder that holds `break.toml`. Where that is not the top of the repository, give the
+last step a `working-directory`. If your agent calls a hosted model, give that step its key too.
 
 ### The files to commit
 
 `recheck` reads a hunt and not only its findings. Beside your agent, `break.toml` and the case file,
 commit two things from the hunt's folder, `break-runs/<hunt>/`: `hunt.json` and the `findings/`
-folder. With `--old` nothing more is needed. This `.gitignore` keeps those two and leaves out the
-rest, which is mostly the stored runs:
+folder. `--fixed` needs nothing more, and neither does `--old`. This `.gitignore` keeps those two and
+leaves out the rest, which is mostly the stored runs:
 
 ```gitignore
 break-runs/*/*
@@ -188,7 +240,8 @@ break-runs/*/*
 !break-runs/*/findings/
 ```
 
-Without `--old`, `recheck` also needs each finding's reference run, the folders
+`replay` works in a clone with these files too, on the first case Trace flagged. A `recheck` with neither
+`--fixed` nor `--old` also needs each finding's reference run, the folders
 `break-runs/<hunt>/store/<hunt>-reference-<n>`.
 
 **Read what they hold before you commit them.** Neither file holds a case's input, a reply or what a
@@ -225,8 +278,81 @@ perl -pi -e 's{--store (\x27?)/.*/break-runs/}{--store $1break-runs/}' break-run
 And for a tool that `break.toml` finds by `at`, its `hunt.json` has the key of each place in a
 dictionary that held the tool. If your keys name customers, make a new hunt.
 
-`recheck` runs the findings of the hunt made last. Once you commit a newer hunt, name the one you mean
-with `--hunt NAME`, in one `recheck` for each hunt you want held.
+`--fixed` holds one hunt at a time. Once you commit a second hunt with findings, give each one its own
+line in the workflow, with `--hunt NAME`; until you do, the build is red and names them. Without
+`--fixed`, `recheck` runs the findings of the hunt made last, or of the one `--hunt` names.
+
+### Findings nobody has fixed yet
+
+On the first day no finding is fixed, so the build is red. Name them on the line, and it is green:
+
+```sh
+poisson-break recheck --yes --fixed --except 1,2,3
+```
+
+The red screen has the option ready to copy, on its `never fixed?` row. The findings you except are still
+run and shown, and fail nothing. In the pull request that fixes finding 2, take the 2 off: from then on
+the build holds it. If one is left on, the build says so: `finding 2 (tool:lookup_order#1=timeout) no
+longer breaks the agent: take 2 off --except`. When the last one is fixed, take the option off.
+
+An excepted finding is also the way out where the outcome a finding fails by is one your team now holds
+to be right. Except it, hunt again, and then name the new hunt with `--hunt` or take the old hunt's folder
+away.
+
+### What it costs
+
+One set of runs with no fault and one for each finding: the findings and one more, times their cases,
+times the runs of a case. The example has 3 findings on 6 cases and runs each case 5 times: 120 runs on
+every pull request. Eight findings on 3 cases are 162.
+
+A case is run as often as `confirm` ran it, and at least 4 times for one finding, 5 for two to six, and 6
+for seven to 23. That is enough for a fault that breaks one case every time to turn the build red. The
+plan at the top of the output has the count, and `--dry-run` shows it and runs nothing. `[limits]` in
+`break.toml` holds for each build by itself: what the hunt cost does not count, and a build that meets
+a cap has checked nothing and exits 3.
+
+### When the agent does not fail every time
+
+A fault that breaks the agent every time it comes is always caught. One that breaks it now and then can
+be missed. Give `--repeats 10`, which runs every case ten times with a fault and with none. Of builds that
+take one fix out, with eight findings on 3 cases, this many turn red:
+
+| With the fault the agent fails | At the usual 6 runs of a case | With `--repeats 10` |
+|---|---|---|
+| every run | all | all |
+| half of its runs | 78 in 100 | more than 99 in 100 |
+| a third of its runs | 25 in 100 | 83 in 100 |
+
+`--repeats 10` is also the remedy where the agent often fails with no fault at all. A note then says how
+often, as in `the agent failed 5 of 18 runs with no fault`, and the comparison allows for it. Where it
+fails 1 run in 10, a build with every fix in is hardly ever red by chance: 3 in 1,000 at most. Where it
+fails every second run, up to 10 in 100 are at the usual count, and fewer than 2 in 100 with `--repeats
+10`. More cases, or one that fails more often than the rest, make it more frequent.
+
+`--strict` asks for more: it is red too where a finding is `too few runs to tell`, and where its fault
+landed in no run. It is for an agent that never fails by chance.
+
+### What it does not see
+
+- An excepted finding that gets worse, and a fault that no finding names.
+- A fault that breaks the agent only now and then, at the usual count. Give `--repeats 10`.
+- A fix taken out in a pull request that also does one of these. Each is in the diff for a reviewer to see:
+  - It renames the outcome the agent ends with, to a word that is not `failed` and not in `[fails]`. An
+    outcome or a check taken out of `[fails]` still counts, and a run the agent itself ends as `failed`
+    always does.
+  - It raises a number in `[fails]`, or loosens your own check or a tool's stand-in.
+  - It edits a finding's case: its `input`, or what it should `expect`.
+  - It stops reading a setting of your own that a finding changes (`env:...`).
+  - It sends the call round Break, or answers it from a cache. The build is green, with the note `the fault
+    landed in no run`, and `--strict` is red.
+  - It edits `--except`, the workflow or a finding's file, or takes a whole hunt's folder away while
+    another hunt has findings.
+
+Two more things turn a build red with every fix in:
+
+- **A pull request from a fork has no key for a hosted model,** so every run fails.
+- **A case that rightly ends as `failed` with no fault** makes every finding that has it `not checked`.
+  Except those findings.
 
 ## What a recheck does not show
 

@@ -91,7 +91,9 @@ rechecked  3 of 3 findings now fail less
 next: poisson-trace fix-check order-desk-1-reference-1 order-desk-1-recheck-1-1 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
 ```
 
-Each finding failed in every run of its reference run and in none now.
+Each finding failed in every run of its reference run and in none now. From here on one line in CI keeps
+the fix in: `poisson-break recheck --yes --fixed` passes on this agent, and exits 4 once somebody takes the
+fix out.
 [Checking a fix](https://github.com/poisson-labs/break/blob/main/docs/recheck.md) explains each part.
 
 ## stand-in

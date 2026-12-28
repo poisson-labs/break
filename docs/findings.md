@@ -141,6 +141,10 @@ agent made with the change that landed on it. Where the agent crashed, an `error
 raised, with the file and line of your own code; that is shown here and written to no file. `--case ID`
 picks another of the finding's cases.
 
+In a clone that has the hunt's `hunt.json` and `findings/` and none of its runs, `replay` works too. No
+failed run is there to pick by, so it takes the first case Trace flagged, on the seed of that case's
+first run, and a note says so.
+
 ## The file
 
 Each finding is a file, `break-runs/<hunt>/findings/<n>.toml`, plain TOML that can be committed
