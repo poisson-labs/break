@@ -266,10 +266,10 @@ gives its number. A stopped rate, which gives no number, has neither.
 says it in its first line. `doctor --run` and `replay` have them where their one run ended as `failed`,
 and the first line of `replay` says it after `did not fail`. `recheck` has them for `failed` alone, over
 the runs it made on the agent as it is now, and its first line says how many of those ended so.
-Reference runs, and runs of the agent `--old` names, are not among them. `recheck --fixed` has neither,
-since there `failed` always counts as a failure. A reference run keeps the
+Reference runs, and runs of the agent `--old` names, are not among them. A reference run keeps the
 outcome it was stored with, so where some ended so too the row asks for a new hunt with the agent as it
-was before the fix, and not for another recheck. A stopped recheck has neither.
+was before the fix, and not for another recheck. A stopped recheck has neither, and `recheck --fixed`
+never does: there `failed` always counts as a failure.
 
 **When a call was sent.** Break counts a call as sent when it reaches the wrapped tool. Two calls
 that overlap, from two threads say, are told apart from one sent again after the loss. An agent

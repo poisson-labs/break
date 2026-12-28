@@ -9,6 +9,9 @@
 - `--except` with nothing after it is a line that lost its numbers, not a line that holds everything.
 - Under `--strict` with nothing red but a fault that landed nowhere, the next command shows the calls of that finding.
 - An agent that calls a tool `break.toml` does not class stops the gate: nothing was checked.
+- Findings confirmed at different counts share the runs with no fault, made as often as the largest count: fewer would
+  tell less of the finding that was confirmed on more.
+- What an error says is shown and kept nowhere: not in the gate's folder, and not in the log under the home folder.
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.commands_support import CODES, Project, cli, json_document, refused_once
+from tests.commands_support import CODES, Project, cli, files_under, json_document, refused_once
 from tests.fixed_support import (
     BREAKS, FIXED, HOLDS, agent, at, checkout, counts, everywhere, gate, hunted, kept, put, swap, tool_file, verdicts)
 
@@ -129,3 +132,33 @@ def test_a_tool_nobody_classed_stops_it(clone: Project) -> None:
     assert ran.exit == CODES["stopped"], ran
     doc = json_document(ran)
     assert doc["verdict"] == "stopped" and "pay" in doc["sentence"] and doc.get("passed") is not True, doc
+
+
+def test_what_an_error_says_is_kept_in_no_file(clone: Project) -> None:
+    """The agent falls over under the fault, and then a check of the team's own falls over on every run."""
+    private = "zanzibar"
+    put(clone, "desk.py", agent(ALWAYS, badly='raise RuntimeError("zanzi".ljust(6, "b") + "ar")'))
+    swap(clone, "break.toml", '"outcomes" = ["unresolved"]', '"outcomes" = ["unresolved"]\n"checks" = ["crashed"]')
+    assert verdicts(gate(clone, exit="check")) == [BREAKS]
+
+    def held() -> list[str]:
+        return [name for folder in (clone.folder, clone.home) for name, text in files_under(folder).items()
+                if private.encode() in text]
+
+    assert (clone.hunt("desk-1") / "fixed" / "store").is_dir() and held() == []
+    put(clone, "checks.py", 'def ok(run):\n    raise ValueError("zanzi".ljust(6, "b") + "ar")\n')
+    swap(clone, "break.toml", '"run_seconds" = 30', '"run_seconds" = 30\n"own" = "checks:ok"')
+    ran = cli(clone, "recheck", "--yes", "--fixed")
+    assert ran.exit == CODES["stopped"] and private in ran.out, "the person at the screen is told"
+    assert held() == [], "and no file is"
+
+
+def test_findings_of_different_counts_share_the_runs_with_no_fault(tmp_path: Path) -> None:
+    """The second finding was confirmed at 8 runs of an order and the first at 3, which two findings raise to 5."""
+    made = hunted(tmp_path / "made", findings=2, vary={"tools": ["error", "timeout"]})
+    clone = checkout(made, tmp_path / "clone")
+    file = "break-runs/desk-1/findings/2.toml"
+    (line,) = [one for one in (clone.folder / file).read_text(encoding="utf-8").splitlines() if one.startswith("repeats = ")]
+    swap(clone, file, f"\n{line}\n", "\nrepeats = 8\n")
+    doc = gate(clone, exit="check")
+    assert counts(doc) == [(15, 15, 0, 24), (24, 24, 0, 24)] and len(clone.runs()) == 24 + 15 + 24, doc
