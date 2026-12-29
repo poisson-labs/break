@@ -395,6 +395,7 @@
   ],
   "files": [
    "candidates.json",
+   "commands.json",
    "confirm.json",
    "findings",
    "findings/1.toml",
