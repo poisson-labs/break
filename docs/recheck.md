@@ -212,6 +212,10 @@ A finding is `not checked` when:
 A fix taken out could hide behind each of these, so the build is red until it is mended, or the finding is
 [excepted](#findings-nobody-has-fixed-yet).
 
+**Where a tool only has a new name in your code,** keep the old one in `break.toml` and change its `at`:
+`lookup_order = { class = "read", at = "agent:find_order" }`. With a `wrap` line, keep the old name there
+too. The findings then hold as before. This is right only where the tool still does the same job.
+
 ### The workflow
 
 On GitHub, as `.github/workflows/break.yml`:

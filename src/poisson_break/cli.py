@@ -2603,6 +2603,8 @@ def _fixed_result(call: _Call, gate: Any, out: Any, excepted: Sequence[int],
                                   "failed without"), table))
     detail += _not_checked([one for one in out.findings if one.verdict == UNCHECKED],
                            gate.excepted)
+    detail += [look.Row("renamed?", way_out) for way_out in dict.fromkeys(
+        one.renamed for one in out.held) if way_out is not None]
     breaks = [one for one in out.held if one.verdict == BREAKS]
     if breaks:
         every = ",".join(map(str, sorted({*excepted, *(one.number for one in breaks)})))
