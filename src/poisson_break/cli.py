@@ -104,6 +104,9 @@ REAL = ("Break calls your tools for real: run it against a test environment, nev
 #: run the command stores, and nothing else is made of it.
 _AGENT_VERSION = "POISSON_AGENT_VERSION"
 
+#: The variable that is ``true`` in every job GitHub runs, and nowhere else.
+_ON_GITHUB = "GITHUB_ACTIONS"
+
 #: The look's own two options, which the lines `init` prints back leave out.
 _LOOKS_OWN = ("--plain", "--debug")
 #: The one placeholder a printed command may hold, where only the user knows the value.
@@ -2488,6 +2491,14 @@ def _fixed_plan(settings: Settings, gate: Any) -> look.Plan:
                            "excepted": sorted(gate.excepted), "runs": gate.runs})
 
 
+def _github_warning(text: str) -> str:
+    """A line GitHub takes out of a job's log and shows with the run, as a warning. The text is
+    escaped as GitHub reads it back, so that text of the user's own stays in this one line."""
+    for sign, escaped in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A")):
+        text = text.replace(sign, escaped)
+    return f"::warning::{text}\n"
+
+
 def _fixed(call: _Call) -> int:
     """``recheck --fixed``: the findings held to being fixed, for CI."""
     from poisson_break.confirm import check_trace
@@ -2495,6 +2506,7 @@ def _fixed(call: _Call) -> int:
     from poisson_break.hunt import HuntStopped, failing
 
     args = call.args
+    on_github = os.environ.get(_ON_GITHUB) == "true"  # before the agent, which could change it
     if args.old is not None:
         raise look.Refused("--fixed and --old answer two questions: --fixed runs the agent as it "
                            "is now with each fault and with none, --old compares it with another "
@@ -2552,6 +2564,13 @@ def _fixed(call: _Call) -> int:
         raise look.Refused(_one_line(wrong)) from None
     for line in out.notes:
         look.note(line)
+    if on_github:
+        # the note is in the log of a green build, which nobody opens; on stderr, as --json needs
+        for one in out.findings:
+            if one.can_come_off:
+                look.err(_github_warning(
+                    f"{call.prog}: take {one.number} off --except: finding {one.number} "
+                    f"({one.condition}) no longer breaks the agent"))
     look.show(_fixed_result(call, gate, out, excepted, again))
     return EXIT_DONE if out.passed else EXIT_CHECK
 

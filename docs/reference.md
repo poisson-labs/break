@@ -1162,6 +1162,10 @@ it is now. [In CI](recheck.md#in-ci) is how to use it; this is what it does.
   `--case` where the case `replay` would take by itself did not fail in these runs: the case that failed
   most, the first of them.
 
+In a job of GitHub's, where the variable `GITHUB_ACTIONS` is `true`, each finding whose note says to take it
+off `--except` is also a line `::warning::…` on stderr, which GitHub shows with the run. It moves nothing
+else: not the exit code, and not stdout, under `--json` too.
+
 With `--strict` the check also fails where a finding is `too few runs to tell`, and where a fault landed in
 no run. `--old` beside `--fixed` is refused, `--check` beside it adds nothing, and `--except` and
 `--repeats` are refused without it.

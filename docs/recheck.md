@@ -310,8 +310,13 @@ poisson-break recheck --yes --fixed --except 1,2,3
 The red screen has the option ready to copy, on its `never fixed?` row. The findings you except are still
 run and shown, and fail nothing, also where their runs could not be counted. In the pull request that fixes
 finding 2, take the 2 off: from then on the build holds it. If one is left on, the build says so: `finding
-2 (tool:lookup_order#1=timeout) no longer breaks the agent: take 2 off --except`. When the last one is
-fixed, take the option off.
+2 (tool:lookup_order#1=timeout) no longer breaks the agent: take 2 off --except`. Until you do, a pull
+request that takes that fix out again passes. On GitHub it is a warning too, which stands with the run and
+not only in its log, and the build stays green. An agent that fails by chance can pass a finding once that
+nobody has fixed. When the last one is fixed, take the option off.
+
+A number belongs to its hunt: the same fault can have another number in the next one. Look the numbers up
+again when the line names another hunt; `poisson-break findings` lists them.
 
 An excepted finding is also the way out where the outcome a finding fails by is one your team now holds
 to be right. Except it, hunt again, and then name the new hunt with `--hunt` or take the old hunt's folder

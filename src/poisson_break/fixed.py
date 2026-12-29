@@ -275,6 +275,12 @@ class Checked:
         """Whether its runs were made and compared, and its fault took effect in none."""
         return self.landed == 0 and self.verdict != UNCHECKED
 
+    @property
+    def can_come_off(self) -> bool:
+        """Whether it is excepted and no longer has to be: its fault landed, and no larger share
+        of its runs failed."""
+        return self.excepted and self.verdict == HOLDS and not self.unlanded
+
 
 @dataclass(frozen=True, kw_only=True)
 class Outcome:
@@ -560,6 +566,6 @@ def _beside(findings: Sequence[Checked], clean: _Runs) -> list[str]:
         if one.unlanded:
             notes.append(f"{named}: the fault landed in no run, so these runs do not show what "
                          "your agent does when it lands")
-        elif one.excepted and one.verdict == HOLDS:
+        elif one.can_come_off:
             notes.append(f"{named} no longer breaks the agent: take {one.number} off --except")
     return notes
