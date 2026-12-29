@@ -2819,6 +2819,9 @@ def _doctor(call: _Call) -> int:
         if row.outcome == "ok" and row.reported == "failed":
             named = ((row.reported, 1),)
             detail.append(_counted_ok(settings, named, 1, then="then hunt"))
+            detail.append(look.Row(
+                "in CI", "recheck --fixed counts it as a failure, listed or not: a finding with a "
+                "case that always ends so is not checked, and the build is red"))
             data.update(_counted_ok_data(named))
     look.note(REAL)
     for note in _reached_notes(reached):

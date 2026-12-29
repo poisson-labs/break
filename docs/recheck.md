@@ -330,7 +330,8 @@ away.
 
 One set of runs with no fault and one for each finding: the findings and one more, times their cases,
 times the runs of a case. The example has 3 findings on 6 cases and runs each case 5 times: 120 runs on
-every pull request. Eight findings on 3 cases are 162.
+every pull request. Eight findings on 3 cases are 162. An excepted finding is run too, but the runs of a case
+go by the findings that are held: with two or all three excepted the example runs each case 4 times, 96 runs.
 
 A case is run as often as `confirm` ran it, and at least 4 times for one finding, 5 for two to six, and 6
 for seven to 23. That is enough for a fault that breaks one case every time to turn the build red, where
