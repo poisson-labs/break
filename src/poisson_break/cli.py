@@ -1033,9 +1033,11 @@ def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int
 def _hunt(call: _Call) -> int:
     from poisson_break.hunt import (
         HuntStopped,
+        begin_command,
         check_changes,
         check_control,
         check_counted,
+        command,
         control,
         mix_in_force,
     )
@@ -1147,22 +1149,28 @@ def _hunt(call: _Call) -> int:
     shrink_rows: list[Any] = []
     arm = "control"  # the stage under way, and the arm its runs are stored in
     try:
-        bar, tell = _progress("control", plan.control_runs)
-        with bar:
-            summary = control(hunt, on_progress=tell)
-        check_counted(hunt, "control")
-        if summary.high_base_rate and summary.rate is not None:
-            look.note(f"the agent fails {look.fmt_rate(summary.rate)} of its control runs: a "
-                      "search can at best find failures about twice as fast as chance here, "
-                      "and those failures are the first thing to fix")
-        arm = "search"
-        # A hunt that has begun to shrink has ended its search, whatever the settings say now:
-        # the runs it is given since are for the shrinking.
-        over = kept is not None or "shrink" in hunt.stored()
-        seen = _search(hunt, settings, None if over else strategy, summary, plan, search_rows,
-                       ended=kept is not None)
-        arm = "shrink"
-        found, left_out = _candidates(hunt, settings, seen, summary, shrink_rows, kept=kept)
+        with command(hunt, "hunt"):
+            bar, tell = _progress("control", plan.control_runs)
+            with bar:
+                summary = control(hunt, on_progress=tell)
+            check_counted(hunt, "control")
+            if summary.high_base_rate and summary.rate is not None:
+                look.note(f"the agent fails {look.fmt_rate(summary.rate)} of its control runs: a "
+                          "search can at best find failures about twice as fast as chance here, "
+                          "and those failures are the first thing to fix")
+            arm = "search"
+            # A hunt that has begun to shrink has ended its search, whatever the settings say now:
+            # the runs it is given since are for the shrinking.
+            over = kept is not None or "shrink" in hunt.stored()
+            seen = _search(hunt, settings, None if over else strategy, summary, plan, search_rows,
+                           ended=kept is not None)
+            arm = "shrink"
+            found, left_out = _candidates(hunt, settings, seen, summary, shrink_rows, kept=kept)
+            if found and kept is None:
+                from poisson_break.confirm import write_candidates
+
+                begin_command(hunt)  # a hunt cut after its last run has these still to write
+                write_candidates(hunt, found)
     except HuntStopped as stop:
         raise _stopped(call, settings, hunt, stop, "hunt", resume) from None
     except KeyboardInterrupt:
@@ -1171,13 +1179,6 @@ def _hunt(call: _Call) -> int:
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=after) from None
 
-    if found and kept is None:
-        from poisson_break.confirm import write_candidates
-
-        try:
-            write_candidates(hunt, found)
-        except _refusals() as wrong:
-            raise look.Refused(_one_line(wrong), nexts=after) from None
     look.show(_hunt_result(call, settings, hunt, summary, seen, found, left_out, search_rows,
                            shrink_rows))
     return EXIT_DONE
@@ -1672,7 +1673,7 @@ def _confirm(call: _Call) -> int:
         read_candidates,
         read_stages,
     )
-    from poisson_break.hunt import HuntStopped
+    from poisson_break.hunt import HuntStopped, close_command
 
     args = call.args
     settings = _settings(call)
@@ -1698,7 +1699,9 @@ def _confirm(call: _Call) -> int:
                                f'"{hunt.name}" has runs missing: finish it before asking again',
                                nexts=(resume,))
         try:
-            judged = confirm(hunt)  # a finished stage asked again runs nothing
+            # a finished stage runs nothing, and its answer is no command's end; one with a finding
+            # or a reference run still to make is finished first
+            judged = finished_stage(hunt) or confirm(hunt)
         except HuntStopped as stop:
             raise _stopped(call, settings, hunt, stop, "confirm", resume) from None
         except _refusals() as wrong:
@@ -1728,6 +1731,8 @@ def _confirm(call: _Call) -> int:
         except _refusals() as wrong:
             raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
         if answered is not None:
+            if not args.dry_run:
+                close_command(hunt.folder, "confirm")
             look.show(_confirm_result(call, settings, hunt, answered, already=True))
             return EXIT_DONE
 
@@ -2848,6 +2853,7 @@ def _measure(call: _Call) -> int:
         HuntError,
         HuntStopped,
         cannot_go_on,
+        close_command,
         faults_from_outside,
         latest_rate,
         new_rate,
@@ -2890,6 +2896,8 @@ def _measure(call: _Call) -> int:
         # shown from what its folder holds: neither the agent nor the settings' mix is needed
         _tell_since(call, settings, rate, tell)
         tell_outside(rate.mix)
+        if not args.dry_run:
+            close_command(rate.folder, "rate")
         return _show_rate(call, settings, rate, tell, notes)
     target = _target(call, settings)
     try:

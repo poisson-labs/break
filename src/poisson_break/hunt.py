@@ -61,6 +61,12 @@ opened again reads the commit once, before its first run, and adds an entry to
 ``later_commits`` when it differs from the last one recorded. Git is optional: without it, or
 with one that fails, the hunt runs the same and the reading says why.
 
+**What ran on a hunt.** A hunt's folder holds ``commands.json``: for each of ``hunt``, ``confirm``
+and ``recheck``, or for ``rate``, that the last of its kind began, when and how it ended, and how
+many rows the store then held of its stages. ``command`` is one command, around all it does;
+``begin_command`` comes before each thing it writes, and the end is written after the last. So a
+command that was killed has no end, and one that wrote nothing leaves the file as it was.
+
 **A way in** is any object with the shape of ``Target``. ``RolloutTarget`` is the first: a plain
 Prove target, ``(cfg, seed) -> Episode``, whose tools are wrapped with
 ``poisson_break.apply.wrap``. ``load_target`` makes one from the settings.
@@ -207,6 +213,9 @@ __all__ = [
     "held_by",
     "load_target",
     "Limits",
+    "command",
+    "begin_command",
+    "close_command",
     "ToolInfo",
     "RunResult",
     "TARGET_INTERFACE_VERSION",
@@ -218,6 +227,18 @@ HUNT_SCHEMA: Final = "poisson_break.hunt/1"
 RATE_SCHEMA: Final = "poisson_break.rate/1"
 """The name of the shape of ``rate.json``, which a rate's folder holds beside ``hunt.json``; its
 first key."""
+
+COMMANDS_SCHEMA: Final = "poisson_break.commands/1"
+"""The name of the shape of ``commands.json``; its first key."""
+
+COMMANDS: Final = MappingProxyType({
+    "hunt": ("control", "search", "shrink"), "confirm": ("confirm", "reference"),
+    "recheck": ("recheck",), "rate": ("rate",)})
+"""The commands ``commands.json`` has an entry for, each with the stages whose rows are its."""
+
+ENDS: Final = ("done", "stopped", "failed")
+"""How a command ended, as its entry says under ``how``: it did all it had to do, it stopped with
+work left, or it ended on an error. A closed list; a command that has not ended has none of them."""
 
 RATE_STATES: Final = ("unfinished", "finished", "no_rate")
 """Where a rate stands, as its ``rate.json`` says under ``state``: runs are left to make; it ended
@@ -258,6 +279,7 @@ _NOT_NUMBERED_ON = ("control", "confirm")
 _HUNT_FILE = "hunt.json"
 _CANDIDATES_FILE = "candidates.json"
 _RATE_FILE = "rate.json"
+_COMMANDS_FILE = "commands.json"
 # The one stage of a rate, which is also its one arm's word and the word its numbers follow.
 _RATE = "rate"
 # The kind, and the folder inside the hunt's own, of the runs that hold its findings to being fixed.
@@ -662,7 +684,7 @@ class Hunt:
 
     __slots__ = ("name", "kind", "folder", "store", "proposals", "settings", "cases", "target",
                  "plan", "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
-                 "_since", "_why_not", "_commit", "_agent_version")
+                 "_since", "_why_not", "_commit", "_agent_version", "_commands")
 
     name: str
     kind: str
@@ -684,6 +706,7 @@ class Hunt:
     _why_not: dict[str, dict[str, str]]
     _commit: list[dict[str, Any]]
     _agent_version: str | None
+    _commands: list[_Command]
 
     def __init__(self, *, name: str, folder: Path, settings: Settings,
                  cases: tuple[Mapping[str, Any], ...], target: Target, plan: HuntPlan,
@@ -720,6 +743,9 @@ class Hunt:
             # What this opening of the hunt was handed as the agent's version, for the runs it
             # makes. It is kept nowhere else: another opening may be handed another.
             "_agent_version": agent_version if records.is_agent_version(agent_version) else None,
+            # The commands under way on this opening of the hunt, the innermost last: what a
+            # beginning is written for.
+            "_commands": [],
         }
         for field, value in held.items():
             object.__setattr__(self, field, value)
@@ -912,9 +938,9 @@ def _reached_data(target: object) -> list[dict[str, Any]] | None:
 
 
 def _write_file(folder: Path, data: Mapping[str, Any], file: str = _HUNT_FILE) -> None:
-    """Write ``hunt.json``, or a rate's ``rate.json``, whole, through a temporary file, so a reader
-    never finds half. The temporary file is this writer's own, named by its process and thread, and
-    is taken away when the write does not finish, so the file is then as it was."""
+    """Write ``hunt.json``, or another of the folder's files, whole, through a temporary file, so a
+    reader never finds half. The temporary file is this writer's own, named by its process and
+    thread, and is taken away when the write does not finish, so the file is then as it was."""
     path = folder / file
     text = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -2568,7 +2594,8 @@ def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: st
            spec: SweepSpec, stage: str, about: Mapping[str, Any]) -> None:
     """Before the first run of a call that runs anything: say in the hunt's file which run is
     which arm, and make the Prove run. The file comes first, so that no row is ever stored
-    whose arm the file does not name."""
+    whose arm the file does not name. Before either, the command under way says that it began."""
+    begin_command(hunt)
     changed = False
     if run_id not in data["arms"]:
         data["arms"][run_id] = {**about, "probability_kind": _probability_kind(
@@ -2649,6 +2676,144 @@ def _begin(hunt: Hunt, data: dict[str, Any], store: Store, run_id: str, salt: st
     except StoreError as wrong:
         raise HuntError(f'the run "{run_id}" could not be made in the hunt\'s store '
                         f"({_one_line(wrong)})") from wrong
+
+
+# ---------------------------------------------------------------------------
+# what ran on a hunt
+# ---------------------------------------------------------------------------
+
+
+def _is_entry(entry: Any) -> bool:
+    """Whether a command's entry has the shape this version writes; keys it does not know are
+    passed over."""
+    return (isinstance(entry, dict) and {"began", "ended", "how", "rows"} <= set(entry)
+            and isinstance(entry["rows"], dict)
+            and all(type(count) is int for count in entry["rows"].values()))
+
+
+def _commands_said(folder: Path) -> dict[str, Any]:
+    """The entries of a hunt's ``commands.json``, by command. None where there is no file, or one
+    this version cannot read: nothing is then known of what ran. An entry of a command this
+    version does not have is handed back as it is, to be kept."""
+    try:
+        data = json.loads(records.plain_file(folder / _COMMANDS_FILE).read_text(encoding="utf-8"))
+        said = data["commands"] if data["schema"] == COMMANDS_SCHEMA else {}
+        if isinstance(said, dict) and all(
+                _is_entry(said[name]) for name in COMMANDS if name in said):
+            return said
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        pass
+    return {}
+
+
+class _Command:
+    """One command on a hunt, and its entry in the hunt's ``commands.json``."""
+
+    def __init__(self, folder: Path, hunt: str, name: str) -> None:
+        self.folder = folder
+        self.hunt = hunt
+        self.name = name
+        self.began = datetime.datetime.now(datetime.UTC).isoformat()
+        self.wrote = False  # whether it has said that it began
+
+    def begin(self) -> None:
+        """Say that it began, once. The rows said before are kept, so that one taken away since
+        still shows once this command has ended, or if it never does."""
+        if self.wrote:
+            return
+        said = _commands_said(self.folder)
+        self._write(said, None, None, said[self.name]["rows"] if self.name in said else {})
+        self.wrote = True
+
+    def end(self, how: str) -> None:
+        """Say how it ended, in one of ``ENDS``, and how many rows the store holds of its stages:
+        never fewer than were said before."""
+        if self._leaves(_commands_said(self.folder), how):
+            return
+        held = self._held()
+        # Read again: counting a large store takes time, and another command may have written.
+        said = _commands_said(self.folder)
+        if self._leaves(said, how):
+            return
+        rows = dict(said[self.name]["rows"]) if self.name in said else {}
+        for run_id, count in held.items():
+            rows[run_id] = max(count, rows.get(run_id, 0))
+        self._write(said, datetime.datetime.now(datetime.UTC).isoformat(), how, rows)
+
+    def _leaves(self, said: Mapping[str, Any], how: str) -> bool:
+        """Whether this command's end is not one to write. After a beginning of its own, it is not
+        where another of its kind has begun since and not ended. With none, it wrote nothing, and
+        its end is written only over one that is not ``done``: a command that was cut or stopped
+        short, run again, has found nothing left to do or has stopped again. A refusal is not an
+        end."""
+        before = said.get(self.name)
+        if self.wrote:
+            return (before is not None and before["ended"] is None
+                    and before["began"] != self.began)
+        return before is None or before["how"] == "done" or how == "failed"
+
+    def _held(self) -> dict[str, int]:
+        """The rows the store holds of each run of this command's stages, whoever stored them and
+        whether or not they were counted."""
+        if not (self.folder / "store").is_dir():
+            return {}
+        store, prefix = Store(self.folder / "store"), f"{self.hunt}-"
+        return {run_id: int(store.count(run_id)) for run_id in store.runs()
+                if run_id.startswith(prefix)
+                and run_id[len(prefix):].split("-", 1)[0] in COMMANDS[self.name]}
+
+    def _write(self, said: Mapping[str, Any], ended: str | None, how: str | None,
+               rows: Mapping[str, int]) -> None:
+        entry = {"began": self.began, "ended": ended, "how": how, "rows": rows}
+        _write_file(self.folder, {"schema": COMMANDS_SCHEMA,
+                                  "commands": {**said, self.name: entry}}, _COMMANDS_FILE)
+
+
+@contextlib.contextmanager
+def command(hunt: Hunt, name: str) -> Iterator[None]:
+    """One command on a hunt, one of ``COMMANDS``, around all that it writes: how it ended is said
+    in the hunt's ``commands.json`` as it leaves, and that it began by ``begin_command``. It ended
+    ``stopped`` on a ``HuntStopped`` or Ctrl-C and ``failed`` on any other error, which passes
+    through. An end that cannot be written is left out, since the command has its answer: it then
+    reads as cut. Runs that hold findings to being fixed are no part of the hunt, and nothing is
+    said of them."""
+    if hunt.kind == _FIXED:
+        yield
+        return
+    one = _Command(hunt.folder, hunt.name, name)
+    hunt._commands.append(one)
+    how = "failed"
+    try:
+        yield
+        how = "done"
+    except (HuntStopped, KeyboardInterrupt):
+        how = "stopped"
+        raise
+    finally:
+        hunt._commands.remove(one)
+        with contextlib.suppress(Exception):
+            one.end(how)
+
+
+def begin_command(hunt: Hunt) -> None:
+    """Say in the hunt's ``commands.json`` that the command under way began, before the first thing
+    it writes: called before each, and written once. With no command under way, as where a
+    program runs a stage by itself, nothing is said. A file that cannot be written is a
+    ``HuntError``, and nothing is run."""
+    for one in hunt._commands[-1:]:
+        try:
+            one.begin()
+        except (OSError, ValueError) as wrong:
+            raise HuntError(f'"{one.folder / _COMMANDS_FILE}" could not be written '
+                            f"({_one_line(wrong)}), so nothing was run") from None
+
+
+def close_command(folder: Path, name: str) -> None:
+    """Say of a hunt or a rate, by its folder, that a command which had nothing left to do is done,
+    where the last of its kind was cut or stopped short. Any other entry is left as it is, and
+    none is made."""
+    with contextlib.suppress(Exception):
+        _Command(folder, folder.name, name).end("done")
 
 
 # ---------------------------------------------------------------------------
@@ -3349,6 +3514,12 @@ def run_rate(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = Non
     time it was opened, ends it for good with no rate."""
     if not isinstance(hunt, Hunt) or hunt.kind != _RATE:
         raise TypeError("run_rate runs a rate that open_rate opened")
+    with command(hunt, _RATE):
+        return _run_draws(hunt, on_progress)
+
+
+def _run_draws(hunt: Hunt, on_progress: Callable[[int, int], None] | None) -> Rate:
+    """``run_rate``, once it is known to be a rate."""
     _check_progress(on_progress)
     rate = read_rate(hunt.settings, hunt.name)
     if rate.state != "unfinished":
@@ -3367,6 +3538,7 @@ def run_rate(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = Non
            about={"stage": _RATE, "condition": None, "cases": None, "repeats": 1,
                   "draws": rate.draws}, draws=rate.draws)
     _finish(hunt, f"{hunt.name}-{_RATE}", rate.draws)
+    begin_command(hunt)  # a rate cut after its last draw has its result still to write
     _end_rate(rate)
     return read_rate(hunt.settings, hunt.name)
 

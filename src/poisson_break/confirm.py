@@ -98,8 +98,10 @@ from poisson_break.hunt import (
     Target,
     _run_unstored,
     _store,
+    begin_command,
     check_cases,
     check_counted,
+    command,
     control,
     first_seed,
     open_held,
@@ -1073,6 +1075,7 @@ def read_stages(hunt: Hunt) -> tuple[Stage, ...]:
 
 
 def _write_stages(hunt: Hunt, stages: Sequence[_Stage]) -> None:
+    begin_command(hunt)
     _write_json(hunt.folder / _CONFIRM_FILE, {
         "schema": CONFIRM_SCHEMA,
         "stages": [{"number": stage.number, "repeats": stage.repeats,
@@ -1284,6 +1287,7 @@ def _findings_of(hunt: Hunt, stage: _Stage, tested: Sequence[Tested],
         if finding is None:
             number += 1
             finding = _new_finding(hunt, stage, one, number, stored)
+            begin_command(hunt)
             write_finding(hunt, finding)
         findings.append(finding)
     return tuple(findings)
@@ -1339,6 +1343,13 @@ def confirm(hunt: Hunt, *, repeats: int | None = None,
     counted, and again each time it is asked: that arm is not made again. A finding's reference
     arm that ends so stops it once, and the stage's answer stands."""
     hunt = _of(hunt)
+    with command(hunt, "confirm"):
+        return _confirm(hunt, repeats, on_progress)
+
+
+def _confirm(hunt: Hunt, repeats: int | None,
+             on_progress: Callable[[int, int], None] | None) -> Confirmation:
+    """``confirm``, in a hunt that is open."""
     _check_progress(on_progress)
     if repeats is not None and (isinstance(repeats, bool) or not isinstance(repeats, int)
                                 or repeats < 1):
@@ -1939,7 +1950,14 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     stored = _Stored(hunt)
     findings = _written(hunt)
     if not findings:
-        return []
+        return []  # it had nothing to do, which is not the end of a recheck that was cut
+    with command(hunt, "recheck"):
+        return _recheck(hunt, old, on_progress, stored, findings)
+
+
+def _recheck(hunt: Hunt, old: Target | None, on_progress: Callable[[int, int], None] | None,
+             stored: _Stored, findings: list[Finding]) -> list[Rechecked]:
+    """``recheck``, in a hunt with findings."""
     side_by_side = old is not None
     planned = _plan_recheck(hunt, stored, findings, side_by_side)
     sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
@@ -1949,6 +1967,8 @@ def recheck(hunt: Hunt, *, old: Target | None = None,
     old_hunt = None if old is None else open_hunt(
         hunt.settings, target=old, cases=hunt.cases, name=hunt.name, existing=True,
         agent_version=hunt._agent_version)
+    if old_hunt is not None:
+        old_hunt._commands.extend(hunt._commands)  # its runs are this recheck's
     progress = _Progress(on_progress)
     progress.total = sum(sizes[one.number] * len(planned.sides(one)) for one in findings)
     for finding in findings:
