@@ -97,10 +97,12 @@ def test_it_is_not_said_where_it_may_not_be_true(clone: Project) -> None:
     assert renamed(clone, "--except", "1") == [AT], "and the other is"
 
     there = clone.hunt("desk-1") / "hunt.json"
-    held = json.loads(there.read_text(encoding="utf-8"))
+    whole = there.read_text(encoding="utf-8")
+    held = json.loads(whole)
     assert held.pop("reached")
     there.write_text(json.dumps(held), encoding="utf-8")
     assert renamed(clone) == [], "a hunt that does not say how it reached the tool"
+    there.write_text(whole, encoding="utf-8")
 
     swap(clone, "break.toml", '"find_order" = { "class" = "read", "at" = "tools:find_order" }', f'{LINE}\n"find_order" = "off"')
     swap(clone, "break.toml", LINE, '"lookup_order" = "off"')
