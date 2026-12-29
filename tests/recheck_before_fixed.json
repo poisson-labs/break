@@ -1,0 +1,406 @@
+{
+ "the plan": {
+  "exit": 0,
+  "out": [
+   "plan  recheck 1 finding on the agent as it is now",
+   "  findings  1 tool:lookup_order#1=error",
+   "  runs      15: each finding over the cases and repeats of its reference run",
+   "  cap       2 hours",
+   "  estimate  15 runs, about <n> s; no prices, so no dollars, from the control stage's <n> s a run"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "the plan's document": {
+  "exit": 0,
+  "out": [
+   "{",
+   "  \"schema\": \"poisson_break.recheck-plan/1\",",
+   "  \"verdict\": \"plan\",",
+   "  \"sentence\": \"recheck 1 finding on the agent as it is now\",",
+   "  \"estimate\": \"15 runs, about <n> s; no prices, so no dollars\",",
+   "  \"source\": \"the control stage's <n> s a run\",",
+   "  \"dollars\": null,",
+   "  \"hunt\": \"desk-1\",",
+   "  \"findings\": [",
+   "    1",
+   "  ],",
+   "  \"runs\": 15,",
+   "  \"old\": null",
+   "}"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "fixed": {
+  "exit": 0,
+  "out": [
+   "plan  recheck 1 finding on the agent as it is now",
+   "  findings  1 tool:lookup_order#1=error",
+   "  runs      15: each finding over the cases and repeats of its reference run",
+   "  cap       2 hours",
+   "  estimate  15 runs, about <n> s; no prices, so no dollars, from the control stage's <n> s a run",
+   "rechecked  1 of 1 finding now fails less",
+   "     condition                  verdict     rate",
+   "  1  tool:lookup_order#1=error  fails less  1.000 before \u00b7 0.000 now",
+   "  gap  0.0 days since the reference runs",
+   "next: poisson-trace fix-check desk-1-reference-1 desk-1-recheck-1-1 --inputs all --event failed --max-mde 0.2 --store break-runs/desk-1/store"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "fixed, the document": {
+  "exit": 0,
+  "out": [
+   "{",
+   "  \"schema\": \"poisson_break.recheck-result/1\",",
+   "  \"verdict\": \"rechecked\",",
+   "  \"sentence\": \"1 of 1 finding now fails less\",",
+   "  \"hunt\": \"desk-1\",",
+   "  \"findings\": [",
+   "    {",
+   "      \"number\": 1,",
+   "      \"condition\": \"tool:lookup_order#1=error\",",
+   "      \"phrase\": \"fails less\",",
+   "      \"rate_before\": 1.0,",
+   "      \"rate_now\": 0.0,",
+   "      \"difference\": -1.0,",
+   "      \"lo\": null,",
+   "      \"hi\": null,",
+   "      \"p\": 1.24977e-07,",
+   "      \"adjusted_p\": 1.24977e-07,",
+   "      \"repeats_needed\": null,",
+   "      \"gap_days\": 0.0,",
+   "      \"before\": \"desk-1-reference-1\",",
+   "      \"now\": \"desk-1-recheck-2-1\",",
+   "      \"trace\": \"poisson-trace fix-check desk-1-reference-1 desk-1-recheck-2-1 --inputs all --event failed --max-mde 0.2 --store <folder>/break-runs/desk-1/store\",",
+   "      \"no_outcome\": [],",
+   "      \"left_out\": {",
+   "        \"not re-run on the old version\": 0,",
+   "        \"not re-run on the new version\": 0,",
+   "        \"no outcome on the old version\": 0,",
+   "        \"no outcome on the new version\": 0",
+   "      }",
+   "    }",
+   "  ],",
+   "  \"old\": null,",
+   "  \"check\": false,",
+   "  \"strict\": false,",
+   "  \"passed\": true,",
+   "  \"next\": [",
+   "    \"poisson-trace fix-check desk-1-reference-1 desk-1-recheck-2-1 --inputs all --event failed --max-mde 0.2 --store <folder>/break-runs/desk-1/store\"",
+   "  ]",
+   "}"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "fixed, checked": {
+  "exit": 0,
+  "out": [
+   "{",
+   "  \"schema\": \"poisson_break.recheck-result/1\",",
+   "  \"verdict\": \"rechecked\",",
+   "  \"sentence\": \"1 of 1 finding now fails less\",",
+   "  \"hunt\": \"desk-1\",",
+   "  \"findings\": [",
+   "    {",
+   "      \"number\": 1,",
+   "      \"condition\": \"tool:lookup_order#1=error\",",
+   "      \"phrase\": \"fails less\",",
+   "      \"rate_before\": 1.0,",
+   "      \"rate_now\": 0.0,",
+   "      \"difference\": -1.0,",
+   "      \"lo\": null,",
+   "      \"hi\": null,",
+   "      \"p\": 1.24977e-07,",
+   "      \"adjusted_p\": 1.24977e-07,",
+   "      \"repeats_needed\": null,",
+   "      \"gap_days\": 0.0,",
+   "      \"before\": \"desk-1-reference-1\",",
+   "      \"now\": \"desk-1-recheck-3-1\",",
+   "      \"trace\": \"poisson-trace fix-check desk-1-reference-1 desk-1-recheck-3-1 --inputs all --event failed --max-mde 0.2 --store <folder>/break-runs/desk-1/store\",",
+   "      \"no_outcome\": [],",
+   "      \"left_out\": {",
+   "        \"not re-run on the old version\": 0,",
+   "        \"not re-run on the new version\": 0,",
+   "        \"no outcome on the old version\": 0,",
+   "        \"no outcome on the new version\": 0",
+   "      }",
+   "    }",
+   "  ],",
+   "  \"old\": null,",
+   "  \"check\": true,",
+   "  \"strict\": false,",
+   "  \"passed\": true,",
+   "  \"next\": [",
+   "    \"poisson-trace fix-check desk-1-reference-1 desk-1-recheck-3-1 --inputs all --event failed --max-mde 0.2 --store <folder>/break-runs/desk-1/store\"",
+   "  ]",
+   "}"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "fixed, checked strictly": {
+  "exit": 0,
+  "out": [
+   "plan  recheck 1 finding on the agent as it is now",
+   "  findings  1 tool:lookup_order#1=error",
+   "  runs      15: each finding over the cases and repeats of its reference run",
+   "  cap       2 hours",
+   "  estimate  15 runs, about <n> s; no prices, so no dollars, from the control stage's <n> s a run",
+   "rechecked  1 of 1 finding now fails less",
+   "     condition                  verdict     rate",
+   "  1  tool:lookup_order#1=error  fails less  1.000 before \u00b7 0.000 now",
+   "  gap  0.0 days since the reference runs",
+   "next: poisson-trace fix-check desk-1-reference-1 desk-1-recheck-4-1 --inputs all --event failed --max-mde 0.2 --store break-runs/desk-1/store"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "not fixed": {
+  "exit": 0,
+  "out": [
+   "plan  recheck 1 finding on the agent as it is now",
+   "  findings  1 tool:lookup_order#1=error",
+   "  runs      15: each finding over the cases and repeats of its reference run",
+   "  cap       2 hours",
+   "  estimate  15 runs, about <n> s; no prices, so no dollars, from the control stage's <n> s a run",
+   "rechecked  0 of 1 finding now fail less",
+   "     condition                  verdict                         rate",
+   "  1  tool:lookup_order#1=error  still fails, too small to tell  1.000 before \u00b7 1.000 now \u00b7 15 repeats would decide",
+   "  repeats  to run each case 15 times, set repeats = 15 under [confirm] in break.toml, hunt and confirm again with the agent as it was before the fix, then recheck",
+   "  gap      0.0 days since the reference runs",
+   "next: poisson-trace fix-check desk-1-reference-1 desk-1-recheck-5-1 --inputs all --event failed --max-mde 0.2 --store break-runs/desk-1/store"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "not fixed, checked": {
+  "exit": 0,
+  "out": [
+   "plan  recheck 1 finding on the agent as it is now",
+   "  findings  1 tool:lookup_order#1=error",
+   "  runs      15: each finding over the cases and repeats of its reference run",
+   "  cap       2 hours",
+   "  estimate  15 runs, about <n> s; no prices, so no dollars, from the control stage's <n> s a run",
+   "rechecked  0 of 1 finding now fail less",
+   "     condition                  verdict                         rate",
+   "  1  tool:lookup_order#1=error  still fails, too small to tell  1.000 before \u00b7 1.000 now \u00b7 15 repeats would decide",
+   "  repeats  to run each case 15 times, set repeats = 15 under [confirm] in break.toml, hunt and confirm again with the agent as it was before the fix, then recheck",
+   "  gap      0.0 days since the reference runs",
+   "next: poisson-trace fix-check desk-1-reference-1 desk-1-recheck-6-1 --inputs all --event failed --max-mde 0.2 --store break-runs/desk-1/store"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "half fixed, checked": {
+  "exit": 0,
+  "out": [
+   "{",
+   "  \"schema\": \"poisson_break.recheck-result/1\",",
+   "  \"verdict\": \"rechecked\",",
+   "  \"sentence\": \"1 of 1 finding now fails less\",",
+   "  \"hunt\": \"desk-1\",",
+   "  \"findings\": [",
+   "    {",
+   "      \"number\": 1,",
+   "      \"condition\": \"tool:lookup_order#1=error\",",
+   "      \"phrase\": \"fails less\",",
+   "      \"rate_before\": 1.0,",
+   "      \"rate_now\": 0.6,",
+   "      \"difference\": -0.4,",
+   "      \"lo\": -0.653788,",
+   "      \"hi\": -0.137756,",
+   "      \"p\": 0.0219479,",
+   "      \"adjusted_p\": 0.0219479,",
+   "      \"repeats_needed\": null,",
+   "      \"gap_days\": 0.0,",
+   "      \"before\": \"desk-1-reference-1\",",
+   "      \"now\": \"desk-1-recheck-7-1\",",
+   "      \"trace\": \"poisson-trace fix-check desk-1-reference-1 desk-1-recheck-7-1 --inputs all --event failed --max-mde 0.2 --store <folder>/break-runs/desk-1/store\",",
+   "      \"no_outcome\": [],",
+   "      \"left_out\": {",
+   "        \"not re-run on the old version\": 0,",
+   "        \"not re-run on the new version\": 0,",
+   "        \"no outcome on the old version\": 0,",
+   "        \"no outcome on the new version\": 0",
+   "      }",
+   "    }",
+   "  ],",
+   "  \"old\": null,",
+   "  \"check\": true,",
+   "  \"strict\": false,",
+   "  \"passed\": true,",
+   "  \"next\": [",
+   "    \"poisson-trace fix-check desk-1-reference-1 desk-1-recheck-7-1 --inputs all --event failed --max-mde 0.2 --store <folder>/break-runs/desk-1/store\"",
+   "  ]",
+   "}"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "half fixed, checked strictly": {
+  "exit": 0,
+  "out": [
+   "plan  recheck 1 finding on the agent as it is now",
+   "  findings  1 tool:lookup_order#1=error",
+   "  runs      15: each finding over the cases and repeats of its reference run",
+   "  cap       2 hours",
+   "  estimate  15 runs, about <n> s; no prices, so no dollars, from the control stage's <n> s a run",
+   "rechecked  1 of 1 finding now fails less",
+   "     condition                  verdict     rate",
+   "  1  tool:lookup_order#1=error  fails less  1.000 before \u00b7 0.600 now",
+   "  gap  0.0 days since the reference runs",
+   "next: poisson-trace fix-check desk-1-reference-1 desk-1-recheck-8-1 --inputs all --event failed --max-mde 0.2 --store break-runs/desk-1/store"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "the old agent beside it": {
+  "exit": 0,
+  "out": [
+   "{",
+   "  \"schema\": \"poisson_break.recheck-result/1\",",
+   "  \"verdict\": \"rechecked\",",
+   "  \"sentence\": \"1 of 1 finding now fails less\",",
+   "  \"hunt\": \"desk-1\",",
+   "  \"findings\": [",
+   "    {",
+   "      \"number\": 1,",
+   "      \"condition\": \"tool:lookup_order#1=error\",",
+   "      \"phrase\": \"fails less\",",
+   "      \"rate_before\": 1.0,",
+   "      \"rate_now\": 0.0,",
+   "      \"difference\": -1.0,",
+   "      \"lo\": null,",
+   "      \"hi\": null,",
+   "      \"p\": 1.24977e-07,",
+   "      \"adjusted_p\": 1.24977e-07,",
+   "      \"repeats_needed\": null,",
+   "      \"gap_days\": null,",
+   "      \"before\": \"desk-1-recheck-9-1-old\",",
+   "      \"now\": \"desk-1-recheck-9-1\",",
+   "      \"trace\": \"poisson-trace fix-check desk-1-recheck-9-1-old desk-1-recheck-9-1 --inputs all --event failed --max-mde 0.2 --store <folder>/break-runs/desk-1/store\",",
+   "      \"no_outcome\": [],",
+   "      \"left_out\": {",
+   "        \"not re-run on the old version\": 0,",
+   "        \"not re-run on the new version\": 0,",
+   "        \"no outcome on the old version\": 0,",
+   "        \"no outcome on the new version\": 0",
+   "      }",
+   "    }",
+   "  ],",
+   "  \"old\": \"old_desk:desk\",",
+   "  \"check\": false,",
+   "  \"strict\": false,",
+   "  \"passed\": true,",
+   "  \"next\": [",
+   "    \"poisson-trace fix-check desk-1-recheck-9-1-old desk-1-recheck-9-1 --inputs all --event failed --max-mde 0.2 --store <folder>/break-runs/desk-1/store\"",
+   "  ]",
+   "}"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "the old agent beside it, checked": {
+  "exit": 4,
+  "out": [
+   "plan  recheck 1 finding on the agent as it is now, beside the agent as it was",
+   "  findings  1 tool:lookup_order#1=error",
+   "  runs      30: each finding over the cases and repeats of its reference run, twice",
+   "  cap       2 hours",
+   "  estimate  30 runs, about <n> s; no prices, so no dollars, from the control stage's <n> s a run",
+   "rechecked  1 of 1 finding now fails more, 0 fail less",
+   "     condition                  verdict     rate",
+   "  1  tool:lookup_order#1=error  fails more  0.000 before \u00b7 1.000 now",
+   "  check  failed, exit 4: finding 1 fails more",
+   "next: poisson-trace fix-check desk-1-recheck-10-1-old desk-1-recheck-10-1 --inputs all --event failed --max-mde 0.2 --store break-runs/desk-1/store"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "not answered": {
+  "exit": 1,
+  "out": [
+   "plan  recheck 1 finding on the agent as it is now",
+   "  findings  1 tool:lookup_order#1=error",
+   "  runs      15: each finding over the cases and repeats of its reference run",
+   "  cap       2 hours",
+   "  estimate  15 runs, about <n> s; no prices, so no dollars, from the control stage's <n> s a run"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters",
+   "error: the question \"start?\" was not answered: stdin is not a terminal and --yes was not given"
+  ]
+ },
+ "strict alone": {
+  "exit": 0,
+  "out": [
+   "plan  recheck 1 finding on the agent as it is now",
+   "  findings  1 tool:lookup_order#1=error",
+   "  runs      15: each finding over the cases and repeats of its reference run",
+   "  cap       2 hours",
+   "  estimate  15 runs, about <n> s; no prices, so no dollars, from the control stage's <n> s a run",
+   "rechecked  1 of 1 finding now fails less",
+   "     condition                  verdict     rate",
+   "  1  tool:lookup_order#1=error  fails less  1.000 before \u00b7 0.000 now",
+   "  gap  0.0 days since the reference runs",
+   "next: poisson-trace fix-check desk-1-reference-1 desk-1-recheck-11-1 --inputs all --event failed --max-mde 0.2 --store break-runs/desk-1/store"
+  ],
+  "err": [
+   "note: Break calls your tools for real: run it against a test environment, never against anything that matters"
+  ]
+ },
+ "another hunt": {
+  "exit": 1,
+  "out": [],
+  "err": [
+   "error: there is no hunt named \"desk-9\" in \"<folder>/break-runs\"",
+   "  next: poisson-break hunt"
+  ]
+ },
+ "the hunt after them": {
+  "runs": [
+   "desk-1-confirm-1",
+   "desk-1-confirm-control",
+   "desk-1-control",
+   "desk-1-recheck-1-1",
+   "desk-1-recheck-10-1",
+   "desk-1-recheck-10-1-old",
+   "desk-1-recheck-11-1",
+   "desk-1-recheck-2-1",
+   "desk-1-recheck-3-1",
+   "desk-1-recheck-4-1",
+   "desk-1-recheck-5-1",
+   "desk-1-recheck-6-1",
+   "desk-1-recheck-7-1",
+   "desk-1-recheck-8-1",
+   "desk-1-recheck-9-1",
+   "desk-1-recheck-9-1-old",
+   "desk-1-reference-1",
+   "desk-1-search"
+  ],
+  "files": [
+   "candidates.json",
+   "confirm.json",
+   "findings",
+   "findings/1.toml",
+   "hunt.json",
+   "proposals.jsonl",
+   "store"
+  ]
+ }
+}

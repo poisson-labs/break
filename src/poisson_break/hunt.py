@@ -83,6 +83,7 @@ import numbers
 import os
 import platform
 import re
+import shutil
 import signal
 import sys
 import threading
@@ -90,7 +91,7 @@ import time
 import tomllib
 import traceback
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import FrameType, MappingProxyType, TracebackType
@@ -139,6 +140,7 @@ from poisson_break.search import allowed as _allowed
 from poisson_break.settings import (
     _LONGEST_RUN_SECONDS,
     DEFAULT_DRAWS,
+    FailsTable,
     HuntPlan,
     Settings,
     _held_back,
@@ -150,6 +152,14 @@ from poisson_break.settings import (
 __all__ = [
     "Hunt",
     "open_hunt",
+    "open_held",
+    "MadeHunt",
+    "made_hunt",
+    "made_hunts",
+    "Failing",
+    "failing",
+    "check_fixed",
+    "begin_fixed",
     "latest_hunt",
     "run_arm",
     "run_search",
@@ -186,6 +196,15 @@ __all__ = [
     "check_loads",
     "check_control",
     "check_counted",
+    "check_most_counted",
+    "not_counted",
+    "tools_called",
+    "control_measured",
+    "check_condition",
+    "check_cases",
+    "first_seed",
+    "reached_now",
+    "held_by",
     "load_target",
     "Limits",
     "ToolInfo",
@@ -211,9 +230,10 @@ ARM_STAGES: Final = ("control", "confirm", "reference", "recheck")
 SEARCH_STAGES: Final = ("search", "shrink")
 """The two stages ``run_search`` stores, each one Prove run of its own."""
 
-KINDS: Final = ("hunt", "rate")
-"""What a hunt's folder holds, as its ``hunt.json`` says under ``kind``: a hunt that searches, or
-one rate. A file with no ``kind`` is an older Break's, and is a hunt."""
+KINDS: Final = ("hunt", "rate", "fixed")
+"""What a hunt's folder holds, as its ``hunt.json`` says under ``kind``: a hunt that searches, one
+rate, or, in the folder ``fixed`` of a hunt's own, the runs of the last ``recheck --fixed``. A file
+with no ``kind`` is an older Break's, and is a hunt."""
 
 REASONS: Final = ("runs", "dollars", "no token count", "hours", "not counted", "refused",
                   "tools")
@@ -240,6 +260,12 @@ _CANDIDATES_FILE = "candidates.json"
 _RATE_FILE = "rate.json"
 # The one stage of a rate, which is also its one arm's word and the word its numbers follow.
 _RATE = "rate"
+# The kind, and the folder inside the hunt's own, of the runs that hold its findings to being fixed.
+_FIXED = "fixed"
+# The outcome an agent gives a run it knows it failed. A finding held to being fixed counts it as a
+# failure whether ``[fails] outcomes`` lists it or not.
+_SAID_FAILED = "failed"
+_WORDS = ("outcomes", "checks", "also", "never_call")
 # What a way in that answers requests writes of each one, in its hunt's folder.
 _WIRE_FILE = "wire.jsonl"
 _TIME_UNIT = "seconds"
@@ -407,7 +433,9 @@ class RunRow:
 
     ``error`` is there in the row ``run_once`` hands back, for a run that crashed, with what the
     agent raised and where, and for one that was not counted, with why. No store holds that text, so
-    the row of a stored run never has it."""
+    the row of a stored run never has it. ``landed`` is whether every change of the condition took
+    effect in the run; with no change there is none that did not. ``came_back`` is whether the
+    agent handed anything back: not where it crashed or was cut off, whatever ``[fails]`` counts."""
 
     condition: Condition
     case: str
@@ -416,6 +444,8 @@ class RunRow:
     kind: str | None
     reported: str | None = None
     error: str | None = None
+    landed: bool = True
+    came_back: bool = True
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -651,7 +681,7 @@ class Hunt:
     _env: Mapping[str, tuple[Any, ...]]
     _read: dict[str, list[_Kept]]
     _since: dict[str, list[int]]
-    _why_not: dict[str, str]
+    _why_not: dict[str, dict[str, str]]
     _commit: list[dict[str, Any]]
     _agent_version: str | None
 
@@ -681,8 +711,8 @@ class Hunt:
             # For each arm, how many runs this opening of the hunt has stored in it and how
             # many of those were not counted: what the tenth is judged over.
             "_since": {},
-            # For each arm, why the last of those was not counted, in full: what a stop says and
-            # the store does not keep.
+            # For each arm, why the last of those of each case was not counted, in full, the last of
+            # them all at the end: what a stop says and the store does not keep.
             "_why_not": {},
             # The commit this opening of the hunt runs on, read once: a new hunt holds the
             # reading it was made with; a hunt opened again reads it before its first run.
@@ -1248,10 +1278,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     if existing:
         if name is None:
             raise HuntError("a hunt that is there is opened by its name, and none was given")
-        folder = root / _safe(name, "the hunt's name")
-        if not folder.is_dir():
-            raise HuntError(f'there is no hunt named "{name}" in "{root}"')
-        data = _read_file(folder)
+        folder, data = _there(settings, name)
         if records.leads_outside(folder, folder / "store", ""):
             raise HuntError(f'the store of the hunt "{name}" leads outside the hunt\'s folder')
         _same_hunt(data, settings, ids, name)
@@ -1294,6 +1321,15 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     return opened
 
 
+def _there(settings: Settings, name: str) -> tuple[Path, dict[str, Any]]:
+    """The folder of the hunt ``name``, and what its file holds."""
+    root = _output_folder(settings)
+    folder = root / _safe(name, "the hunt's name")
+    if not folder.is_dir():
+        raise HuntError(f'there is no hunt named "{name}" in "{root}"')
+    return folder, _read_file(folder)
+
+
 def _make_hunt(root: Path, name: str | None, word: str, *, settings: Settings, target: Target,
                ids: Sequence[str], kind: str, mix: Mapping[str, Any] | None,
                beside: Callable[[Path, str], None] | None = None
@@ -1310,21 +1346,8 @@ def _make_hunt(root: Path, name: str | None, word: str, *, settings: Settings, t
         others = [when for when, other, _ in _hunts(root) if other != name]
         if others and made <= others[-1]:
             made = others[-1] + datetime.timedelta(microseconds=1)
-        about: dict[str, Any] = {
-            "schema": HUNT_SCHEMA,
-            "name": name,
-            "kind": kind,
-            "created": made.isoformat(),
-            "settings": _settings_data(settings),
-            "commit": dict(commit),
-            "cases": list(ids),
-            "distribution": mix,
-            "stages": [],
-            "arms": {},
-        }
-        reached = _reached_data(target)
-        if reached is not None:
-            about["reached"] = reached
+        about = _about(name, kind, made, settings=settings, target=target, commit=commit, ids=ids,
+                       mix=mix)
         if beside is not None:
             beside(folder, name)
         _write_file(folder, about)
@@ -1339,17 +1362,44 @@ def _make_hunt(root: Path, name: str | None, word: str, *, settings: Settings, t
     return folder, name, commit
 
 
+def _about(name: str, kind: str, made: datetime.datetime, *, settings: Settings, target: Target,
+           commit: Mapping[str, Any], ids: Sequence[str], mix: Mapping[str, Any] | None
+           ) -> dict[str, Any]:
+    """What a new ``hunt.json`` holds, before any run."""
+    about: dict[str, Any] = {
+        "schema": HUNT_SCHEMA,
+        "name": name,
+        "kind": kind,
+        "created": made.isoformat(),
+        "settings": _settings_data(settings),
+        "commit": dict(commit),
+        "cases": list(ids),
+        "distribution": mix,
+        "stages": [],
+        "arms": {},
+    }
+    reached = _reached_data(target)
+    if reached is not None:
+        about["reached"] = reached
+    return about
+
+
+def _recorded_settings(data: Mapping[str, Any]) -> list[Any]:
+    """The settings a hunt's file holds: those it was made with, then those of each later opening
+    that ran under others, as they are written."""
+    later = data.get("later_settings")
+    return [data.get("settings"),
+            *(entry.get("settings") for entry in (later if isinstance(later, list) else [])
+              if isinstance(entry, dict))]
+
+
 def _env_known(settings: Settings, data: Mapping[str, Any]) -> Mapping[str, tuple[Any, ...]]:
     """The ``[vary.env]`` values a hunt opened again reads a condition's name against: the
     settings' own, first and as they list them, then each value the hunt's file says it was
     made or later run with and the settings no longer list. So a condition stored under a
     value since removed is still read, and its value is passed with the type it had."""
     known: dict[str, list[Any]] = {one.name: list(one.values) for one in settings.vary.env}
-    later = data.get("later_settings")
-    recorded = [data.get("settings"),
-                *(entry.get("settings") for entry in (later if isinstance(later, list) else [])
-                  if isinstance(entry, dict))]
-    for made in recorded:
+    for made in _recorded_settings(data):
         vary = made.get("vary") if isinstance(made, dict) else None
         env = vary.get("env") if isinstance(vary, dict) else None
         if not isinstance(env, dict):
@@ -1381,10 +1431,211 @@ def _same_hunt(data: Mapping[str, Any], settings: Settings, ids: tuple[str, ...]
             or len(set(kept)) != len(kept)):
         raise HuntError(f'the hunt "{name}" has no list of the cases it was made with in its '
                         f"{_HUNT_FILE}")
-    changed = _cases_changed(kept, ids)
+    _refuse_changed(name, _cases_changed(kept, ids))
+
+
+def _refuse_changed(name: str, changed: str) -> None:
     if changed:
         raise NotAsMade(f'the hunt "{name}" was made with other cases than these: {changed}. Put '
                         "them back, or start a new hunt")
+
+
+# ---------------------------------------------------------------------------
+# a hunt whose findings are held to being fixed
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, kw_only=True)
+class MadeHunt:
+    """A hunt as its folder holds it, read and not opened: no agent is loaded for it and nothing is
+    written. ``arms`` is each arm its file names, by the arm's word, to the condition it ran under;
+    ``reached`` how Break reached the tools when the hunt was made and at each later opening that
+    differed, a list for each in the file's own shape, and empty in a file that does not say;
+    ``max_difference`` the largest difference its confirm stage was to see."""
+
+    name: str
+    folder: Path
+    arms: Mapping[str, str]
+    reached: tuple[tuple[Mapping[str, Any], ...], ...]
+    max_difference: float
+
+
+def _made_hunt(folder: Path, data: Mapping[str, Any]) -> MadeHunt:
+    name, prefix = folder.name, f"{folder.name}-"
+    try:
+        difference = float(data["settings"]["confirm"]["max_difference"])
+        reached = tuple(
+            tuple(one for one in tools if isinstance(one, dict))
+            for tools in (data.get("reached") or (),
+                          *(entry["reached"] for entry in data.get("later_reached") or ())))
+    except (KeyError, TypeError, ValueError):
+        raise HuntError(f'the hunt "{name}" does not hold the settings it was made with in its '
+                        f"{_HUNT_FILE}") from None
+    arms = {run_id[len(prefix):]: str(about.get("condition", ""))
+            for run_id, about in data["arms"].items()
+            if run_id.startswith(prefix) and isinstance(about, dict)}
+    return MadeHunt(name=name, folder=folder, arms=MappingProxyType(arms), reached=reached,
+                    max_difference=difference)
+
+
+def made_hunt(settings: Settings, name: str) -> MadeHunt:
+    """The hunt ``name`` as its folder holds it. One that is not there, or whose file cannot be
+    read, is a ``HuntError``, and a rate is ``HoldsARate``."""
+    folder, data = _there(settings, name)
+    if _kind_held(data) == _RATE:
+        raise HoldsARate(name)
+    return _made_hunt(folder, data)
+
+
+def made_hunts(settings: Settings) -> tuple[MadeHunt, ...]:
+    """Every hunt in the settings' output folder as its folder holds it, in the order of their
+    names; a rate is passed over. A ``hunt.json`` that cannot be read is a ``HuntError`` and is
+    not passed over: what it holds is not known."""
+    root = _output_folder(settings)
+    if not root.is_dir():
+        return ()
+    held = [(folder, _read_file(folder)) for folder in sorted(root.iterdir())
+            if (folder / _HUNT_FILE).exists()]
+    return tuple(_made_hunt(folder, data) for folder, data in held if _kind_held(data) != _RATE)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Failing:
+    """What counts as a failure where a hunt's finding is held to the agent as it is now.
+
+    ``fails`` is the ``[fails]`` a run is judged by. ``left`` is each word the hunt had in one of
+    its lists and the settings have no more, with the list's name: it counts all the same.
+    ``names_failed`` is whether ``outcomes`` lists ``failed`` now or did for the hunt; it counts
+    either way."""
+
+    fails: FailsTable
+    left: tuple[tuple[str, str], ...]
+    names_failed: bool
+
+
+def _failing(settings: Settings, name: str, data: Mapping[str, Any]) -> Failing:
+    """:func:`failing`, of what the hunt's file holds."""
+    now = settings.fails
+    recorded = []
+    for made in _recorded_settings(data):
+        table = made.get("fails") if isinstance(made, dict) else None
+        if not isinstance(table, dict) or not all(
+                isinstance(table.get(key, []), list)
+                and all(isinstance(word, str) for word in table.get(key, [])) for key in _WORDS):
+            raise HuntError(f'the hunt "{name}" does not hold what counted as a failure for it in '
+                            f"its {_HUNT_FILE}")
+        recorded.append(table)
+    left: list[tuple[str, str]] = []
+    lists: dict[str, tuple[str, ...]] = {}
+    for key in _WORDS:
+        words = getattr(now, key)
+        more = tuple(dict.fromkeys(word for table in recorded for word in table.get(key, ())
+                                   if word not in words))
+        lists[key] = (*words, *more)
+        left += [(key, word) for word in more]
+    names_failed = _SAID_FAILED in lists["outcomes"]
+    if not names_failed:
+        lists["outcomes"] += (_SAID_FAILED,)
+    fails = replace(now, outcomes=lists["outcomes"], checks=lists["checks"], also=lists["also"],
+                    never_call=lists["never_call"])
+    if ("also", "over_budget") in left and fails.max_tool_calls is None \
+            and fails.max_tokens is None:
+        # The word counts what is over a number, and the numbers left with it: the hunt's last.
+        last = [table for table in recorded if "over_budget" in table.get("also", ())][-1]
+        fails = replace(fails, max_tool_calls=last.get("max_tool_calls"),
+                        max_tokens=last.get("max_tokens"))
+    return Failing(fails=fails, left=tuple(left), names_failed=names_failed)
+
+
+def failing(settings: Settings, name: str) -> Failing:
+    """What counts as a failure where the findings of the hunt ``name`` are held to the agent as
+    it is now: the one place that says it.
+
+    A run fails by a word of ``outcomes``, ``checks``, ``also`` or ``never_call`` that the settings
+    list now, or that the hunt's file holds, which has the settings of every opening that stored a
+    run: a change that takes a fix out can take its word out too. It fails where the agent itself
+    ends it as ``failed``, listed or not. The numbers of ``[fails]`` and the user's own check are
+    the settings' own, for an agent grows; only where ``over_budget`` left and took both its numbers
+    with it are they the hunt's last."""
+    return _failing(settings, name, _there(settings, name)[1])
+
+
+def open_held(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]],
+              name: str, agent_version: str | None = None) -> Hunt:
+    """Open a hunt that is there to hold its findings to the agent as it is now. Nothing is run,
+    and nothing of the hunt is written.
+
+    It asks less of the hunt than ``open_hunt``: the cases, their order and the seed of the
+    settings may be others than the hunt was made with, so a case may have been added since, and a
+    finding's own cases are its caller's to look for. What counts as a failure is what
+    :func:`failing` says. ``[vary]`` has no say, for it is what a search may try. The settings,
+    the way in, the user's check and the tools' lines are refused as ``open_hunt`` refuses them,
+    and a rate is ``HoldsARate``."""
+    refuse_a_rate(settings, name)
+    held = tuple(cases)
+    _case_ids(held)
+    folder, data = _there(settings, name)
+    judged = replace(settings, fails=_failing(settings, name, data).fails)
+    nothing = replace(settings.vary, tools=(), inputs=(), conversation=(), model=())
+    listed, capabilities = _asked_of(target, replace(judged, vary=nothing))
+    check_loads(judged, capabilities)
+    hunt = Hunt(name=name, folder=folder, settings=judged, cases=held, target=target,
+                plan=_plan_made(judged, cases=len(held), ended=True), listed=listed,
+                capabilities=capabilities, agent_version=agent_version)
+    object.__setattr__(hunt, "_env", _env_known(judged, data))
+    return hunt
+
+
+def check_fixed(hunt: Hunt) -> Path:
+    """The folder ``fixed`` in the hunt's own, there or not. :func:`begin_fixed` empties it, so it
+    is a ``HuntError`` where it is not this command's to empty: a link in its place, one that leads
+    out of the hunt's folder, and one that holds a hunt, which is what a ``hunt.json`` that does not
+    say the folder is for these runs is taken for."""
+    hunt = _of(hunt)
+    folder = hunt.folder / _FIXED
+    if folder.is_symlink() or records.leads_outside(hunt.folder, folder, ""):
+        raise HuntError(f'"{folder}" leads outside the folder of the hunt "{hunt.name}"')
+    for held in (folder, folder / "store"):
+        if not os.path.lexists(held / _HUNT_FILE):
+            continue
+        try:
+            ours = held == folder and _kind_held(_read_file(held)) == _FIXED
+        except HuntError:
+            ours = False
+        if not ours:
+            raise HuntError(f'"{folder}" is emptied to keep these runs in, and '
+                            f'"{held / _HUNT_FILE}" is not of such runs: move the hunt that is '
+                            "there to another folder")
+    return folder
+
+
+def begin_fixed(hunt: Hunt) -> Hunt:
+    """Make the folder ``fixed`` in the hunt's own, for runs that hold its findings to being
+    fixed, and hand back the hunt that keeps its runs there: the same cases, settings and way in,
+    with a ``hunt.json`` and a store of its own, so the hunt's files are only read and its caps
+    count these runs alone. What an earlier call kept there is thrown away, for it was of another
+    agent."""
+    hunt = _of(hunt)
+    commit = _commit_reading()
+    folder = check_fixed(hunt)
+    try:
+        folder.mkdir(exist_ok=True)
+        (folder / _HUNT_FILE).unlink(missing_ok=True)
+        if (folder / "store").exists():
+            shutil.rmtree(folder / "store")
+        _write_file(folder, _about(
+            hunt.name, _FIXED, datetime.datetime.now(datetime.UTC), settings=hunt.settings,
+            target=hunt.target, commit=commit, ids=[str(case["id"]) for case in hunt.cases],
+            mix=None))
+    except OSError as wrong:
+        raise HuntError(f'"{folder}", where these runs are kept, could not be made anew '
+                        f"({_one_line(wrong)})") from None
+    made = Hunt(name=hunt.name, folder=folder, settings=hunt.settings, cases=hunt.cases,
+                target=hunt.target, plan=hunt.plan, listed=hunt._listed,
+                capabilities=hunt._capabilities, kind=_FIXED, agent_version=hunt._agent_version)
+    object.__setattr__(made, "_env", hunt._env)
+    made._commit.append(commit)
+    return made
 
 
 #: How many case ids a line names on each side before it counts the rest.
@@ -1445,11 +1696,14 @@ class _Kept:
     calls: tuple[records.Call, ...]
     reported: str | None
     """The outcome the target reported, or ``None`` where it reported none."""
+    landed: bool
+    """Whether every change of the condition took effect in the run."""
 
     def row(self, condition: Condition) -> RunRow:
         return RunRow(condition=condition, case=self.case, seed=self.seed,
                       outcome=_NOT_COUNTED if self.outcome is None else self.outcome,
-                      kind=self.kind, reported=self.reported)
+                      kind=self.kind, reported=self.reported, landed=self.landed,
+                      came_back=self.came_back)
 
 
 def _rows_of(hunt: Hunt, store: Store, run_id: str) -> list[_Kept]:
@@ -1502,6 +1756,7 @@ def _kept_rows(store: Store, run_id: str) -> list[_Kept]:
                 came_back=came_back is True,
                 calls=record.calls,
                 reported=record.target_outcome,
+                landed=all(one.applied for one in record.condition.changes),
             ))
     return kept
 
@@ -1948,7 +2203,7 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
         key=key, condition=cell.condition, case=cell.case, seed=seed, outcome=verdict.outcome,
         kind=verdict.kind,
         seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls,
-        reported=record.target_outcome),
+        reported=record.target_outcome, landed=all(one.applied for one in changes)),
         why_not=None if verdict.outcome is not None else verdict.shown or row.error,
         crash=_crash_text(escaped[0], hunt.settings.target.entry, here)
         if escaped and verdict.kind == "crashed" else None)
@@ -1985,6 +2240,65 @@ def _taken(conditions: Iterable[Condition], lines: Mapping[str, Any],
             raise HuntError(str(wrong)) from wrong
 
 
+def check_cases(hunt: Hunt, cases: Sequence[str]) -> None:
+    """Refuse cases of the hunt, by their ids, that are not among those it is open with, in the
+    line a hunt opened with other cases than its own is refused in: ``NotAsMade``."""
+    hunt = _of(hunt)
+    own = {str(case["id"]) for case in hunt.cases}
+    _refuse_changed(hunt.name, _cases_changed([case for case in cases if case not in own], []))
+
+
+def first_seed(hunt: Hunt, arm: str, case: str) -> int:
+    """The seed the first run of a case has in an arm, by its word: the one a stored row of it
+    holds, worked out from the seed the hunt was made with, so it is known where no run is kept."""
+    hunt = _of(hunt)
+    made = _read_file(hunt.folder).get("settings")
+    seed = made.get("search", {}).get("seed") if isinstance(made, dict) else None
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise HuntError(f'the hunt "{hunt.name}" does not hold the seed it was made with in its '
+                        f"{_HUNT_FILE}")
+    # Prove plans the one run, with a salt of its own given: that reads no store and makes none.
+    one = SweepSpec.build([{"case": case}], replicates=1, target_id=hunt.name, t_unit=_TIME_UNIT)
+    planned = _plan_run(one, Store(hunt.store), backend=_BACKEND, run_salt=_salt_of(seed, arm))
+    return planned.pairs[0].seed
+
+
+def reached_now(hunt: Hunt, tool: str) -> Reached | None:
+    """How Break reaches a tool by now, after the agent has run: as the way in found it for one
+    whose line has an ``at``, and asked again for any other, since an agent may import what holds
+    its ``wrap`` line only once it runs. ``None`` for a tool with no line, and for a way in that
+    does not say."""
+    hunt = _of(hunt)
+    if not isinstance(hunt.target, RolloutTarget):
+        return None
+    line = next((one for one in hunt.settings.tools if one.name == tool), None)
+    if line is None:
+        return None
+    if line.at is None:
+        return next(iter(_how_reached([line])), None)
+    return next((one for one in hunt.target.reached if one.tool == tool), None)
+
+
+_HELD = {"closure": "a closure", "partial": "a partial", "container": "a collection",
+         "object": "an attribute of an object or a class"}
+
+
+def held_by(kind: str, where: str | None) -> str:
+    """What holds a tool where Break cannot replace it, in words, and where it is when known: ``a
+    partial in my_app.agents:LOOK_UP``. ``kind`` and ``where`` are ``apply.Held``'s."""
+    return _HELD.get(kind, "something") + (f" in {where}" if where else "")
+
+
+def check_condition(hunt: Hunt, condition: Condition | str) -> Condition:
+    """The condition as an arm of the hunt would run it, or the refusal the arm would meet before
+    its first run: ``ToolRefused`` for a tool that is ``off`` or has no line, ``NeedsAdapter`` for
+    a change the way in cannot make, ``ChangeError`` for a name that is none. Nothing is run."""
+    hunt = _of(hunt)
+    resolved = _resolved(hunt, condition)
+    _asked(hunt, [resolved])
+    return resolved
+
+
 def _known(hunt: Hunt, cases: object) -> list[str]:
     """Case ids as a stage takes them: each one of the hunt's own."""
     if isinstance(cases, str) or not isinstance(cases, Iterable):
@@ -2000,7 +2314,11 @@ def _known(hunt: Hunt, cases: object) -> list[str]:
 def _salt(hunt: Hunt, word: str) -> str:
     """An arm's salt: the settings' seed and the arm's own word, and nothing of the hunt's
     name, so the same settings give the same seeds wherever the hunt is kept."""
-    return f"{hunt.settings.search.seed}-{word}"
+    return _salt_of(hunt.settings.search.seed, word)
+
+
+def _salt_of(seed: int, word: str) -> str:
+    return f"{seed}-{word}"
 
 
 def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None = None,
@@ -2009,7 +2327,10 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
     settings = hunt.settings
     if hunt.kind == _RATE:
         return _rate_stop(hunt, reason, run_id, kept, cause=cause)
-    last = f" (the last: {hunt._why_not[run_id]})" if run_id in hunt._why_not else ""
+    if hunt.kind == _FIXED:
+        return _fixed_stop(hunt, reason, run_id, kept, count=count, judged=judged, cause=cause,
+                           silent=silent)
+    last = _the_last(hunt, run_id)
     held = f"{_plural(kept, 'run')} of {run_id} {'is' if kept == 1 else 'are'} kept"
     if reason == "runs":
         why = (f"the hunt has used its {_plural(settings.search.runs, 'run')} "
@@ -2041,6 +2362,19 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
                        cause=cause, tools=tools, final=final)
 
 
+def _the_last(hunt: Hunt, run_id: str, cases: Collection[str] | None = None) -> str:
+    """Why the last run of an arm that was not counted was not, in brackets, of these cases or of
+    any; nothing where this opening of the hunt made no such run."""
+    whys = [why for case, why in hunt._why_not.get(run_id, {}).items()
+            if cases is None or case in cases]
+    return f" (the last: {whys[-1]})" if whys else ""
+
+
+def _fault_of(hunt: Hunt, run_id: str) -> str:
+    """The condition of an arm of runs that hold findings to being fixed, as its lines name it."""
+    return _read_file(hunt.folder)["arms"].get(run_id, {}).get("condition") or "no fault"
+
+
 def _rate_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *,
                cause: BaseException | None) -> HuntStopped:
     """A rate's stop, in the words its result is printed with: how far it came and why, and never
@@ -2061,14 +2395,35 @@ def _rate_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *,
                        arm=run_id, kept=kept, cause=cause)
 
 
+def _fixed_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None,
+                judged: int | None, cause: BaseException | None, silent: str) -> HuntStopped:
+    """A stop of runs that hold findings to being fixed: why alone, since they are never gone on
+    with. A set of runs is named by its condition."""
+    limits = hunt.settings.limits
+    if reason == "dollars":
+        why = f"the next run could pass the cap of {_cap_text(hunt.settings)} (limits.dollars)"
+    elif reason == "hours":
+        hours = f"{limits.hours:g} hour{'' if limits.hours == 1 else 's'}"
+        why = f"the runs have taken the {hours} they may (limits.hours)"
+    elif reason == _NO_TOKENS:
+        why = (f"{silent}, so the cap of {_cap_text(hunt.settings)} cannot be held (hand back "
+               "tokens_in and tokens_out, or take the prices and the cap out of [limits])")
+    elif reason == _NOT_COUNTED:
+        why = (f"{count} of the {_plural(judged or kept, 'run')} with {_fault_of(hunt, run_id)} "
+               f"could not be counted{_the_last(hunt, run_id)}")
+    else:
+        why = str(cause)
+    return HuntStopped(why, reason=reason, arm=run_id, kept=kept, count=count, cause=cause)
+
+
 def rate_stopped(name: str, made: int, draws: int, why: str) -> str:
     """The line of a rate that stopped before its last draw."""
     return f"{name} stopped at {made} of {draws} draws ({why}). No rate until it is finished."
 
 
 def _past_a_tenth(lost: int, draws: int) -> bool:
-    """Whether so many of a rate's runs were not counted that it can give no rate, however the rest
-    of its planned draws come out."""
+    """Whether more than a tenth of so many runs were not counted. Of a rate's planned draws, it
+    can then give no rate, however the rest come out."""
     return 10 * lost > draws
 
 
@@ -2165,7 +2520,9 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
         if ran.kept.outcome is None:
             since[1] += 1
             lost += 1
-            hunt._why_not[run_id] = ran.why_not or ""
+            whys = hunt._why_not.setdefault(run_id, {})
+            whys.pop(cell.case, None)
+            whys[cell.case] = ran.why_not or ""
         if on_progress is not None:
             on_progress(done, total)
         if draws is None and since[0] >= 10 and since[1] * 10 > since[0]:
@@ -2360,6 +2717,53 @@ def check_counted(hunt: Hunt, arm: str) -> None:
                     final=arm.split("-", 1)[0] in (*_NOT_NUMBERED_ON, *SEARCH_STAGES))
 
 
+def check_most_counted(hunt: Hunt, arm: str) -> None:
+    """Stop at an arm, by its word, of whose runs more than one in ten were not counted, however
+    few it has: ``HuntStopped`` for ``not counted``. A stage judges a tenth from ten runs on, and
+    ``check_counted`` stops at an arm with none counted; between them, an arm of four runs with
+    three not counted goes on. Nothing is run."""
+    hunt = _of(hunt)
+    rows = hunt.rows(arm)
+    lost = sum(row.outcome == _NOT_COUNTED for row in rows)
+    if _past_a_tenth(lost, len(rows)):
+        raise _stop(hunt, _NOT_COUNTED, f"{hunt.name}-{arm}", len(rows), count=lost,
+                    judged=len(rows))
+
+
+def not_counted(hunt: Hunt, arm: str, cases: Collection[str]) -> str | None:
+    """Why the runs an arm that has ended holds of these cases cannot be read, or ``None`` where
+    they can: more than one in ten of the runs of one case were not counted. A set of many cases
+    can lose all the runs of one and stay under a tenth of its own, which is all that
+    ``check_most_counted`` asks. The line names each such case, the first few of many, and gives
+    the last reason. Nothing is run."""
+    hunt = _of(hunt)
+    rows = hunt.rows(arm)
+    lost: dict[str, str] = {}
+    for case in dict.fromkeys(cases):
+        outcomes = [row.outcome for row in rows if row.case == case]
+        missed = outcomes.count(_NOT_COUNTED)
+        if _past_a_tenth(missed, len(outcomes)):
+            lost[case] = f"{missed} of the {_plural(len(outcomes), 'run')} of {case}"
+    if not lost:
+        return None
+    named = list(lost.values())[:_NAMED]
+    if len(lost) > _NAMED:
+        named.append(f"runs of {_plural(len(lost) - _NAMED, 'more case')}")
+    run_id = f"{hunt.name}-{arm}"
+    return (f"{_listed(named)} with {_fault_of(hunt, run_id)} could not be counted"
+            + _the_last(hunt, run_id, lost))
+
+
+def tools_called(hunt: Hunt, arm: str) -> frozenset[str]:
+    """The tools the agent called in the runs an arm holds, as far as the calls came through
+    Break. Nothing is run."""
+    hunt = _of(hunt)
+    with _store(f'the store of the hunt "{hunt.name}" could not be read'):
+        store = Store(hunt.store)
+    return frozenset(call.tool for kept in _rows_of(hunt, store, f"{hunt.name}-{arm}")
+                     for call in kept.calls)
+
+
 def _control_about(hunt: Hunt) -> dict[str, Any]:
     return {"stage": "control", "condition": "",
             "cases": [str(case.get("id")) for case in hunt.cases],
@@ -2494,6 +2898,22 @@ def control(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = None
     if unlisted:
         raise _stop(hunt, "tools", run_id, len(kept), tools=unlisted)
     return summary
+
+
+def control_measured(hunt: Hunt) -> ControlSummary | None:
+    """What the hunt's control measured, for a caller that can do without it: ``None`` where the
+    store holds no whole control of these cases and settings, as in a copy that holds no run, or
+    one that cannot be read. Unlike ``control`` it runs nothing, refuses nothing and writes
+    nothing, whatever state the store is in."""
+    hunt = _of(hunt)
+    ids = [str(case.get("id")) for case in hunt.cases]
+    try:
+        check_control(hunt)
+        kept = _rows_of(hunt, Store(hunt.store), f"{hunt.name}-control")
+    except (HuntError, *_STORE_TROUBLE):
+        return None
+    whole = len(ids) * hunt.settings.search.control_repeats
+    return _summary(hunt, ids, kept) if kept and len(kept) >= whole else None
 
 
 def _run_unstored(hunt: Hunt, arm: str, case: str, condition: Condition | str, *,
