@@ -216,6 +216,7 @@ __all__ = [
     "command",
     "begin_command",
     "close_command",
+    "unfinished",
     "ToolInfo",
     "RunResult",
     "TARGET_INTERFACE_VERSION",
@@ -2814,6 +2815,14 @@ def close_command(folder: Path, name: str) -> None:
     none is made."""
     with contextlib.suppress(Exception):
         _Command(folder, folder.name, name).end("done")
+
+
+def unfinished(hunt: Hunt, name: str) -> bool:
+    """Whether the hunt's ``commands.json`` says that the last command of this name has not done all
+    it had to do: it was cut, it still runs, it stopped short or it failed. ``False`` where nothing
+    is said of one."""
+    said = _commands_said(hunt.folder)
+    return name in said and said[name]["how"] != "done"
 
 
 # ---------------------------------------------------------------------------

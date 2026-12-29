@@ -1673,7 +1673,7 @@ def _confirm(call: _Call) -> int:
         read_candidates,
         read_stages,
     )
-    from poisson_break.hunt import HuntStopped, close_command
+    from poisson_break.hunt import HuntStopped, close_command, unfinished
 
     args = call.args
     settings = _settings(call)
@@ -1715,6 +1715,10 @@ def _confirm(call: _Call) -> int:
     try:
         candidates = read_candidates(hunt)
     except ConfirmError as wrong:
+        if unfinished(hunt, "hunt"):
+            raise look.Refused(f'the hunt "{hunt.name}" has not finished, so it has no candidates '
+                               "yet: it was cut, or it still runs in another terminal",
+                               nexts=(_ours(call.prog, "hunt", "--hunt", hunt.name),)) from None
         raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "hunt"),)) from None
     summary = _control_summary(call, settings, hunt, "confirm")
     try:
