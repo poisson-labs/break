@@ -517,6 +517,11 @@ a hunt on it can still find what makes it fail more, and the first line says tha
 could not be counted has the same `error`, with why. The text of an error is shown and kept in no
 file.
 
+Under `--json`, every `not ready` document has `key` and `line`, which say where the problem is: `key` is
+the setting of `break.toml`, as in `search.runs`, and `line` is the number of the line in the file that
+`sentence` is about, `break.toml` or the case file. Each is `null` where there is none to give: a
+line that cannot be read has no `key`, and an agent that does not load has neither.
+
 `doctor` also asks Trace for its version, and for nothing else. With no Trace installed, or one
 older than 0.1.0, it gives one `note:` saying that `confirm` and `recheck` need Poisson Trace
 0.1.0 or later. The note changes neither the verdict nor the exit code, since `hunt` uses no Trace. Under
