@@ -27,6 +27,18 @@ named `poisson_break.stopped/1`, and a no to `start?` prints `stopped`, nothing 
 the plan's name. A verb's own options follow the verb; `--plain` and `--debug` are the tool's own
 and may come first. No abbreviated flag is taken.
 
+**The keys of a plan.** After `schema`, `verdict` and `sentence`, every plan has `estimate`, the text of the
+screen's `estimate` row, and `source`, what that was worked out from: the row reads `<estimate>, from
+<source>`. `dollars` is the estimate in dollars, as a number or null. Then come its own:
+
+| Plan | Its own keys |
+|---|---|
+| `poisson_break.hunt-plan/1` | `target`, `kind`, `cases`, `runs` (at most, or those left with `--hunt`), `control_runs`, `search_runs`; `hunt`, its name, which the dry run of a new hunt does not have yet |
+| `poisson_break.confirm-plan/1` | `hunt`, `candidates` (how many), `stage` (its number), `repeats`, `runs`; with `--repeats` also `asked_again`, the conditions asked about again |
+| `poisson_break.recheck-plan/1` | `hunt`, `findings` (their numbers), `runs`, `old` (what `--old` was given, or null); `recheck`, its number, where one that stopped is gone on with; `not_rechecked` where a finding is left out |
+| `poisson_break.fixed-plan/1` | `hunt`, `findings` (their numbers), `excepted`, `runs` |
+| `poisson_break.rate-plan/1` | `hunt` (the rate's name), `number`, `distribution`, `draws`, `left` (the draws still to make), `cases`, `cap` (its dollars and its hours, each null without one) |
+
 **Before a hunt, a confirm stage, a recheck or a rate spends anything** it shows its plan and asks
 `start? [y/N]` on stderr. `doctor --run` asks its own question before its one run, and `replay`
 runs its one run without asking. `--yes`
