@@ -14,6 +14,9 @@
   it prints to run again keep `--yes` where it was given.
 - **A finding whose tool was renamed says how to keep it.** `recheck --fixed` ends with a `renamed?` row: keep
   the old name in `[tools]` and change its `at`, or keep it in the `wrap` line.
+- **`confirm --repeats N` runs nothing before its plan.** After a confirm stage that was cut before a finding's
+  reference runs, it made those runs first, unsaid, with `--dry-run` too or before you could answer no. It now
+  refuses and names the command that finishes the stage. A `hunt` you do not start leaves no folder behind.
 - **`doctor --run` says what `recheck --fixed` makes of a run that ended `failed`:** a failure, whether
   `[fails]` lists the word or not. What `doctor` and `hunt` count is as it was.
 
