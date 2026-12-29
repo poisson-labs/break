@@ -614,6 +614,7 @@ break-runs/
     findings/
       1.toml                   one file for each finding
     fixed/                     what the last  recheck --fixed  ran, begun anew each time
+    commands.json              the last hunt, confirm and recheck: when each began and ended, how, and the rows stored
     store/                     a Prove store
       refund-agent-1-control/
       refund-agent-1-search/
@@ -1343,6 +1344,7 @@ break-runs/
   refund-agent-rate-1/         named from the target and numbered; the number is part of every draw
     hunt.json                  as a hunt's, with `kind` "rate" and the whole mix
     rate.json                  the design, written before the first run, and the result
+    commands.json              the last command on this rate: when it began and ended, how, and the rows stored
     store/                     a Prove store
       refund-agent-rate-1-rate/
 ```
@@ -1736,6 +1738,20 @@ text and never acted on.
 Another program may read what Break leaves behind: Trace reads a hunt's store, and a page that
 shows the catalogue reads the catalogue. What it may rely on is listed here; anything not listed
 can change in any release.
+
+**What ran on a hunt.** A hunt's folder, and a rate's, holds `commands.json` once a command of this
+Break has begun to write there. Its `schema` is `poisson_break.commands/1`. Its `commands` holds the
+last `hunt`, `confirm` and `recheck`, or the `rate`, each with `began`, `ended`, `how` and `rows`.
+`began` and `ended` are times in UTC, as ISO 8601 text. `ended` and `how` are `null` until the
+command ends: it still runs, or it was cut. `how` is `done`, `stopped` (work is left: a limit, too
+many runs not counted, Ctrl-C, or anything else a command stops for) or `failed`; that list is
+closed. A hunt that used up its `[search] runs` is `done`. `rows` holds each stored run of the
+command's stages by its full name, such as `desk-1-search`, to the number of rows stored, those of
+runs that were not counted among them; the number never goes down. The stages of `hunt` are
+`control`, `search` and `shrink`; of `confirm`, `confirm` and `reference`; of `recheck` and `rate`,
+their own. Rows that `rows` does not account for, a run no entry names or more rows in one than it
+says, were stored by an older Break or by your own program, and nothing is said of them. Within this
+number no key listed here is renamed or removed, and others are only added.
 
 **A row in a Prove store.** Each run of a hunt is one row of a Prove run in the hunt's `store/`.
 The row's `outcome` is `ok` or `failed`. A run Break could not count has no outcome and one line
