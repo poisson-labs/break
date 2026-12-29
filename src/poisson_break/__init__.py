@@ -33,6 +33,6 @@ around one run, for a test in another runner that records a conversation and rep
 (``poisson_break.reapply``).
 """
 
-__version__ = "0.3.10"
+__version__ = "0.3.11"
 
 __all__ = ["__version__"]

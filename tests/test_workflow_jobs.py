@@ -12,6 +12,7 @@
 - Nothing is uploaded to TestPyPI until every job that checks the tree or the built files has passed, the install check
   of the built wheel among them, and nothing to PyPI until a run on the tag's push passed.
 - Each job that runs the suite prints why a test was skipped, and the slowest tests.
+- The lowest-version jobs run the commands' tests in two parts, and every test file is in exactly one part.
 - macOS runs the suite, in both parts, and the clean install: on Python 3.13 for a pull request, and on 3.11 and 3.13
   for a push to main and for a release.
 - CI can be started by hand.
@@ -20,6 +21,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import re
 import tomllib
 from collections.abc import Mapping
@@ -169,8 +171,25 @@ def test_an_upload_that_stopped_half_way_can_be_run_again(name: str) -> None:
 def test_each_test_job_prints_why_a_test_was_skipped_and_the_slowest_ones(text: str, name: str) -> None:
     job = _jobs(text)[name]
     runs = [line for line in job.splitlines() if "-m pytest" in line]
-    assert len(runs) == 2 and all(" $show " in line for line in runs), runs
+    assert len(runs) == (3 if name == "floors" else 2) and all(" $show " in line for line in runs), runs
     assert re.search(r'^ +show="-rs --durations=25\b', job, re.M), job
+
+
+@pytest.mark.parametrize("text", [CI, RELEASE], ids=["ci.yml", "release.yml"])
+@pytest.mark.parametrize("name", ["floors", "floors-3-14"])
+def test_every_test_file_is_in_one_part_of_the_lowest_version_jobs(text: str, name: str) -> None:
+    job = _jobs(text)[name]
+    assert 'part: ["library", "commands-a-q", "commands-r-z"]' in job
+    (first, second, library) = re.findall(r"-m pytest -q \$show (.+)", job.replace("\\\n", " "))
+    parts = [set(files.split()) for files in (first, second)]
+    left_out = set(re.findall(r"--ignore(?:-glob)?='?([^' \n]+)", library))
+    for path in sorted(REPO.glob("tests/**/test_*.py")):
+        here = path.relative_to(REPO).as_posix()
+        held = [any(fnmatch.fnmatchcase(here, word) for word in part) for part in parts]
+        held.append(not any(fnmatch.fnmatchcase(here, word) for word in left_out))
+        assert held.count(True) == 1, (here, held)
+    assert all(any(fnmatch.fnmatchcase(path.name, word.removeprefix("tests/")) for path in (REPO / "tests").iterdir())
+               for part in parts for word in part), parts
 
 
 @pytest.mark.parametrize("name", ["macos-tests", "macos-clean-install"])

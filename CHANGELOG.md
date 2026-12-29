@@ -1,24 +1,48 @@
 # Changelog
 
-## 0.3.11
+## 0.3.11 (2026-12-29)
+
+Break can hold a fix in CI. Put this line in the job that runs on every pull request, and the build
+goes red when somebody takes a fix out again:
+
+```sh
+poisson-break recheck --yes --fixed
+```
+
+### Coming from 0.3.10
+
+- **If your CI runs `recheck` with `--check` or `--old`, put the line above in its place.** `--check`
+  compares with runs made while the agent still failed, so it passes a pull request that takes a fix out,
+  and `--old` needs a copy of the old agent kept in the repository. Both work as they did.
+- **The hunt you have will do.** One made by 0.3.4 or later is held as it is. Commit its `hunt.json` and
+  its `findings/` folder, beside your agent, `break.toml` and the case file.
+- No exit code moved, and under `--json` no key is gone and none means something else.
 
 ### New
 
-- **`recheck --fixed` turns a build red when a fix is taken out again.** Put
-  `poisson-break recheck --yes --fixed` in the job that runs on every pull request. It runs the agent as
-  it is now on every finding's cases, with the finding's fault and with none, compares the two with
-  Trace's test, and exits 4 when a fault breaks the agent or a finding could not be checked. It compares
-  with no earlier run, so `break.toml`, the case file, `hunt.json` and `findings/` are all a clone needs.
-  `recheck --check` could not see this: it compares with runs made while the agent still failed.
-  - `--except 2,5` names the findings nobody has fixed yet. They are run and shown, and fail nothing; a
-    note says when one no longer breaks the agent.
-  - `--repeats N` sets how often each case is run. `--repeats 10` is for a fault that breaks the agent
-    only now and then, and for an agent that often fails by itself.
-  - `--strict` also fails where more runs failed by too few to tell, and where a fault landed in no run.
-  - What counts as a failure is what `[fails]` lists now, what `hunt.json` says it listed when the hunt was
-    made and gone on with, and `failed`. Taking one of those words out of `[fails]` does not turn the build
-    green.
-  - Under `--json`: `poisson_break.fixed-plan/1` and `poisson_break.fixed-result/1`.
+- **`recheck --fixed` checks that every finding stays fixed.** It runs the agent as it is now on each
+  finding's cases, with the finding's fault and with none, and compares the two with Trace's test. It
+  compares with no earlier run, so it works in a fresh clone.
+  - **Green, exit 0:** no fault that a finding names breaks the agent.
+  - **Red, exit 4:** a fault breaks the agent, or a finding could not be checked, as when its file is gone,
+    Break no longer reaches its tool, or a case fails every run with no fault too. A row says which, and
+    `next:` is the command that shows the failure in your own clone.
+  - A build that meets a cap in `[limits]` has checked nothing, and exits 3.
+- **`--except 2,5` names the findings nobody has fixed yet.** On the first day that is all of them, and the
+  red screen has the option ready to copy. They are run and shown, and fail nothing; a note says when one
+  no longer breaks the agent.
+- **`--repeats N` sets how often each case is run.** `--repeats 10` is for a fault that breaks the agent
+  only now and then, and for an agent that often fails by itself.
+- **`--strict` beside `--fixed`** is red too where more runs failed by too few to tell, and where a fault
+  landed in no run.
+- **What it counts as a failure** is what `[fails]` lists now, what `hunt.json` says it listed when the
+  hunt was made and gone on with, and a run the agent itself ends as `failed`. Taking one of those words out of
+  `[fails]` does not turn the build green.
+- **What it does not see:** a fault that no finding names; one that breaks the agent only now and then, at the
+  usual count; a fix taken out where the agent or the test environment remembers earlier runs; and a
+  pull request that also renames the outcome, loosens a check or changes a finding's case. "Checking a
+  fix" has the whole list.
+- Under `--json`: `poisson_break.fixed-plan/1` and `poisson_break.fixed-result/1`.
 
 ### What the commands do
 
@@ -30,8 +54,10 @@
 ### The docs
 
 - **"Checking a fix" has one way to hold a fix in CI,** with the workflow to copy, what it costs, what to
-  do on the first day, when nothing is fixed yet, and what it does not see. The part that kept a copy of
-  the old agent for `--old` in CI is gone; `--old` itself works as it did.
+  do on the first day, and what it does not see. The part that kept a copy of the old agent for `--old`
+  in CI is gone.
+- The reference names `key` and `line`, which say where the problem is in a `not ready` document of
+  `doctor`. Both have been there since 0.1.0.
 
 ## 0.3.10 (2026-12-28)
 

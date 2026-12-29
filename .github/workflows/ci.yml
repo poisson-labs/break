@@ -43,7 +43,7 @@ jobs:
     # part of their own, the commands part: every tests/test_commands_*.py and the look's
     # conformance test, whose corpus holds every verb. The library part is ruff, mypy and every
     # other test. Together the two parts are the whole suite, each test in one of them.
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -101,14 +101,16 @@ jobs:
     runs-on: ubuntu-24.04
     # Break requires each of its dependencies, and each tool the suite runs with, from a lowest
     # version up, with no upper bound. The jobs above run with the newest of each; this one holds
-    # every one at the lowest version the project file declares, on the oldest Python, in the
-    # same two parts. When a lowest version rises in pyproject.toml, it rises here and in
-    # release.yml in the same change (tests/test_workflow_jobs.py).
-    timeout-minutes: ${{ matrix.part == 'commands' && 60 || 45 }}
+    # every one at the lowest version the project file declares, on the oldest Python. The commands
+    # part took up to 52 minutes at the lowest versions (2026-12-28), so it is two here, by the
+    # letter each file's name goes on with: every file is in one of them. When a lowest version
+    # rises in pyproject.toml, it rises here and in release.yml in the same change
+    # (tests/test_workflow_jobs.py).
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: ["library", "commands"]
+        part: ["library", "commands-a-q", "commands-r-z"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -153,8 +155,10 @@ jobs:
           # -rs: why each skipped test was skipped. --durations: where the time went. One process
           # for each of the runner's cores, and each test file whole in one of them.
           show="-rs --durations=25 -n auto --dist loadfile"
-          if [ "$PART" = commands ]; then
-            python -m pytest -q $show tests/test_commands_*.py tests/test_look_conformance.py
+          if [ "$PART" = commands-a-q ]; then
+            python -m pytest -q $show tests/test_commands_[a-q]*.py
+          elif [ "$PART" = commands-r-z ]; then
+            python -m pytest -q $show tests/test_commands_[!a-q]*.py tests/test_look_conformance.py
           else
             python -m pytest -q $show --ignore-glob='tests/test_commands_*.py' \
               --ignore=tests/test_look_conformance.py
@@ -165,11 +169,11 @@ jobs:
     runs-on: ubuntu-24.04
     # As the job above, on Python 3.14, where Break requires a later Trace: the first that installs
     # there and passes the suite. Every other requirement is at the same lowest version.
-    timeout-minutes: ${{ matrix.part == 'commands' && 60 || 45 }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: ["library", "commands"]
+        part: ["library", "commands-a-q", "commands-r-z"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -214,8 +218,10 @@ jobs:
           # -rs: why each skipped test was skipped. --durations: where the time went. One process
           # for each of the runner's cores, and each test file whole in one of them.
           show="-rs --durations=25 -n auto --dist loadfile"
-          if [ "$PART" = commands ]; then
-            python -m pytest -q $show tests/test_commands_*.py tests/test_look_conformance.py
+          if [ "$PART" = commands-a-q ]; then
+            python -m pytest -q $show tests/test_commands_[a-q]*.py
+          elif [ "$PART" = commands-r-z ]; then
+            python -m pytest -q $show tests/test_commands_[!a-q]*.py tests/test_look_conformance.py
           else
             python -m pytest -q $show --ignore-glob='tests/test_commands_*.py' \
               --ignore=tests/test_look_conformance.py

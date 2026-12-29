@@ -20,7 +20,7 @@
 # - tests: the suite on Python 3.11 to 3.14, in the two parts CI runs it in, with ruff and mypy
 #   (.github/workflows/ci.yml).
 # - floors and floors-3-14: the same suite on Python 3.11 and on 3.14 with every requirement at
-#   the lowest version the project file declares for that Python, as CI runs it.
+#   the lowest version the project file declares for that Python, in the three parts CI runs it in.
 # - macos-tests: the same suite on macOS, on Python 3.11 and 3.13.
 # - clean-install: the built wheel installed into a fresh environment outside the checkout, the
 #   command run there and every command the README, the docs and the examples' page show
@@ -164,7 +164,7 @@ jobs:
     if: github.event_name == 'push'
     needs: check
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -226,7 +226,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["library", "commands"]
+        part: ["library", "commands-a-q", "commands-r-z"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -271,8 +271,10 @@ jobs:
           # -rs: why each skipped test was skipped. --durations: where the time went. One process
           # for each of the runner's cores, and each test file whole in one of them.
           show="-rs --durations=25 -n auto --dist loadfile"
-          if [ "$PART" = commands ]; then
-            python -m pytest -q $show tests/test_commands_*.py tests/test_look_conformance.py
+          if [ "$PART" = commands-a-q ]; then
+            python -m pytest -q $show tests/test_commands_[a-q]*.py
+          elif [ "$PART" = commands-r-z ]; then
+            python -m pytest -q $show tests/test_commands_[!a-q]*.py tests/test_look_conformance.py
           else
             python -m pytest -q $show --ignore-glob='tests/test_commands_*.py' \
               --ignore=tests/test_look_conformance.py
@@ -287,7 +289,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["library", "commands"]
+        part: ["library", "commands-a-q", "commands-r-z"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -332,8 +334,10 @@ jobs:
           # -rs: why each skipped test was skipped. --durations: where the time went. One process
           # for each of the runner's cores, and each test file whole in one of them.
           show="-rs --durations=25 -n auto --dist loadfile"
-          if [ "$PART" = commands ]; then
-            python -m pytest -q $show tests/test_commands_*.py tests/test_look_conformance.py
+          if [ "$PART" = commands-a-q ]; then
+            python -m pytest -q $show tests/test_commands_[a-q]*.py
+          elif [ "$PART" = commands-r-z ]; then
+            python -m pytest -q $show tests/test_commands_[!a-q]*.py tests/test_look_conformance.py
           else
             python -m pytest -q $show --ignore-glob='tests/test_commands_*.py' \
               --ignore=tests/test_look_conformance.py
