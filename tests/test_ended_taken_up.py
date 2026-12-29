@@ -103,6 +103,17 @@ def test_a_recheck_a_program_runs_inside_a_confirm_has_its_own_entry(start: Star
     assert {run for one in said(made.folder).values() for run in one["rows"]} == set(held(made.folder))
 
 
+def test_the_runs_of_another_hunt_in_the_store_are_not_counted(start: Starts, tmp_path: Path) -> None:
+    """A program may keep more in a store than one hunt's runs, and a run is the hunt's by its whole name."""
+    made, other = start("hunted", tmp_path / "desk"), "desk-2-confirm-1"
+    assert len(other) == len(f"{HUNT}-confirm-1")
+    store = made.folder / "store"
+    shutil.copytree(store / f"{HUNT}-control", store / other)
+    made.run("confirm", "--yes")
+    assert other in held(made.folder) and other not in said(made.folder)["confirm"]["rows"]
+    assert said(made.folder)["confirm"]["rows"], "its own runs are"
+
+
 # ---------------------------------------------------------------------------
 # another command that writes while this one counts
 # ---------------------------------------------------------------------------
