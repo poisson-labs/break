@@ -17,6 +17,19 @@
 - **`doctor --run` says what `recheck --fixed` makes of a run that ended `failed`:** a failure, whether
   `[fails]` lists the word or not. What `doctor` and `hunt` count is as it was.
 
+### For a tool that reads a hunt
+
+- **A hunt's folder says what ran on it and whether it finished.** A hunt that was killed part way looked
+  finished in its files. `commands.json`, new in a hunt's folder and in a rate's, holds the last `hunt`, `confirm`
+  and `recheck`, or the `rate`: when each began, when and how it ended (`done`, `stopped` or `failed`), and how
+  many rows were stored. A command that was cut has no end, and neither has one that still runs. A row that goes
+  missing later shows against the numbers. The reference has every key, under "What another tool may read".
+  - `confirm()`, `recheck()` and `run_rate()` write it from Python too.
+  - A hunt made before this version has no such file until a command makes a run on it, and then only that
+    command is in it. The `.gitignore` in "Checking a fix" leaves the file out, with the stored runs.
+- **`confirm` on a hunt that has not finished says so.** It said that the hunt had no candidates and pointed to a
+  new hunt, which pays for every run again. It now points to finishing the one you have.
+
 ### The docs
 
 - **If your agent is not at the top of its repository, look where your `.gitignore` is.** "Checking a fix"
