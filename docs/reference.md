@@ -1753,6 +1753,15 @@ their own. Rows that `rows` does not account for, a run no entry names or more r
 says, were stored by an older Break or by your own program, and nothing is said of them. Within this
 number no key listed here is renamed or removed, and others are only added.
 
+To tell from it whether a folder is whole, ask three things in this order. Has every entry an end? One
+without is of a command that was cut or still runs, and its numbers may be behind the store. Does the
+store hold as many rows of each run as the largest number any entry gives for it? Fewer means that rows
+have gone missing since. Does it hold more, or a run no entry names? Then the file cannot answer for
+those rows. Entries are kept by the command's name, and a command that has not run has none. A command run
+again keeps the runs it stored before in its `rows`, and counts what an older Break stored in its stages
+too, once it ends. A `stopped` command has ended, with work left that the same command takes up again.
+`recheck --fixed` and `replay` write nothing here.
+
 **A row in a Prove store.** Each run of a hunt is one row of a Prove run in the hunt's `store/`.
 The row's `outcome` is `ok` or `failed`. A run Break could not count has no outcome and one line
 of `error`. Why a failed run failed is in the row's extra facts, at
