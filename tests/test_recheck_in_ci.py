@@ -8,6 +8,9 @@
 - With `--strict` a change that leaves every finding as it was fails until there are the repeats to tell: for the
   example, 8 while a finding is not fixed, and 4 once it is.
 - The files the page says to commit are the only ones its `.gitignore` leaves in, and a clone with those rechecks.
+  So it is for an agent in a folder of the repository with the `.gitignore` in that folder, as the page says, and not with
+  it at the top, where the stored runs go in.
+- A build of the example makes the runs the page says, with findings excepted too.
 - They, and a reference run, hold what the page says they hold of the user's own, a setting taken out since included, and
   no input, reply or tool's result.
 - The page's command takes the full path out of a finding's file that 0.3.8 wrote, and nothing else changes.
@@ -194,6 +197,44 @@ def test_a_clone_with_the_files_the_page_says_to_commit_rechecks(desk: Project, 
     assert said(ran) == {("fails more", "0.000 before · 1.000 now")}, ran
     alone = cli(clone, *CHECK)
     assert alone.exit == CODES["refused"], alone
+
+
+def test_what_a_build_costs_with_findings_excepted(made: Project) -> None:
+    """The page's counts for its example, as the plan has them: with none excepted, two, and all three."""
+    assert ("The example has 3 findings on 6 cases and runs each case 5 times: 120 runs on every pull request.") in page()
+    assert "with two or all three excepted the example runs each case 4 times, 96 runs." in page()
+    for excepted, runs in ((), 120), (("--except", "1,2"), 96), (("--except", "1,2,3"), 96):
+        ran = cli(made, "recheck", "--fixed", *excepted, "--dry-run", "--json")
+        assert ran.exit == CODES["done"] and json.loads(ran.out)["runs"] == runs, ran
+
+
+@pytest.mark.parametrize("output", ["break-runs", "hunts"])
+def test_the_ignore_file_goes_beside_break_toml(desk: Project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                output: str) -> None:
+    """The agent is in a folder of the repository, and its hunts in the folder `[output]` names."""
+    assert ("Put it in the folder that holds `break.toml`, also where that is not the top of the repository: from anywhere "
+            "else its lines match nothing, and `git add` takes the stored runs too. Where `[output] folder` has another name, "
+            "put that in place of `break-runs`.") in page()
+    shut_out(monkeypatch, tmp_path)
+    top = tmp_path / "repository"
+    shutil.copytree(desk.folder, top / "warehouse")
+    (top / "warehouse" / "break-runs").rename(top / "warehouse" / output)
+    git(top, "init", "-q", "-b", "main")
+
+    def added(folder: Path) -> set[str]:
+        """What `git add` takes of the hunts with the page's lines in this folder's ignore file."""
+        file = folder / ".gitignore"
+        file.write_text(ignored().replace("break-runs", output), encoding="utf-8")
+        git(top, "add", "-A")
+        held = {path for path in git(top, "ls-files").stdout.splitlines() if path.startswith(f"warehouse/{output}/")}
+        git(top, "rm", "-r", "-q", "--cached", ".")
+        file.unlink()
+        return held
+
+    hunt = f"warehouse/{output}/order-desk-1"
+    committed = {f"{hunt}/hunt.json", *(f"{hunt}/findings/{n}.toml" for n in (1, 2, 3))}
+    assert added(top / "warehouse") == committed
+    assert any("/store/" in path for path in added(top)), "at the top it leaves nothing out"
 
 
 #: An agent, its check and its files, with a word in capitals wherever something of the user's own could be kept.
