@@ -103,8 +103,17 @@ def printed(ran: Any, folder: Path) -> str:
     return str(ran.out).replace(str(folder), "<folder>")
 
 
-#: What a document holds that 0.3.6 did not print: with prices set, what every run the hunt has stored cost.
-SINCE: dict[str, dict[str, Any]] = {"confirm_again": {"dollars": 0.078}, "recheck": {"dollars": 0.096}}
+#: What a document holds that 0.3.6 did not print: with prices set, what every run the hunt has stored cost, the notes, and
+#: of a replay what became of the change.
+SINCE: dict[str, dict[str, Any]] = {
+    "confirm_again": {"dollars": 0.078, "notes": []}, "recheck": {"dollars": 0.096, "notes": []},
+    "replay": {"landing": [{"change": "tool:lookup_order#1=error", "landed": True, "call": 1}]}}
+
+
+def landed(runs: int) -> dict[str, Any]:
+    """How often the change landed in an arm of this hunt, which 0.3.6 did not print either: in every run."""
+    return {"runs": runs, "landed": runs, "not_counted": 0,
+            "changes": [{"change": "tool:lookup_order#1=error", "landed": runs}]}
 
 
 def rounded(value: Any) -> Any:
@@ -155,7 +164,7 @@ def ended_as_0_3_6_left_to_run(proj: Project, ran: Any, folder: Path) -> None:
     lines = result_lines(str(ran.out))
     assert lines[0] == "found 1 candidate in 24 runs ($0.024)"
     assert "search 12 runs · 6 conditions tried on 2 cases each" in lines
-    assert "1 tool:lookup_order#1=error 2 of 2 failed failed" in lines
+    assert "1 tool:lookup_order#1=error 2 of 2 failed in 2 of 2 failed" in lines
     made = [(run["case"], run["seed"]) for run in proj.runs()]
     stored_before = {(row[0], row[3]) for row in EXPECTED["stopped_resumed"]["arms"]["desk-1-search"]}
     assert len(made) == 8 and len(set(made)) == 8, "only the runs the stopped search lacked were made"
@@ -216,6 +225,8 @@ def test_reading_and_taking_up_a_hunt_0_3_6_finished_prints_what_0_3_6_prints(fi
     was = rounded(json.loads(EXPECTED[f"finished_{key}_out"]))
     for call in was.get("calls", ()):
         call["stand_in_ran"] = False  # which 0.3.6 did not print: the desk's tools have no stand-in
+    for candidate in was.get("candidates", ()):
+        candidate["landing"] = landed(18)
     assert rounded(json.loads(printed(ran[key], ran["folder"]))) == {**was, **SINCE.get(key, {})}
 
 
@@ -231,7 +242,7 @@ def test_a_hunt_0_3_6_finished_taken_up_prints_what_it_found(finished: tuple[Pro
     assert got["sentence"] == "1 candidate in 24 runs ($0.078)"
     assert got["search"] == {"runs": 12, "conditions": 6}
     assert got["candidates"] == [{"number": 1, "condition": "tool:lookup_order#1=error", "failed": 2, "runs": 2,
-                                  "kind": "failed"}]
+                                  "kind": "failed", "landing": landed(2)}]
     assert got["not_looked_at"] == {**was["not_looked_at"], "singles_untried": 0}
     assert got["next"] == ["poisson-break confirm"]
     changed = {"verdict", "sentence", "search", "candidates", "not_looked_at", "next"}
@@ -256,6 +267,8 @@ def test_a_finding_of_0_3_6_is_rechecked_on_the_same_runs_to_the_same_answer(fin
         for finding in document["findings"]:
             for key in TRACES_OWN:
                 finding.pop(key)
+    for finding in expected["findings"]:
+        finding.update(landing_before=landed(18), landing_now=landed(18))
     assert rounded(got) == {**rounded(expected), **SINCE["recheck"]}
 
 

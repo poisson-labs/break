@@ -2,7 +2,8 @@
 
 `tests/recheck_before_fixed.json` holds what the commands of `WALK` printed, in that order in one folder, before `--fixed`
 was an option of `recheck`: their exit codes, both streams, and the runs and files the hunt held at the end. Paths of the
-folder are written as `<folder>`, the seconds a run took as `<n>`, and a long fraction to six figures.
+folder are written as `<folder>`, the seconds a run took as `<n>`, and a long fraction to six figures. Put in since: the
+table that says in how many runs each change landed, before and now, and its keys and `notes` in a document.
 """
 
 from __future__ import annotations

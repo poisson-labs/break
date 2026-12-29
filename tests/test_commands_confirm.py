@@ -92,7 +92,10 @@ def stand_in(proj: Project, tmp_path: Path, **env: str) -> dict[str, str]:
 
 
 def line_of(block: list[str], number: int) -> str:
-    found = [line for line in detail(block) if line.split()[:1] == [str(number)]]
+    """A candidate's row in the command's own table, which ends where the table headed `landed` starts."""
+    lines = detail(block)
+    own = lines[:[line.split() for line in lines].index(["landed"])]
+    found = [line for line in own if line.split()[:1] == [str(number)]]
     assert len(found) == 1, f"no single line for candidate {number}: {block}"
     return found[0]
 

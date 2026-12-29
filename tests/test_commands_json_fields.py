@@ -360,7 +360,7 @@ def test_hunt_result(road: Any) -> None:
         written = [name(c) for c in read_candidates(opened(proj, "desk-1"))]
     assert [c["condition"] for c in document["candidates"]] == written
     for number, candidate in enumerate(document["candidates"], start=1):
-        assert set(candidate) == {"number", "condition", "failed", "runs", "kind"}
+        assert set(candidate) == {"number", "condition", "failed", "runs", "kind", "landing"}
         assert candidate["number"] == number and 0 < candidate["failed"] <= candidate["runs"]
         assert candidate["kind"] is None or isinstance(candidate["kind"], str)
     cover = document["not_looked_at"]
@@ -503,14 +503,16 @@ def test_confirm_result(confirmed: Any) -> None:
     document = docs["confirm"]
     assert document["verdict"] == "confirmed"
     assert data_keys(document) == {"hunt", "stage", "candidates", "findings", "wrote", "reference_runs",
-                                   "already_finished"}
+                                   "already_finished", "notes"}
+    assert document["notes"] == []
     assert document["already_finished"] is False  # a stage this command ran
     with contextlib.chdir(proj.folder):
         done = confirm(opened(proj, "desk-1"))  # the finished stage asked again: runs nothing
     keys = ["number", "condition", "verdict", "note", "rate", "control_rate", "difference", "lo", "hi", "p",
             "adjusted_p", "repeats_needed"]
     assert document["candidates"] == [
-        {**{key: getattr(t, key) for key in keys}, "no_outcome": list(t.no_outcome), "left_out": dict(t.left_out)}
+        {**{key: getattr(t, key) for key in keys}, "no_outcome": list(t.no_outcome), "left_out": dict(t.left_out),
+         "landing": {**t.landing, "changes": [dict(change) for change in t.landing["changes"]]}}
         for t in done.tested]
     assert (document["hunt"], document["stage"], document["findings"]) == ("desk-1", 1, [1])
     assert document["wrote"] == ["break-runs/desk-1/findings/1.toml"]
@@ -582,7 +584,8 @@ def test_replay(confirmed: Any) -> None:
 
     proj, docs = confirmed
     document = docs["replay 1"]
-    assert data_keys(document) == {"hunt", "finding", "case", "seed", "outcome", "kind", "error", "calls"}
+    assert data_keys(document) == {"hunt", "finding", "case", "seed", "outcome", "kind", "error", "calls",
+                                   "landing"}
     with contextlib.chdir(proj.folder):
         done = replay(opened(proj, "desk-1"), 1)
     assert (document["hunt"], document["finding"]) == ("desk-1", 1)
@@ -590,6 +593,7 @@ def test_replay(confirmed: Any) -> None:
         done.case, done.seed, done.outcome, done.kind, done.error)
     assert document["calls"] == [{"tool": c.tool, "call": c.call, "change": c.change, "real_ran": c.real_ran,
                                   "stand_in_ran": False} for c in done.calls]
+    assert document["landing"] == [{"change": "tool:lookup_order#1=error", "landed": True, "call": 1}]
 
 
 # ---------------------------------------------------------------------------
@@ -621,13 +625,13 @@ def test_recheck_result(confirmed: Any) -> None:
     proj, docs = confirmed
     document = docs["recheck"]
     assert document["verdict"] == "rechecked"
-    assert data_keys(document) == {"hunt", "findings", "old", "check", "strict", "passed"}
+    assert data_keys(document) == {"hunt", "findings", "old", "check", "strict", "passed", "notes"}
     assert (document["hunt"], document["old"], document["check"], document["strict"], document["passed"]) == (
         "desk-1", None, False, False, True)
     (one,) = document["findings"]
     assert set(one) == {"number", "condition", "phrase", "rate_before", "rate_now", "difference", "lo", "hi", "p",
                         "adjusted_p", "repeats_needed", "gap_days", "before", "now", "trace", "no_outcome",
-                        "left_out"}
+                        "left_out", "landing_before", "landing_now"}
     assert (one["number"], one["condition"]) == (1, "tool:lookup_order#1=error")
     assert one["phrase"] in ("fails less", "fails more", "no significant difference", "too small to tell")
     assert (one["before"], one["now"]) == ("desk-1-reference-1", "desk-1-recheck-1-1")
