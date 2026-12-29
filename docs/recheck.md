@@ -252,6 +252,10 @@ break-runs/*/*
 !break-runs/*/findings/
 ```
 
+Put it in the folder that holds `break.toml`, also where that is not the top of the repository: from
+anywhere else its lines match nothing, and `git add` takes the stored runs too. Where `[output] folder` has
+another name, put that in place of `break-runs`.
+
 `replay` works in a clone with these files too. It takes the first case Trace flagged in the finding, or
 the finding's first case where Trace flagged none, and a note says which; `--case ID` names another. A
 `recheck` with neither `--fixed` nor `--old` also needs each finding's reference run, the folders
