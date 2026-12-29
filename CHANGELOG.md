@@ -2,6 +2,26 @@
 
 ## 0.3.12
 
+### New
+
+- **Break says in how many runs a fault reached your agent.** A fault sits on one call, such as the second look-up,
+  and an agent may never make that call. `not confirmed` stood beside such a fault as it does beside one your
+  agent copes with. `in 0 of 60 runs` now says that the agent never made the call, so nothing was tested there.
+  - `hunt` has a column, `landed`, for each candidate.
+  - `confirm` has a line for each candidate under its table, and `recheck` two for each finding, `before` and
+    `now`. Two changes have a count for both together and one for each.
+  - `replay` says of each change whether it reached the agent in that run, and on which call first.
+- **A note says where the runs show nothing.** `confirm` and `recheck` print one for a fault that reached the agent
+  in no run. A finding that now `fails less` because the call is gone has it too.
+- **`recheck --old` says when the fault never reached the old agent.** An old agent kept as a copy can have a tool
+  of its own, which Break does not reach. It then looks as if it never failed, and an agent nobody has fixed
+  `fails more`. The note says so and what to do: have the copy import the tool your agent calls.
+- Under `--json` each candidate has `landing`, each finding `landing_before` and `landing_now`, a replay `landing`,
+  and `confirm` and `recheck` have `notes`. From Python they are on `Tested`, `Rechecked` and `Replayed`, and
+  `Hunt.landing(arm, condition)` counts any arm.
+- A hunt you already have is counted from the runs it stored, with no new run. No verdict, no phrase and no exit
+  code moved, and nothing is added to a file a hunt keeps.
+
 ### What the commands do
 
 - **On GitHub, `recheck --fixed` warns outside the log when an exception is out of date.** A finding named in
