@@ -112,10 +112,10 @@ def wheel(dist: Dist) -> Path:
 
 def guarded_env() -> dict[str, str]:
     """A clean environment for a child process: the guard on `PYTHONPATH`, no key-like variable,
-    no terminal hints, UTF-8."""
+    no terminal hints, no word of a CI job around it, UTF-8."""
     env = {k: v for k, v in os.environ.items()
            if not any(w in k.upper() for w in ("KEY", "TOKEN", "SECRET", "PASSWORD"))
-           and k not in ("PYTHONPATH", "CI", "NO_COLOR", "FORCE_COLOR", "TERM", "COLUMNS")}
+           and k not in ("PYTHONPATH", "CI", "GITHUB_ACTIONS", "NO_COLOR", "FORCE_COLOR", "TERM", "COLUMNS")}
     env["PYTHONPATH"] = str(GUARD)
     env["PYTHONIOENCODING"] = "utf-8"
     env["LC_ALL"] = "C.UTF-8"

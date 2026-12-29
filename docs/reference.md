@@ -27,6 +27,18 @@ named `poisson_break.stopped/1`, and a no to `start?` prints `stopped`, nothing 
 the plan's name. A verb's own options follow the verb; `--plain` and `--debug` are the tool's own
 and may come first. No abbreviated flag is taken.
 
+**The keys of a plan.** After `schema`, `verdict` and `sentence`, every plan has `estimate`, the text of the
+screen's `estimate` row, and `source`, what that was worked out from: the row reads `<estimate>, from
+<source>`. `dollars` is the estimate in dollars, as a number or null. Then come its own:
+
+| Plan | Its own keys |
+|---|---|
+| `poisson_break.hunt-plan/1` | `target`, `kind`, `cases`, `runs` (at most, or those left with `--hunt`), `control_runs`, `search_runs`; `hunt`, its name, which the dry run of a new hunt does not have yet |
+| `poisson_break.confirm-plan/1` | `hunt`, `candidates` (how many), `stage` (its number), `repeats`, `runs`; with `--repeats` also `asked_again`, the conditions asked about again |
+| `poisson_break.recheck-plan/1` | `hunt`, `findings` (their numbers), `runs`, `old` (what `--old` was given, or null); `recheck`, its number, where one that stopped is gone on with; `not_rechecked` where a finding is left out |
+| `poisson_break.fixed-plan/1` | `hunt`, `findings` (their numbers), `excepted`, `runs` |
+| `poisson_break.rate-plan/1` | `hunt` (the rate's name), `number`, `distribution`, `draws`, `left` (the draws still to make), `cases`, `cap` (its dollars and its hours, each null without one) |
+
 **Before a hunt, a confirm stage, a recheck or a rate spends anything** it shows its plan and asks
 `start? [y/N]` on stderr. `doctor --run` asks its own question before its one run, and `replay`
 runs its one run without asking. `--yes`
@@ -39,7 +51,7 @@ Ctrl-C, the runs the stage's own arms hold, a confirm stage's among them the ref
 the findings it confirmed; under `--json`, with the reason and the run it stopped in) and prints the command that goes on with the same hunt (`hunt --hunt NAME`, `confirm --hunt NAME`,
 `recheck --hunt NAME`, with `--old`, `--check` and `--strict` as they were given), and that
 command, run at a terminal, asks before it spends again. `recheck --fixed` alone keeps nothing to go on
-with: a stop says that nothing was checked, and the command it prints begins again. `confirm` without `--repeats` on a hunt
+with: a stop says that nothing was checked and, at a limit, which setting to raise, and the command it prints begins again, with `--yes` where it was given. `confirm` without `--repeats` on a hunt
 whose latest confirm stage is finished runs nothing and asks nothing: it says the stage is
 already finished, shows its result again and leaves the finding files as they are. `hunt --hunt
 NAME` on a hunt that has its candidates runs nothing, prints what it found (under `--json` too)
@@ -265,7 +277,7 @@ runs ended so before it gives its number. A stopped rate, which gives no number,
 
 `confirm` has them for `failed` alone, over the runs of the stage's control and its candidates, and
 says it in its first line. `doctor --run` and `replay` have them where their one run ended as `failed`,
-and the first line of `replay` says it after `did not fail`. `recheck` has them for `failed` alone, over
+and the first line of `replay` says it after `did not fail`; `doctor --run` adds that `recheck --fixed` counts it as a failure. `recheck` has them for `failed` alone, over
 the runs it made on the agent as it is now, those of a finding with nothing to compare among them, and
 its first line says how many of those ended so.
 Reference runs, and runs of the agent `--old` names, are not among them. A reference run keeps the
@@ -1161,6 +1173,10 @@ it is now. [In CI](recheck.md#in-ci) is how to use it; this is what it does.
 - **It ends** with one command to run next. After a fault that breaks the agent it is `replay`, with
   `--case` where the case `replay` would take by itself did not fail in these runs: the case that failed
   most, the first of them.
+
+In a job of GitHub's, where the variable `GITHUB_ACTIONS` is `true`, each finding whose note says to take it
+off `--except` is also a line `::warning::…` on stderr, which GitHub shows with the run. It moves nothing
+else: not the exit code, and not stdout, under `--json` too.
 
 With `--strict` the check also fails where a finding is `too few runs to tell`, and where a fault landed in
 no run. `--old` beside `--fixed` is refused, `--check` beside it adds nothing, and `--except` and
