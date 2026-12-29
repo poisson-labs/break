@@ -104,7 +104,7 @@ REAL = ("Break calls your tools for real: run it against a test environment, nev
 #: run the command stores, and nothing else is made of it.
 _AGENT_VERSION = "POISSON_AGENT_VERSION"
 
-#: The variable that is ``true`` in every job GitHub runs, and nowhere else.
+#: The variable that is ``true`` in every job GitHub runs.
 _ON_GITHUB = "GITHUB_ACTIONS"
 
 #: The look's own two options, which the lines `init` prints back leave out.
