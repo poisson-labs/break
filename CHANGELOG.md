@@ -36,6 +36,8 @@
   the old name in `[tools]` and change its `at`, or keep it in the `wrap` line.
 - **`doctor --run` says what `recheck --fixed` makes of a run that ended `failed`:** a failure, whether
   `[fails]` lists the word or not. What `doctor` and `hunt` count is as it was.
+- **`hunt` tries a prompt of several lines.** A line break in a value under `[vary.env]` stopped it under `screen`,
+  the default strategy. A hunt that stopped there goes on with the command it printed.
 
 ### The docs
 
