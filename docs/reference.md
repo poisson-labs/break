@@ -39,7 +39,7 @@ Ctrl-C, the runs the stage's own arms hold, a confirm stage's among them the ref
 the findings it confirmed; under `--json`, with the reason and the run it stopped in) and prints the command that goes on with the same hunt (`hunt --hunt NAME`, `confirm --hunt NAME`,
 `recheck --hunt NAME`, with `--old`, `--check` and `--strict` as they were given), and that
 command, run at a terminal, asks before it spends again. `recheck --fixed` alone keeps nothing to go on
-with: a stop says that nothing was checked, and the command it prints begins again. `confirm` without `--repeats` on a hunt
+with: a stop says that nothing was checked and, at a limit, which setting to raise, and the command it prints begins again, with `--yes` where it was given. `confirm` without `--repeats` on a hunt
 whose latest confirm stage is finished runs nothing and asks nothing: it says the stage is
 already finished, shows its result again and leaves the finding files as they are. `hunt --hunt
 NAME` on a hunt that has its candidates runs nothing, prints what it found (under `--json` too)

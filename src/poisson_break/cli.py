@@ -2529,7 +2529,7 @@ def _fixed(call: _Call) -> int:
 
     def again(repeats: int | None) -> str:
         """This command with every option it was given, at ``repeats`` runs of a case."""
-        words = ["recheck", "--fixed"]
+        words = ["recheck", "--fixed", *(["--yes"] if args.yes else [])]
         if args.hunt is not None:
             words += ["--hunt", args.hunt]
         if excepted:

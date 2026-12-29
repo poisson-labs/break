@@ -332,7 +332,8 @@ A case is run as often as `confirm` ran it, and at least 4 times for one finding
 for seven to 23. That is enough for a fault that breaks one case every time to turn the build red, where
 the agent does not fail by itself. The plan at the top of the output has the count, and `--dry-run` shows
 it and runs nothing. `[limits]` in `break.toml` holds for each build by itself: what the hunt cost does not
-count, and a build that meets a cap has checked nothing and exits 3.
+count, and a build that meets a cap has checked nothing and exits 3. Its first line names the setting to
+raise.
 
 ### When the agent does not fail every time
 
