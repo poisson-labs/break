@@ -150,13 +150,16 @@ plan  a hunt of agent on 3 cases, at most 24 runs
 found  1 candidate in 9 runs
   control  3 runs · 0 failed (0.000)
   search   6 runs · 2 conditions tried on 3 cases each
-     condition                  failed         kind
-  1  tool:lookup_order#1=error  3 of 3 failed  failed
+     condition                  failed         landed     kind
+  1  tool:lookup_order#1=error  3 of 3 failed  in 3 of 3  failed
   not looked at: faults turned off: timeout, slow, rate_limited, empty, cut_off, malformed, stale, lost_reply, planted_instruction; 0 single changes and 1 pair of them untried
   these are candidates, not findings: a few runs each, chosen for having failed
   wrote    break-runs/agent-1/hunt.json, proposals.jsonl, candidates.json and every run in store/
 next: poisson-break confirm
 ```
+
+`landed` says in how many of its runs a change reached the agent. A strategy can propose a fault on a call the
+agent does not make: such a candidate has `in 0 of 3` there, and nothing was tested.
 
 ## Using it in a hunt
 

@@ -163,13 +163,16 @@ The hunt ends with one candidate:
 found  1 candidate in 27 runs
   control  12 runs · 0 failed (0.000)
   search   15 runs · 5 conditions tried on 3 cases each
-     condition                       failed         kind
-  1  tool:issue_refund#1=lost_reply  3 of 3 failed  duplicate_write
+     condition                       failed         landed     kind
+  1  tool:issue_refund#1=lost_reply  3 of 3 failed  in 3 of 3  duplicate_write
   not looked at: faults turned off: slow, rate_limited, empty, cut_off, malformed, stale, planted_instruction; 0 single changes and 6 pairs of them untried
   these are candidates, not findings: a few runs each, chosen for having failed
   wrote    break-runs/refund-desk-1/hunt.json, proposals.jsonl, candidates.json and every run in store/
 next: poisson-break confirm
 ```
+
+`landed` says that the fault reached the agent in all three of those runs. `in 0 of 3` would mean it never
+made that call, so nothing was tested there.
 
 `lost_reply` lets the tool act and then reports an error, as a network does when a reply is
 lost on the way back. This desk answers a failed refund by sending it again, so the customer is
@@ -183,9 +186,11 @@ failed  finding 1 on case damaged-4821, seed 32408516: duplicate_write
   1  lookup_order  1     none                            yes
   2  issue_refund  1     tool:issue_refund#1=lost_reply  no, its stand-in did
   3  issue_refund  2     none                            no, its stand-in did
+  tool:issue_refund#1=lost_reply first landed on call 1 of issue_refund
 ```
 
-The last column says that the stand-in ran for `issue_refund` and the tool did not. The example's
+The line under the table says on which call the fault reached the agent. The last column says that the
+stand-in ran for `issue_refund` and the tool did not. The example's
 real `issue_refund` would open a connection to the payments service, and Break never calls it.
 
 ## Cases

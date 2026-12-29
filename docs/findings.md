@@ -19,6 +19,10 @@ confirmed  3 of 3 candidates fail more than the control (0.000)
   1  tool:lookup_order#1=timeout       confirmed  1.000  +1.000
   2  tool:lookup_order#1=rate_limited  confirmed  1.000  +1.000
   3  tool:lookup_order#1=error         confirmed  1.000  +1.000
+     landed
+  1  in 18 of 18 runs
+  2  in 18 of 18 runs
+  3  in 18 of 18 runs
   wrote      break-runs/desk-1/findings/1.toml, 2.toml, 3.toml
   reference  54 runs
 next: poisson-break findings 1
@@ -28,6 +32,15 @@ Each row is one candidate with Trace's verdict on it. `rate` is the share of run
 condition, and `difference` how much more that is than the control's share, with Trace's interval in
 brackets where it gives one. For a candidate too small to tell, the repeats that would decide stand in
 its place, where Trace gives a count. The control's own share is in the first line, in brackets.
+
+Under `landed` is in how many of its runs each change reached the agent. `in 18 of 18 runs` means that every
+run met it. `in 0 of 18 runs` means the agent never made that call, so nothing was tested there: a `not
+confirmed` beside it does not say that your agent copes, and a note above the result says so. To test it,
+add a case in which your agent makes the call, and hunt again.
+
+Where a candidate is two changes, the line has the runs that met both and then the count of each: `together
+in 17 of 60 runs · tool:get_invoice#2=stale in 17, tool:lookup_order#1=error in 60`. A run that Break could
+not count is in none of these numbers and is named after them.
 
 A candidate gets one of three verdicts. `confirmed` means Trace found the two shares different,
 the candidate's higher, and the result held after the correction for testing several candidates
@@ -134,6 +147,7 @@ note: Break calls your tools for real: run it against a test environment, never 
 failed  finding 1 on case status-4821, seed 56661626: failed
      tool          call  change                       real tool ran
   1  lookup_order  1     tool:lookup_order#1=timeout  no
+  tool:lookup_order#1=timeout first landed on call 1 of lookup_order
 ```
 
 `replay` runs the finding once more and stores nothing. It picks the case that failed most

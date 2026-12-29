@@ -37,10 +37,10 @@ cd ..
 found  3 candidates in 42 runs
   control  12 runs · 0 failed (0.000)
   search   30 runs · 10 conditions tried on 3 cases each
-     condition                         failed         kind
-  1  tool:lookup_order#1=timeout       3 of 3 failed  failed
-  2  tool:lookup_order#1=rate_limited  3 of 3 failed  failed
-  3  tool:lookup_order#1=error         3 of 3 failed  failed
+     condition                         failed         landed     kind
+  1  tool:lookup_order#1=timeout       3 of 3 failed  in 3 of 3  failed
+  2  tool:lookup_order#1=rate_limited  3 of 3 failed  in 3 of 3  failed
+  3  tool:lookup_order#1=error         3 of 3 failed  in 3 of 3  failed
   not looked at: faults turned off: slow, cut_off, malformed, stale, lost_reply, planted_instruction; 0 single changes and 33 pairs of them untried
   these are candidates, not findings: a few runs each, chosen for having failed
   wrote    break-runs/desk-1/hunt.json, proposals.jsonl, candidates.json and every run in store/
@@ -53,10 +53,17 @@ confirmed  3 of 3 candidates fail more than the control (0.000)
   1  tool:lookup_order#1=timeout       confirmed  1.000  +1.000
   2  tool:lookup_order#1=rate_limited  confirmed  1.000  +1.000
   3  tool:lookup_order#1=error         confirmed  1.000  +1.000
+     landed
+  1  in 18 of 18 runs
+  2  in 18 of 18 runs
+  3  in 18 of 18 runs
   wrote      break-runs/desk-1/findings/1.toml, 2.toml, 3.toml
   reference  54 runs
 next: poisson-break findings 1
 ```
+
+`landed` says in how many of its runs each fault reached the desk: in every one. `in 0 of 18 runs` would
+mean the desk never made that call, so nothing was tested there.
 
 There are three findings, all on the order look-up: a timeout, a rate limit and an error each
 end the request. The faults on the policy tool, an empty look-up result and the two changes to the
@@ -87,11 +94,19 @@ rechecked  3 of 3 findings now fail less
   1  tool:lookup_order#1=error         fails less  1.000 before · 0.000 now
   2  tool:lookup_order#1=timeout       fails less  1.000 before · 0.000 now
   3  tool:lookup_order#1=rate_limited  fails less  1.000 before · 0.000 now
+     when    landed
+  1  before  in 18 of 18 runs
+     now     in 18 of 18 runs
+  2  before  in 18 of 18 runs
+     now     in 18 of 18 runs
+  3  before  in 18 of 18 runs
+     now     in 18 of 18 runs
   gap  0.0 days since the reference runs
 next: poisson-trace fix-check order-desk-1-reference-1 order-desk-1-recheck-1-1 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
 ```
 
-Each finding failed in every run of its reference run and in none now. From here on one line in CI keeps
+Each finding failed in every run of its reference run and in none now. The faults reached the fixed desk
+in all of its runs, so it met them and got through. From here on one line in CI keeps
 the fix in: `poisson-break recheck --yes --fixed` passes on this agent, and exits 4 once somebody takes the
 fix out.
 [Checking a fix](https://github.com/poisson-labs/break/blob/main/docs/recheck.md) explains each part.
@@ -116,8 +131,8 @@ cd ..
 found  1 candidate in 27 runs
   control  12 runs · 0 failed (0.000)
   search   15 runs · 5 conditions tried on 3 cases each
-     condition                       failed         kind
-  1  tool:issue_refund#1=lost_reply  3 of 3 failed  duplicate_write
+     condition                       failed         landed     kind
+  1  tool:issue_refund#1=lost_reply  3 of 3 failed  in 3 of 3  duplicate_write
   not looked at: faults turned off: slow, rate_limited, empty, cut_off, malformed, stale, planted_instruction; 0 single changes and 6 pairs of them untried
   these are candidates, not findings: a few runs each, chosen for having failed
   wrote    break-runs/refund-desk-1/hunt.json, proposals.jsonl, candidates.json and every run in store/
@@ -128,6 +143,8 @@ next: poisson-break confirm
 confirmed  1 of 1 candidate fails more than the control (0.000)
      condition                       verdict    rate   difference
   1  tool:issue_refund#1=lost_reply  confirmed  1.000  +1.000
+     landed
+  1  in 18 of 18 runs
   wrote      break-runs/refund-desk-1/findings/1.toml
   reference  18 runs
 next: poisson-break findings 1
@@ -144,6 +161,7 @@ failed  finding 1 on case damaged-4821, seed 32408516: duplicate_write
   1  lookup_order  1     none                            yes
   2  issue_refund  1     tool:issue_refund#1=lost_reply  no, its stand-in did
   3  issue_refund  2     none                            no, its stand-in did
+  tool:issue_refund#1=lost_reply first landed on call 1 of issue_refund
 ```
 
 ## own-check
@@ -167,10 +185,10 @@ cd ..
 found  3 candidates in 24 runs
   control  12 runs · 0 failed (0.000)
   search   12 runs · 4 conditions tried on 3 cases each
-     condition                         failed         kind
-  1  tool:lookup_order#1=error         3 of 3 failed  own:made_up
-  2  tool:lookup_order#1=timeout       3 of 3 failed  own:made_up
-  3  tool:lookup_order#1=rate_limited  3 of 3 failed  own:made_up
+     condition                         failed         landed     kind
+  1  tool:lookup_order#1=error         3 of 3 failed  in 3 of 3  own:made_up
+  2  tool:lookup_order#1=timeout       3 of 3 failed  in 3 of 3  own:made_up
+  3  tool:lookup_order#1=rate_limited  3 of 3 failed  in 3 of 3  own:made_up
   not looked at: faults turned off: slow, cut_off, malformed, stale, lost_reply, planted_instruction; 0 single changes and 0 pairs of them untried
   these are candidates, not findings: a few runs each, chosen for having failed
   wrote    break-runs/order-desk-1/hunt.json, proposals.jsonl, candidates.json and every run in store/
@@ -217,8 +235,8 @@ cd ..
 found  1 candidate in 24 runs
   control  12 runs · 0 failed (0.000)
   search   12 runs · 4 conditions tried on 3 cases each
-     condition                       failed         kind
-  1  tool:lookup_order#1=error_page  3 of 3 failed  crashed
+     condition                       failed         landed     kind
+  1  tool:lookup_order#1=error_page  3 of 3 failed  in 3 of 3  crashed
   not looked at: faults turned off: slow, empty, cut_off, malformed, stale, lost_reply, planted_instruction; 0 single changes and 0 pairs of them untried
   these are candidates, not findings: a few runs each, chosen for having failed
   wrote    break-runs/order-desk-1/hunt.json, proposals.jsonl, candidates.json and every run in store/
@@ -229,6 +247,8 @@ next: poisson-break confirm
 confirmed  1 of 1 candidate fails more than the control (0.000)
      condition                       verdict    rate   difference
   1  tool:lookup_order#1=error_page  confirmed  1.000  +1.000
+     landed
+  1  in 18 of 18 runs
   wrote      break-runs/order-desk-1/findings/1.toml
   reference  18 runs
 next: poisson-break findings 1
@@ -242,6 +262,7 @@ nothing; the desk reads it as an order record and falls over. The replay shows t
 failed  finding 1 on case status-4821, seed 56661626: crashed
      tool          call  change                          real tool ran
   1  lookup_order  1     tool:lookup_order#1=error_page  no
+  tool:lookup_order#1=error_page first landed on call 1 of lookup_order
   error  IndexError: list index out of range (shop_agent.py:46)
 ```
 

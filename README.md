@@ -4,7 +4,7 @@
 
 Injects tool faults into an agent and finds the smallest case that fails.
 
-![What poisson-break confirm prints on the desk example, drawn in a terminal: confirmed, 3 of 3 candidates fail more than the control, then one row for each finding (a timeout, a rate limit and an error on the first call to lookup_order), the three finding files it wrote, and the next command](https://raw.githubusercontent.com/poisson-labs/break/main/docs/images/first-screen.png)
+![What poisson-break confirm prints on the desk example, drawn in a terminal: confirmed, 3 of 3 candidates fail more than the control, then one row for each finding (a timeout, a rate limit and an error on the first call to lookup_order), a line for each that says the fault landed in 18 of 18 runs, the three finding files it wrote, and the next command](https://raw.githubusercontent.com/poisson-labs/break/main/docs/images/first-screen.png)
 
 Break runs the agent you already have, many times, while it makes the agent's tool calls fail the
 way they fail in production and changes what the user asks. It keeps the conditions under which
@@ -83,10 +83,10 @@ note: Break calls your tools for real: run it against a test environment, never 
 found  3 candidates in 42 runs
   control  12 runs · 0 failed (0.000)
   search   30 runs · 10 conditions tried on 3 cases each
-     condition                         failed         kind
-  1  tool:lookup_order#1=timeout       3 of 3 failed  failed
-  2  tool:lookup_order#1=rate_limited  3 of 3 failed  failed
-  3  tool:lookup_order#1=error         3 of 3 failed  failed
+     condition                         failed         landed     kind
+  1  tool:lookup_order#1=timeout       3 of 3 failed  in 3 of 3  failed
+  2  tool:lookup_order#1=rate_limited  3 of 3 failed  in 3 of 3  failed
+  3  tool:lookup_order#1=error         3 of 3 failed  in 3 of 3  failed
   not looked at: faults turned off: slow, cut_off, malformed, stale, lost_reply, planted_instruction; 0 single changes and 33 pairs of them untried
   these are candidates, not findings: a few runs each, chosen for having failed
   wrote    break-runs/desk-1/hunt.json, proposals.jsonl, candidates.json and every run in store/
@@ -118,10 +118,17 @@ confirmed  3 of 3 candidates fail more than the control (0.000)
   1  tool:lookup_order#1=timeout       confirmed  1.000  +1.000
   2  tool:lookup_order#1=rate_limited  confirmed  1.000  +1.000
   3  tool:lookup_order#1=error         confirmed  1.000  +1.000
+     landed
+  1  in 18 of 18 runs
+  2  in 18 of 18 runs
+  3  in 18 of 18 runs
   wrote      break-runs/desk-1/findings/1.toml, 2.toml, 3.toml
   reference  54 runs
 next: poisson-break findings 1
 ```
+
+Under `landed` is in how many of its runs each fault reached the agent: here, in all 18. `in 0 of 18
+runs` would mean the agent never made that call, so nothing was tested there.
 
 All three hold, and each is now a finding. Read one, and run it once more to see what the agent
 did:
@@ -136,6 +143,7 @@ note: Break calls your tools for real: run it against a test environment, never 
 failed  finding 1 on case status-4821, seed 56661626: failed
      tool          call  change                       real tool ran
   1  lookup_order  1     tool:lookup_order#1=timeout  no
+  tool:lookup_order#1=timeout first landed on call 1 of lookup_order
 ```
 
 The desk has no second try: one failed look-up ends the request.
