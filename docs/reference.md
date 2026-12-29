@@ -1255,8 +1255,8 @@ of its condition did. A hunt that is already on disk is counted from its stored 
 - **`hunt`** has a column `landed`, `in 4 of 4`, over the runs its `failed` column counts.
 - **`confirm`** has a second table with a line for each candidate, `in 40 of 60 runs`. **`recheck`** has one with
   a line for `before` and one for `now`. With `--old`, `before` is the old agent's runs.
-- **`replay`** has a line for each change of the finding, from the run it has just made: `first landed on call 2
-  of get_invoice`, `landed` for a change that is on no tool, or `did not land in this run`.
+- **`replay`** has a line for each change of the finding, from the run it made: `first landed on call 2 of
+  get_invoice`, `landed` for a change that is on no tool, or `did not land in this run`.
 
 Runs that were not counted are in no number but their own: `in 0 of 59 counted runs · 1 run not counted`. Two
 changes have a count for both and one for each: `together in 17 of 60 runs · tool:get_invoice#2=stale in 17,
