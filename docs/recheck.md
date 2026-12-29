@@ -212,6 +212,10 @@ A finding is `not checked` when:
 A fix taken out could hide behind each of these, so the build is red until it is mended, or the finding is
 [excepted](#findings-nobody-has-fixed-yet).
 
+**Where a tool only has a new name in your code,** keep the old one in `break.toml` and change its `at`:
+`lookup_order = { class = "read", at = "agent:find_order" }`. With a `wrap` line, keep the old name there
+too. The findings then hold as before. This is right only where the tool still does the same job.
+
 ### The workflow
 
 On GitHub, as `.github/workflows/break.yml`:
@@ -251,6 +255,10 @@ break-runs/*/*
 !break-runs/*/hunt.json
 !break-runs/*/findings/
 ```
+
+Put it in the folder that holds `break.toml`, also where that is not the top of the repository: from
+anywhere else its lines match nothing, and `git add` takes the stored runs too. Where `[output] folder` has
+another name, put that in place of `break-runs`.
 
 `replay` works in a clone with these files too. It takes the first case Trace flagged in the finding, or
 the finding's first case where Trace flagged none, and a note says which; `--case ID` names another. A
@@ -306,8 +314,14 @@ poisson-break recheck --yes --fixed --except 1,2,3
 The red screen has the option ready to copy, on its `never fixed?` row. The findings you except are still
 run and shown, and fail nothing, also where their runs could not be counted. In the pull request that fixes
 finding 2, take the 2 off: from then on the build holds it. If one is left on, the build says so: `finding
-2 (tool:lookup_order#1=timeout) no longer breaks the agent: take 2 off --except`. When the last one is
-fixed, take the option off.
+2 (tool:lookup_order#1=timeout) no longer breaks the agent: take 2 off --except`. Until you do, a pull
+request that takes that fix out again passes. On GitHub it is a warning too: the run's page shows it in
+full, and the pull request's Checks tab counts it. The build stays green, and the pull request's first page
+says nothing of it. An agent that fails by chance can pass a finding once that nobody has fixed. When the
+last one is fixed, take the option off.
+
+A number belongs to its hunt: the same fault can have another number in the next one. Look the numbers up
+again when the line names another hunt; `poisson-break findings` lists them.
 
 An excepted finding is also the way out where the outcome a finding fails by is one your team now holds
 to be right. Except it, hunt again, and then name the new hunt with `--hunt` or take the old hunt's folder
@@ -317,13 +331,15 @@ away.
 
 One set of runs with no fault and one for each finding: the findings and one more, times their cases,
 times the runs of a case. The example has 3 findings on 6 cases and runs each case 5 times: 120 runs on
-every pull request. Eight findings on 3 cases are 162.
+every pull request. Eight findings on 3 cases are 162. An excepted finding is run too, but the runs of a case
+go by the findings that are held: with two or all three excepted the example runs each case 4 times, 96 runs.
 
 A case is run as often as `confirm` ran it, and at least 4 times for one finding, 5 for two to six, and 6
 for seven to 23. That is enough for a fault that breaks one case every time to turn the build red, where
 the agent does not fail by itself. The plan at the top of the output has the count, and `--dry-run` shows
 it and runs nothing. `[limits]` in `break.toml` holds for each build by itself: what the hunt cost does not
-count, and a build that meets a cap has checked nothing and exits 3.
+count, and a build that meets a cap has checked nothing and exits 3. Its first line names the setting to
+raise.
 
 ### When the agent does not fail every time
 

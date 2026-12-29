@@ -2398,13 +2398,16 @@ def _rate_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *,
 def _fixed_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None,
                 judged: int | None, cause: BaseException | None, silent: str) -> HuntStopped:
     """A stop of runs that hold findings to being fixed: why alone, since they are never gone on
-    with. A set of runs is named by its condition."""
+    with. A set of runs is named by its condition. At a limit the setting to raise is named, for the
+    same runs made again would meet it again."""
     limits = hunt.settings.limits
     if reason == "dollars":
-        why = f"the next run could pass the cap of {_cap_text(hunt.settings)} (limits.dollars)"
+        why = (f"the next run could pass the cap of {_cap_text(hunt.settings)}, so raise dollars "
+               f"under [limits] in break.toml, now {limits.dollars:g}")
     elif reason == "hours":
         hours = f"{limits.hours:g} hour{'' if limits.hours == 1 else 's'}"
-        why = f"the runs have taken the {hours} they may (limits.hours)"
+        why = (f"the runs have taken the {hours} they may, so raise hours under [limits] in "
+               f"break.toml, now {limits.hours:g}")
     elif reason == _NO_TOKENS:
         why = (f"{silent}, so the cap of {_cap_text(hunt.settings)} cannot be held (hand back "
                "tokens_in and tokens_out, or take the prices and the cap out of [limits])")

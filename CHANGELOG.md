@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.12
+
+### What the commands do
+
+- **On GitHub, `recheck --fixed` warns outside the log when an exception is out of date.** A finding named in
+  `--except` that no longer breaks the agent had a note in the log of a green build, where nobody reads it, and
+  the fix could then be taken out again and pass. It is a warning now: the run's page shows it, and the pull
+  request's Checks tab counts it. The build stays green, and nothing else moves. An agent that fails by
+  chance can bring it up once for a finding nobody has fixed.
+- **`recheck --fixed` stopped by a limit says which setting to raise.** It printed the same command, which met
+  the same limit again. The first line names `hours` or `dollars` under `[limits]`, with its value. The commands
+  it prints to run again keep `--yes` where it was given.
+- **A finding whose tool was renamed says how to keep it.** `recheck --fixed` ends with a `renamed?` row: keep
+  the old name in `[tools]` and change its `at`, or keep it in the `wrap` line.
+- **`doctor --run` says what `recheck --fixed` makes of a run that ended `failed`:** a failure, whether
+  `[fails]` lists the word or not. What `doctor` and `hunt` count is as it was.
+
+### The docs
+
+- **If your agent is not at the top of its repository, look where your `.gitignore` is.** "Checking a fix"
+  gave the lines that keep stored runs out and did not say that they work only in the folder that holds
+  `break.toml`. Anywhere else they match nothing, and `git add` takes the stored runs in.
+- "Checking a fix" also says how to keep a finding when its tool is renamed, that a finding's number belongs to
+  its hunt, and what a build costs with findings excepted.
+- The reference names every key of every plan document, `estimate` and `source` among them.
+
 ## 0.3.11 (2026-12-29)
 
 Break can hold a fix in CI. Put this line in the job that runs on every pull request, and the build

@@ -147,11 +147,13 @@ class Held:
 @dataclass(frozen=True, kw_only=True)
 class Unchecked:
     """A finding no run can be made for, known before any: its ``number``, its ``condition``, or
-    ``""`` where nothing says it, and ``why``."""
+    ``""`` where nothing says it, and ``why``. ``renamed`` is what to do where it names a tool with
+    no line in ``[tools]`` and the tool only has a new name, or ``None``."""
 
     number: int
     condition: str
     why: str
+    renamed: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -222,6 +224,7 @@ def _finding(hunt: Hunt, made: MadeHunt, number: int, *, excepted: bool) -> Held
         found = read_finding(hunt, number)
     except ConfirmError as wrong:
         return Unchecked(number=number, condition=known, why=str(wrong))
+    renamed = None
     ids = {case["id"] for case in hunt.cases}
     gone = [case for case in found.cases if case not in ids]
     why = None
@@ -235,10 +238,25 @@ def _finding(hunt: Hunt, made: MadeHunt, number: int, *, excepted: bool) -> Held
             check_condition(hunt, found.condition)
         except (ChangeError, ToolRefused, HuntError) as wrong:
             why = " ".join(str(wrong).split())
+            if isinstance(wrong, ToolRefused):
+                renamed = _renamed(hunt, made, wrong.tool)
     if why is not None:
-        return Unchecked(number=number, condition=found.condition, why=why)
+        return Unchecked(number=number, condition=found.condition, why=why, renamed=renamed)
     return Held(number=number, condition=found.condition, cases=found.cases, repeats=found.repeats,
                 q=found.q)
+
+
+def _renamed(hunt: Hunt, made: MadeHunt, tool: str) -> str | None:
+    """How the findings of a tool are kept where it only has a new name in the code: its old one
+    stays the name Break knows it by. ``None`` for a tool that has its line in ``[tools]``, and
+    where the hunt does not say how Break reached it."""
+    if any(line.name == tool for line in hunt.settings.tools):
+        return None
+    how = [one.get("how") for tools in made.reached for one in tools if one.get("tool") == tool]
+    if not how:
+        return None
+    return (f"if {tool} only has a new name in your code, keep the name {tool} in [tools] and "
+            + ("change its at" if how[-1] == "at load" else "in its wrap line"))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -267,6 +285,8 @@ class Checked:
     trace: str | None = None
     out_of_reach: bool = False
     """Whether it is ``not checked`` because Break no longer reaches its tool."""
+    renamed: str | None = None
+    """What to do where it is ``not checked`` for a tool that only has a new name."""
     worst: str | None = None
     failing: frozenset[str] = frozenset()
 
@@ -274,6 +294,12 @@ class Checked:
     def unlanded(self) -> bool:
         """Whether its runs were made and compared, and its fault took effect in none."""
         return self.landed == 0 and self.verdict != UNCHECKED
+
+    @property
+    def can_come_off(self) -> bool:
+        """Whether it is excepted and no longer has to be: its fault landed, and no larger share
+        of its runs failed."""
+        return self.excepted and self.verdict == HOLDS and not self.unlanded
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -381,7 +407,8 @@ def run_gate(gate: Gate, *, strict: bool = False,
                           and number not in gate.excepted})
 
     findings = [Checked(number=one.number, condition=one.condition, verdict=UNCHECKED, why=one.why,
-                        excepted=one.number in gate.excepted) for one in unchecked.values()]
+                        excepted=one.number in gate.excepted, renamed=one.renamed)
+                for one in unchecked.values()]
     for one in gate.findings:
         if one.number not in ran:
             continue
@@ -560,6 +587,6 @@ def _beside(findings: Sequence[Checked], clean: _Runs) -> list[str]:
         if one.unlanded:
             notes.append(f"{named}: the fault landed in no run, so these runs do not show what "
                          "your agent does when it lands")
-        elif one.excepted and one.verdict == HOLDS:
+        elif one.can_come_off:
             notes.append(f"{named} no longer breaks the agent: take {one.number} off --except")
     return notes
