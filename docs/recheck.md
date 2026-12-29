@@ -315,9 +315,10 @@ The red screen has the option ready to copy, on its `never fixed?` row. The find
 run and shown, and fail nothing, also where their runs could not be counted. In the pull request that fixes
 finding 2, take the 2 off: from then on the build holds it. If one is left on, the build says so: `finding
 2 (tool:lookup_order#1=timeout) no longer breaks the agent: take 2 off --except`. Until you do, a pull
-request that takes that fix out again passes. On GitHub it is a warning too, which stands with the run and
-not only in its log, and the build stays green. An agent that fails by chance can pass a finding once that
-nobody has fixed. When the last one is fixed, take the option off.
+request that takes that fix out again passes. On GitHub it is a warning too: the run's page shows it in
+full, and the pull request's Checks tab counts it. The build stays green, and the pull request's first page
+says nothing of it. An agent that fails by chance can pass a finding once that nobody has fixed. When the
+last one is fixed, take the option off.
 
 A number belongs to its hunt: the same fault can have another number in the next one. Look the numbers up
 again when the line names another hunt; `poisson-break findings` lists them.

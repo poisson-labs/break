@@ -6,9 +6,9 @@
 
 - **On GitHub, `recheck --fixed` warns outside the log when an exception is out of date.** A finding named in
   `--except` that no longer breaks the agent had a note in the log of a green build, where nobody reads it, and
-  the fix could then be taken out again and pass. It is a warning now that GitHub shows with the run. The
-  build stays green, and nothing else moves. An agent that fails by chance can bring it up once for a
-  finding nobody has fixed.
+  the fix could then be taken out again and pass. It is a warning now: the run's page shows it, and the pull
+  request's Checks tab counts it. The build stays green, and nothing else moves. An agent that fails by
+  chance can bring it up once for a finding nobody has fixed.
 - **`recheck --fixed` stopped by a limit says which setting to raise.** It printed the same command, which met
   the same limit again. The first line names `hours` or `dollars` under `[limits]`, with its value. The commands
   it prints to run again keep `--yes` where it was given.
