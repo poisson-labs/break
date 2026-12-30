@@ -10,9 +10,10 @@ log of a green build.
 
 ### Coming from 0.3.11
 
-- **The exit codes that moved are those of a tool whose name takes no fault,** such as `orders/lookup`. It is
-  refused now: `doctor` exits 4 and `hunt` and `rate` exit 1, where all three exited 0. `init` exits 1 for one it
-  finds in your code, where it exited 2.
+- **A tool whose name takes no fault, such as `orders/lookup`, is refused now.** `doctor` exits 4 and `hunt` and
+  `rate` exit 1, where all three exited 0. `init` exits 1 for one it finds in your code, where it exited 2.
+- The other exit codes that moved are of two commands that stopped and now finish with 0: `hunt` on a prompt of
+  several lines, and `init` on a tool with a dot in its name.
 - **Under `--json` no key is gone and none means something else.** The new ones are named below.
 - The hunts, rates and findings you have are read as before, and 0.3.11, 0.3.10 and 0.3.9 open a hunt this version
   has run in.
