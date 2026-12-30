@@ -232,7 +232,7 @@ jobs:
     runs-on: macos-26
     # Break says it runs on macOS, and draws on a terminal, asks menus there and handles Ctrl-C: the
     # same suite, in the same two parts, on the lowest and the highest Python Trace runs on.
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

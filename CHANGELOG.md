@@ -1,6 +1,22 @@
 # Changelog
 
-## 0.3.12
+## 0.3.12 (2026-12-30)
+
+Break says in how many runs each fault reached your agent, so a result that rests on runs where nothing
+happened no longer reads as an agent that copes. Four faults of Break's own are gone too: `confirm --repeats N`
+could run the agent before its plan, with `--dry-run` as well; a tool whose name takes no fault read as "nothing
+found"; a prompt of several lines stopped `hunt`; and an exception in CI that was out of date said so only in the
+log of a green build.
+
+### Coming from 0.3.11
+
+- **A tool whose name takes no fault, such as `orders/lookup`, is refused now.** `doctor` exits 4 and `hunt` and
+  `rate` exit 1, where all three exited 0. `init` exits 1 for one it finds in your code, where it exited 2.
+- The other exit codes that moved are of two commands that stopped and now finish with 0: `hunt` on a prompt of
+  several lines, and `init` on a tool with a dot in its name.
+- **Under `--json` no key is gone and none means something else.** The new ones are named below.
+- The hunts, rates and findings you have are read as before, and 0.3.11, 0.3.10 and 0.3.9 open a hunt this version
+  has run in.
 
 ### New
 
@@ -21,8 +37,8 @@
 - Under `--json` each candidate has `landing`, each finding `landing_before` and `landing_now`, a replay `landing`,
   and `confirm` and `recheck` have `notes`. From Python they are on `Tested`, `Rechecked` and `Replayed`, and
   `Hunt.landing(arm, condition)` counts any arm.
-- A hunt you already have is counted from the runs it stored, with no new run. No verdict, no phrase and no exit
-  code moved, and nothing is added to a file a hunt keeps.
+- A hunt you already have is counted from the runs it stored, with no new run. The counts move no verdict, no
+  phrase and no exit code, and add nothing to a file a hunt keeps.
 
 ### What the commands do
 
@@ -59,7 +75,9 @@
   `break.toml`. Anywhere else they match nothing, and `git add` takes the stored runs in.
 - "Checking a fix" also says how to keep a finding when its tool is renamed, that a finding's number belongs to
   its hunt, and what a build costs with findings excepted.
-- The reference names every key of every plan document, `estimate` and `source` among them.
+- The reference names every key of every plan document, `estimate` and `source` among them, and every key of
+  `not_looked_at` in a hunt's result.
+- "Reading a finding" says what to do about a count of 0, and that a fault can land and leave the reply as it was.
 
 ## 0.3.11 (2026-12-29)
 
