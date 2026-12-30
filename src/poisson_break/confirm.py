@@ -1881,12 +1881,14 @@ def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
     words = held.get(number, ())
     last = plan(number, any(word.endswith("-old") for word in words), True)
     # The findings a stored recheck was begun for: those whose reference arm was made before
-    # its first arm was. A finding confirmed since is not part of it, so a recheck that was
-    # finished stays finished when a later confirm stage adds a finding.
+    # its first arm was, and those it holds a side of, whose reference can have been made since
+    # by a confirm that had been cut before it. Any other finding confirmed since is not part of
+    # it, so a recheck that was finished stays finished when a later confirm stage adds one.
     began = min((when for when in (stored.made(f"{hunt.name}-{word}") for word in words)
                  if when is not None), default=None)
     its_arms = [(word, sizes[one.number]) for one in last.findings
-                if began is not None and (stored.made(one.reference) or began) <= began
+                if began is not None and ((stored.made(one.reference) or began) <= began
+                                          or not set(last.sides(one)).isdisjoint(words))
                 for word in last.sides(one)]
     full = [word for word, cells in its_arms if stored.holds(f"{hunt.name}-{word}", cells)]
     # A recheck that stopped at an arm with none of its runs counted is over: that arm is full.

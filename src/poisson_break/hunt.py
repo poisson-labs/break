@@ -233,9 +233,12 @@ COMMANDS_SCHEMA: Final = "poisson_break.commands/1"
 """The name of the shape of ``commands.json``; its first key."""
 
 COMMANDS: Final = MappingProxyType({
-    "hunt": ("control", "search", "shrink"), "confirm": ("confirm", "reference"),
-    "recheck": ("recheck",), "rate": ("rate",)})
-"""The commands ``commands.json`` has an entry for, each with the stages whose rows are its."""
+    "hunt": re.compile(r"control|search|shrink"),
+    "confirm": re.compile(r"confirm-(\d+-)?(control|\d+)|reference-\d+"),
+    "recheck": re.compile(r"recheck-\d+-\d+(-old)?"),
+    "rate": re.compile(r"rate")})
+"""The commands ``commands.json`` has an entry for, each with the names it gives the arms its
+stages make. An arm of another name is a program's own, whatever its first word."""
 
 ENDS: Final = ("done", "stopped", "failed")
 """How a command ended, as its entry says under ``how``: it did all it had to do, it stopped with
@@ -2470,6 +2473,8 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
     run_id = f"{hunt.name}-{word}"
     if not cells:
         return []
+    for one in hunt._commands[-1:]:
+        one.arms.add(run_id)
     with _store(f'the store of the hunt "{hunt.name}" could not be read'):
         store = Store(hunt.store)
     data = _read_file(hunt.folder)
@@ -2694,17 +2699,35 @@ def _is_entry(entry: Any) -> bool:
 
 def _commands_said(folder: Path) -> dict[str, Any]:
     """The entries of a hunt's ``commands.json``, by command. None where there is no file, or one
-    this version cannot read: nothing is then known of what ran. An entry of a command this
-    version does not have is handed back as it is, to be kept."""
+    that is not as this version writes it: nothing is then known of what ran. An entry of a
+    command this version does not have is handed back as it is, to be kept. A file that is there
+    and cannot be read is a ``HuntError``: what it says would be lost if it were written anew."""
+    path = folder / _COMMANDS_FILE
     try:
-        data = json.loads(records.plain_file(folder / _COMMANDS_FILE).read_text(encoding="utf-8"))
+        text = records.plain_file(path).read_bytes()
+    except FileNotFoundError:
+        return {}
+    except OSError as wrong:
+        raise HuntError(f'"{path}" could not be read ({_one_line(wrong)}), and what it says of the '
+                        "commands before this one would be lost") from None
+    try:
+        data = json.loads(text)
         said = data["commands"] if data["schema"] == COMMANDS_SCHEMA else {}
         if isinstance(said, dict) and all(
                 _is_entry(said[name]) for name in COMMANDS if name in said):
             return said
-    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         pass
     return {}
+
+
+def _made_for(arm: Any) -> int:
+    """How many runs an arm was made for, by its line in the hunt's file; 0 for one that grows as
+    its stage goes on, as a search's does, and for a line that does not say."""
+    try:
+        return len(arm["cases"]) * int(arm["repeats"])
+    except (KeyError, TypeError, ValueError):
+        return 0
 
 
 class _Command:
@@ -2716,6 +2739,7 @@ class _Command:
         self.name = name
         self.began = datetime.datetime.now(datetime.UTC).isoformat()
         self.wrote = False  # whether it has said that it began
+        self.arms: set[str] = set()  # the runs it went through: made, or found whole
 
     def begin(self) -> None:
         """Say that it began, once. The rows said before are kept, so that one taken away since
@@ -2728,17 +2752,28 @@ class _Command:
 
     def end(self, how: str) -> None:
         """Say how it ended, in one of ``ENDS``, and how many rows the store holds of its stages:
-        never fewer than were said before."""
+        never fewer than were said before. Ctrl-C while they are counted stops the command."""
+        try:
+            self._end(how)
+        except KeyboardInterrupt:
+            self._end("stopped")
+            raise
+
+    def _end(self, how: str) -> None:
         if self._leaves(_commands_said(self.folder), how):
             return
         held = self._held()
+        begun = self._begun(held)
         # Read again: counting a large store takes time, and another command may have written.
         said = _commands_said(self.folder)
         if self._leaves(said, how):
             return
         rows = dict(said[self.name]["rows"]) if self.name in said else {}
         for run_id, count in held.items():
-            rows[run_id] = max(count, rows.get(run_id, 0))
+            if run_id not in begun:
+                rows[run_id] = max(count, rows.get(run_id, 0))
+            elif how == "done" and rows.get(run_id, count + 1) <= count:
+                del rows[run_id]  # said of a command that stopped, and never finished since
         self._write(said, datetime.datetime.now(datetime.UTC).isoformat(), how, rows)
 
     def _leaves(self, said: Mapping[str, Any], how: str) -> bool:
@@ -2754,14 +2789,25 @@ class _Command:
         return before is None or before["how"] == "done" or how == "failed"
 
     def _held(self) -> dict[str, int]:
-        """The rows the store holds of each run of this command's stages, whoever stored them and
-        whether or not they were counted."""
+        """The rows the store holds of each run with a name this command's stages give, whether or
+        not they were counted."""
         if not (self.folder / "store").is_dir():
             return {}
         store, prefix = Store(self.folder / "store"), f"{self.hunt}-"
         return {run_id: int(store.count(run_id)) for run_id in store.runs()
                 if run_id.startswith(prefix)
-                and run_id[len(prefix):].split("-", 1)[0] in COMMANDS[self.name]}
+                and COMMANDS[self.name].fullmatch(run_id[len(prefix):])}
+
+    def _begun(self, held: Mapping[str, int]) -> set[str]:
+        """Those of ``held`` this command cannot answer for: it did not go through them, and they
+        hold fewer rows than the hunt's file says they were made for, or are not in it. An older
+        Break or a program began each and left it, or it is a run of another hunt."""
+        try:
+            made = _read_file(self.folder)["arms"]
+        except HuntError:
+            made = {}
+        return {run_id for run_id, count in held.items() if run_id not in self.arms
+                and (run_id not in made or count < _made_for(made[run_id]))}
 
     def _write(self, said: Mapping[str, Any], ended: str | None, how: str | None,
                rows: Mapping[str, int]) -> None:
@@ -2799,30 +2845,43 @@ def command(hunt: Hunt, name: str) -> Iterator[None]:
 def begin_command(hunt: Hunt) -> None:
     """Say in the hunt's ``commands.json`` that the command under way began, before the first thing
     it writes: called before each, and written once. With no command under way, as where a
-    program runs a stage by itself, nothing is said. A file that cannot be written is a
-    ``HuntError``, and nothing is run."""
+    program runs a stage by itself, nothing is said. A file that cannot be written, or that is
+    there and cannot be read, is a ``HuntError``, and nothing is run."""
     for one in hunt._commands[-1:]:
         try:
             one.begin()
+        except HuntError:
+            raise
         except (OSError, ValueError) as wrong:
             raise HuntError(f'"{one.folder / _COMMANDS_FILE}" could not be written '
                             f"({_one_line(wrong)}), so nothing was run") from None
 
 
-def close_command(folder: Path, name: str) -> None:
-    """Say of a hunt or a rate, by its folder, that a command which had nothing left to do is done,
-    where the last of its kind was cut or stopped short. Any other entry is left as it is, and
-    none is made."""
+def close_command(folder: Path, name: str, how: str = "done") -> None:
+    """Say of a hunt or a rate, by its folder, that a command which had nothing left to run is done,
+    where the last of its kind was cut or stopped short, or that it ``stopped``, where that one was
+    cut. Any other entry is left as it is, and none is made."""
     with contextlib.suppress(Exception):
-        _Command(folder, folder.name, name).end("done")
+        if how == "done" or _commands_said(folder)[name]["ended"] is None:
+            _Command(folder, folder.name, name).end(how)
 
 
-def unfinished(hunt: Hunt, name: str) -> bool:
-    """Whether the hunt's ``commands.json`` says that the last command of this name has not done all
-    it had to do: it was cut, it still runs, it stopped short or it failed. ``False`` where nothing
-    is said of one."""
+_NOT_DONE = {None: "it was cut, or it still runs in another terminal",
+             "stopped": "it stopped with work left", "failed": "it ended on an error"}
+
+
+def unfinished(hunt: Hunt, name: str) -> str | None:
+    """Why the last command of this name has not done all it had to do, in a clause, from the
+    hunt's ``commands.json``; ``None`` where it has, and where nothing is said of one. A hunt whose
+    control is whole and has no run counted stops there each time it is gone on with: asked of
+    ``hunt``, where it stopped, that is the ``HuntStopped`` it stops with."""
     said = _commands_said(hunt.folder)
-    return name in said and said[name]["how"] != "done"
+    how = said[name]["how"] if name in said else "done"
+    if name == "hunt" and how == "stopped":
+        made = _read_file(hunt.folder)["arms"].get(f"{hunt.name}-control")
+        if hunt.stored().get("control", 0) >= _made_for(made):
+            check_counted(hunt, "control")
+    return _NOT_DONE.get(how)
 
 
 # ---------------------------------------------------------------------------

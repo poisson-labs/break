@@ -1252,7 +1252,7 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     back, and each row the hunt holds is handed back rather than made again. The settings may
     have changed since the log was written, so a run it lists and the store lacks is made only
     where they still allow its condition, and where the runs they give the search pay for it."""
-    from poisson_break.hunt import check_counted, run_search
+    from poisson_break.hunt import begin_command, check_counted, run_search
     from poisson_break.search import (
         SearchError,
         Seen,
@@ -1313,7 +1313,8 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     with bar:
         stage = search_stage(strategy, name=settings.search.strategy, seen=seen,
                              rng=random.Random(settings.search.seed), run=run,
-                             log=hunt.proposals, reserve=hunt.reserve)
+                             log=hunt.proposals, reserve=hunt.reserve,
+                             on_write=lambda: begin_command(hunt))
     if stage.stopped is not None:
         raise stage.stopped
     check_counted(hunt, "search")
@@ -1715,9 +1716,15 @@ def _confirm(call: _Call) -> int:
     try:
         candidates = read_candidates(hunt)
     except ConfirmError as wrong:
-        if unfinished(hunt, "hunt"):
+        try:
+            why = unfinished(hunt, "hunt")
+        except HuntStopped as stop:  # it would stop there again, so a new hunt is what goes on
+            raise look.Refused(_one_line(stop), nexts=(_ours(call.prog, "hunt"),)) from None
+        except _refusals() as unread:
+            raise look.Refused(_one_line(unread), nexts=(resume,)) from None
+        if why is not None:
             raise look.Refused(f'the hunt "{hunt.name}" has not finished, so it has no candidates '
-                               "yet: it was cut, or it still runs in another terminal",
+                               f"yet: {why}",
                                nexts=(_ours(call.prog, "hunt", "--hunt", hunt.name),)) from None
         raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "hunt"),)) from None
     summary = _control_summary(call, settings, hunt, "confirm")
@@ -1731,6 +1738,8 @@ def _confirm(call: _Call) -> int:
         try:
             answered = finished_stage(hunt)
         except HuntStopped as stop:
+            if not args.dry_run:
+                close_command(hunt.folder, "confirm", "stopped")
             raise _stopped(call, settings, hunt, stop, "confirm", resume) from None
         except _refusals() as wrong:
             raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None

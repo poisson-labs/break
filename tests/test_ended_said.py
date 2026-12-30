@@ -20,8 +20,9 @@ from tests.ended_support import (
 
 __all__ = ["start"]
 
-UNFINISHED = (f'error: the hunt "{HUNT}" has not finished, so it has no candidates yet: it was cut, or it still runs in '
-              "another terminal")
+NOT_YET = f'error: the hunt "{HUNT}" has not finished, so it has no candidates yet: '
+UNFINISHED = f"{NOT_YET}it was cut, or it still runs in another terminal"
+SAYS = {"cut": UNFINISHED, "stopped": f"{NOT_YET}it stopped with work left", "failed": f"{NOT_YET}it ended on an error"}
 NONE_FOUND = f'error: the hunt "{HUNT}" has no candidates to confirm: a hunt writes them to its candidates.json'
 FINISH, ANOTHER = f"poisson-break hunt --hunt {HUNT}", "poisson-break hunt"
 
@@ -49,7 +50,7 @@ def test_confirm_on_a_hunt_that_has_not_finished_points_to_finishing_it(ending: 
         made.run(*one.words.split(), exit=CODES["interrupted"], do=[{"what": "interrupt", "at": place}])
     else:
         made.run(*one.words.split(), exit=CODES["stopped"], do=[{"what": "fault", "at": place}])
-    confirm_says(made, UNFINISHED, FINISH)
+    confirm_says(made, SAYS[ending], FINISH)
     made.run(*FINISH.split()[1:], "--yes")
     made.run("confirm", "--yes")
     assert answer(made.folder) == ("ended", {"hunt": "done", "confirm": "done"})
@@ -74,7 +75,7 @@ def test_confirm_on_a_hunt_that_found_nothing_says_what_it_said(tmp_path: Path) 
 def test_a_hunt_that_was_cut_and_then_found_nothing_has_finished(tmp_path: Path) -> None:
     made = desk(tmp_path, cases(3))
     made.run("hunt", "--yes", exit=CODES["interrupted"], do=[{"what": "interrupt", "stored": 4}])
-    confirm_says(made, UNFINISHED, FINISH)
+    confirm_says(made, SAYS["stopped"], FINISH)
     made.run("hunt", "--hunt", HUNT, "--yes")
     confirm_says(made, NONE_FOUND, ANOTHER)
 

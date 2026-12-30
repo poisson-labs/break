@@ -1110,7 +1110,8 @@ def _outside(condition: Condition, on: Allowed, *, whole: bool = False) -> tuple
 
 def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Random,
                  run: Callable[[Sequence[LogEntry]], Iterable[SeenRun]],
-                 log: str | os.PathLike[str] | None = None, reserve: int = 0) -> Stage:
+                 log: str | os.PathLike[str] | None = None, reserve: int = 0,
+                 on_write: Callable[[], None] | None = None) -> Stage:
     """Run one search stage: ask ``strategy`` for proposals until its batch is empty or holds
     nothing new, or the runs left cannot pay for the next condition.
 
@@ -1120,6 +1121,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     ``run(entries)`` runs each entry's condition once on each of its cases and returns one
     ``SeenRun`` a run; what it raises passes through untouched, with the log already written.
     ``log`` is the file each proposal is added to before its run; with none, nothing is written.
+    ``on_write()`` is called before each change to it, and what it raises leaves the log as it is.
     ``reserve`` is how many runs the stage leaves unspent for shrinking.
 
     The strategy is asked with the runs it may still spend, the reserve already out, and shown a
@@ -1153,7 +1155,8 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     if held_back is None:
         raise SearchError(f"reserve is {_shown(reserve)}, not a whole number of runs")
     path = None if log is None else Path(log)
-    before = () if path is None else _logged_before(path, seen.catalogue.env)
+    changing = on_write or (lambda: None)
+    before = () if path is None else _logged_before(path, seen.catalogue.env, changing)
     taken = 0  # how many of the entries logged before have been made again or taken as made
     did_not_run = {_line(entry) for entry in before if entry.state != "run"}
     # Break 0.3.7 and earlier ran a range that ends past max_call: one the log holds is taken.
@@ -1181,6 +1184,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
         """Add a batch to the stage, writing all of it but the first ``written`` entries, which
         the log already holds."""
         if path is not None and batch[written:]:
+            changing()
             _append(path, batch[written:])
         entries.extend(batch)
         proposals.extend(batch)
@@ -1329,13 +1333,16 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
                  out_of_runs=out_of_runs or short)
 
 
-def _logged_before(path: Path, env: Mapping[str, Sequence[object]]) -> tuple[LogEntry, ...]:
+def _logged_before(path: Path, env: Mapping[str, Sequence[object]],
+                   changing: Callable[[], None]) -> tuple[LogEntry, ...]:
     """What a stage's log already holds. A last line with no line end is a write cut short: it
-    is taken off the file, and the stage writes that entry again if it makes it."""
+    is taken off the file, and the stage writes that entry again if it makes it. ``changing()`` is
+    called before that; a log with no such line is only read."""
     try:
-        with open(plain_file(path), "rb+") as file:
-            text = file.read()
-            if text and not text.endswith(b"\n"):
+        text = plain_file(path).read_bytes()
+        if text and not text.endswith(b"\n"):
+            changing()
+            with open(path, "rb+") as file:
                 file.truncate(text.rfind(b"\n") + 1)
                 file.flush()
                 os.fsync(file.fileno())

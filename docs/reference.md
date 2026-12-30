@@ -1758,9 +1758,13 @@ without is of a command that was cut or still runs, and its numbers may be behin
 store hold as many rows of each run as the largest number any entry gives for it? Fewer means that rows
 have gone missing since. Does it hold more, or a run no entry names? Then the file cannot answer for
 those rows. Entries are kept by the command's name, and a command that has not run has none. A command run
-again keeps the runs it stored before in its `rows`, and counts what an older Break stored in its stages
-too, once it ends. A `stopped` command has ended, with work left that the same command takes up again.
-`recheck --fixed` and `replay` write nothing here.
+again keeps the runs it stored before in its `rows`; one it began and did not need after all leaves them when
+the command is done. Once it ends it also counts the runs that an older Break stored whole in its stages, and
+not one that was begun there and left. A finished stage that an older Break made gets no entry when it is asked
+for again, since nothing is run. An arm that your own program makes is no command's: under a name of its own it
+is in no `rows`. A `stopped` command has ended, with work left that the same command takes up again. The
+exception is a stage with no run counted: a hunt where none of the runs of its control was counted stops there
+each time, and a new hunt is what goes on. `recheck --fixed` and `replay` write nothing here.
 
 **A row in a Prove store.** Each run of a hunt is one row of a Prove run in the hunt's `store/`.
 The row's `outcome` is `ok` or `failed`. A run Break could not count has no outcome and one line
