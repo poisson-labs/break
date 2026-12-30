@@ -1844,6 +1844,18 @@ class PlannedRecheck:
         now = f"{hunt.name}-{self.sides(finding)[-1]}"
         return stored.ended_failed(finding.reference), stored.ended_failed(now)
 
+    def old_side(self, hunt: Hunt, finding: Finding) -> tuple[str | None, frozenset[int]]:
+        """What the records of a finding's old runs say, those not counted among them: the import
+        path of the agent that made them, and which changes of the condition, by their place in it,
+        took effect in one of them. The agent is ``None`` where they name more than one, or one of
+        them names none: a recheck that stopped short may have been finished with another old agent
+        than it was begun with."""
+        rows = _Stored(hunt).rows(f"{hunt.name}-{self.sides(finding)[0]}")
+        made_by = {row.record.target for row in rows}
+        return (made_by.pop() if len(made_by) == 1 else None,
+                frozenset(at for row in rows
+                          for at, one in enumerate(row.record.condition.changes) if one.applied))
+
 
 def planned_recheck(hunt: Hunt, *, beside_old: bool = False) -> PlannedRecheck:
     """What ``recheck`` would do now, worked out as it works it out, for a plan shown before it.

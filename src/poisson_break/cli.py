@@ -1732,32 +1732,41 @@ def _candidate_notes(tested: Iterable[Any]) -> list[str]:
             notes.append(f"candidate {one.number} ({one.condition}): {landed} in "
                          f"{_landed_in(one.landing)}, so these runs do not show what your agent "
                          f"does {when}")
-    return notes
+    return [look._shown(note) for note in notes]
 
 
-def _finding_notes(done: Iterable[Any], old: str | None) -> list[str]:
+def _finding_notes(done: Iterable[Any],
+                   olds: Mapping[int, tuple[str | None, Collection[int]]] | None) -> list[str]:
     """A note for each finding whose change reached the agent in none of the new runs; and with
-    ``--old``, the old agent named as it was given, for each whose change reached the new agent and
-    never the old one."""
+    ``--old``, for each whose change reached the new agent and never the old one. ``olds`` is then
+    what each finding's old runs say, as ``PlannedRecheck.old_side`` reads them; without ``--old``
+    it is None."""
     notes = []
     for one in done:
         before, now = one.landing_before, one.landing_now
         landed, when = _landed_words(now)
         named = f"finding {one.finding} ({one.condition}): {landed}"
         if _never_landed(now):
-            notes.append(f"{named} in {_landed_in(before)} before and in {_landed_in(now)} now, so "
-                         f"the new runs do not show what your agent does {when}")
-        elif old is not None and _never_landed(before):
-            notes.append(f"{named} in {_landed_in(before)} of {old}, so its runs do not show what "
-                         f"that agent does {when}{_out_of_reach(before)}")
-    return notes
+            # an arm with no run of the condition did not miss it: nothing is said of that arm
+            was = f"in {_landed_in(before)} before and " if before["runs"] else ""
+            notes.append(f"{named} {was}in {_landed_in(now)} now, so the new runs do not show what "
+                         f"your agent does {when}")
+        elif olds is not None and _never_landed(before):
+            made_by, met = olds[one.finding]
+            notes.append(f"{named} in {_landed_in(before)} of {made_by or 'the old agent'}, so its "
+                         f"runs do not show what that agent does {when}"
+                         + (_out_of_reach(before, met) if made_by else ""))
+    return [look._shown(note) for note in notes]
 
 
-def _out_of_reach(landing: Mapping[str, Any]) -> str:
-    """Why a change may have reached the old agent in no run, and what to do about it. Only a tool
-    can be out of Break's reach, so it is said where a change on one took effect in no run."""
+def _out_of_reach(landing: Mapping[str, Any], met: Collection[int]) -> str:
+    """Why a change may have reached the old agent in no run, and what to do about it. It is said
+    where a change on a numbered call of a tool took effect in no run, counted or not: only a tool
+    can be out of Break's reach, and a change at a rate can miss every run by the draw. ``met`` is
+    the places in the condition of the changes that took effect in some run."""
     changes = landing["changes"]
-    if not any(one["change"].startswith("tool:") and not one["landed"] for one in changes):
+    if not any(one["change"].startswith("tool:") and "~" not in one["change"] and at not in met
+               for at, one in enumerate(changes)):
         return ""
     call, copy, instead = (
         ("such a call", "a tool", "the tools your agent calls in place of its copies")
@@ -2499,6 +2508,8 @@ def _recheck(call: _Call) -> int:
                        "landing_before": _plain(one.landing_before),
                        "landing_now": _plain(one.landing_now)})
     landed = tuple(row for one in done for row in _landed_pair(one))
+    olds = None if old is None else {finding.number: planned.old_side(hunt, finding)
+                                     for finding in findings}
     said, outcomes, counted_ok = _recheck_counted_ok(
         settings, [planned.ended_failed(hunt, finding) for finding in findings],
         sum(len(finding.cases) * finding.repeats for finding in findings),
@@ -2537,7 +2548,7 @@ def _recheck(call: _Call) -> int:
     behind = done if args.json else [_matters_most(done)]
     data = {"hunt": hunt.name, "findings": listed, **named, "old": args.old,
             "check": bool(args.check), "strict": bool(args.strict), "passed": code == EXIT_DONE,
-            "notes": _finding_notes(done, args.old), **counted_ok,
+            "notes": _finding_notes(done, olds), **counted_ok,
             **_money_data(settings, hunt.budget())}
     _show_noted(look.Result("rechecked", sentence, detail=tuple(detail),
                             nexts=tuple(_trace_line(call, one.trace) for one in behind),
