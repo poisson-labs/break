@@ -989,6 +989,17 @@ set aside, and how many reachable single changes and pairs have no run. Tried me
 a proposal that was dropped, refused or not run does not count, and a pair is not a try of either
 of its changes.
 
+`hunt --json` holds the second half of it in `not_looked_at`:
+
+| Key | Holds |
+|---|---|
+| `faults_off` | the faults the settings turn off |
+| `no_fault` | the tools no fault was put on: each that is `off`, or takes none of the faults turned on. The key is there only when there is one, and never with every fault off |
+| `never_called` | the tools no case called |
+| `past_limit` | for each tool called more often than `max_call`, the most calls of it |
+| `set_aside` | the cases set aside |
+| `singles_untried`, `pairs_untried` | how many reachable single changes, and pairs of them, have no run |
+
 ## Confirming findings
 
 A hunt ends with candidates: conditions that failed more than the control in the few runs a
