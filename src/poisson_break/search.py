@@ -1334,7 +1334,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
 
 
 def _logged_before(path: Path, env: Mapping[str, Sequence[object]],
-                   changing: Callable[[], None]) -> tuple[LogEntry, ...]:
+                   changing: Callable[[], None] = lambda: None) -> tuple[LogEntry, ...]:
     """What a stage's log already holds. A last line with no line end is a write cut short: it
     is taken off the file, and the stage writes that entry again if it makes it. ``changing()`` is
     called before that; a log with no such line is only read."""
