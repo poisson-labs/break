@@ -1096,7 +1096,10 @@ def _hunt(call: _Call) -> int:
                                schema=_plan_schema("hunt"), data=data))
         return EXIT_DONE
 
+    fresh: list[Path] = []  # the folders over a new hunt that are not there yet, innermost first
     if not resumed:
+        root = Path.cwd() / settings.output.folder
+        fresh = [one for one in (root, *root.parents) if not one.exists()]
         hunt = _open(call, settings, name=args.name, existing=False, target=target)
     kept: tuple[Condition, ...] | None = None  # a hunt's candidates, once it has ended with some
     if resumed:
@@ -1134,9 +1137,9 @@ def _hunt(call: _Call) -> int:
                                       detail=tuple(rows), schema=_plan_schema("hunt"),
                                       data=data)):
             return EXIT_DONE
-    except (look.Refused, _Exit):
+    except (look.Refused, _Exit, KeyboardInterrupt):
         if not resumed:
-            _discard_unused(hunt)
+            _discard_unused(hunt, fresh)
         raise
     resume = _ours(call.prog, "hunt", "--hunt", hunt.name)
     # after a refusal: the hunt just made is there to go on with, and the command that was
@@ -1227,13 +1230,16 @@ def _candidates_kept(hunt: Any) -> tuple[Condition, ...] | None:
         return None
 
 
-def _discard_unused(hunt: Any) -> None:
-    """Take away a hunt that was made for this run and never used: nothing was run, so nothing
-    is lost, and the next hunt takes its number."""
+def _discard_unused(hunt: Any, fresh: Iterable[Path]) -> None:
+    """Take away a hunt that was made for this run and never used, with the ``fresh`` folders
+    made for it: nothing was run, so nothing is lost, and the next hunt takes its number."""
     import shutil
 
     if hunt.budget().runs_spent == 0 and not hunt.store.exists():
         shutil.rmtree(hunt.folder, ignore_errors=True)
+        with contextlib.suppress(OSError):  # one that holds something by now stays
+            for folder in fresh:
+                folder.rmdir()
 
 
 def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: Any,
@@ -1693,16 +1699,17 @@ def _confirm(call: _Call) -> int:
         if latest is None:
             raise look.Refused(f'the hunt "{hunt.name}" has no confirm stage yet, so nothing was '
                                "too small to tell: confirm first", nexts=(resume,))
-        if _stage_left(latest):
-            raise look.Refused(f"confirm stage {latest.number} of the hunt "
-                               f'"{hunt.name}" has runs missing: finish it before asking again',
-                               nexts=(resume,))
         try:
-            judged = confirm(hunt)  # a finished stage asked again runs nothing
+            # read and never finished here: nothing runs before the plan and the question
+            judged = None if _stage_left(latest) else finished_stage(hunt)
         except HuntStopped as stop:
             raise _stopped(call, settings, hunt, stop, "confirm", resume) from None
         except _refusals() as wrong:
             raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
+        if judged is None:
+            raise look.Refused(f"confirm stage {latest.number} of the hunt "
+                               f'"{hunt.name}" has runs missing: finish it before asking again',
+                               nexts=(resume,))
         small = [one for one in judged.tested if one.verdict == "too small to tell"]
         if not small:
             raise look.Refused(f"confirm stage {judged.stage} of the hunt \"{hunt.name}\" called "
