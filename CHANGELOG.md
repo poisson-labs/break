@@ -44,7 +44,8 @@
   - Ctrl-C while `hunt` writes its candidates says how many runs are kept, in `--json` too.
 - **`confirm` on a hunt that has not finished says so.** It said that the hunt had no candidates and pointed to a
   new hunt, which pays for every run again. It now says whether the hunt was cut, stopped or failed, and points
-  to finishing the one you have. Where none of its control runs was counted, a new hunt is still what goes on.
+  to finishing the one you have. Where none of its control runs was counted, or none of its search runs once the
+  search is over, a new hunt is still what goes on.
 
 ### The docs
 

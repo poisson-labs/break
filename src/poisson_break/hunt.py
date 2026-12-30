@@ -2897,17 +2897,22 @@ _NOT_DONE = {None: "it was cut, or it still runs in another terminal",
              "stopped": "it stopped with work left", "failed": "it ended on an error"}
 
 
-def unfinished(hunt: Hunt, name: str) -> str | None:
+def unfinished(hunt: Hunt, name: str, *,
+               searched: Callable[[], bool] = lambda: False) -> str | None:
     """Why the last command of this name has not done all it had to do, in a clause, from the
     hunt's ``commands.json``; ``None`` where it has, and where nothing is said of one. A hunt whose
-    control is whole and has no run counted stops there each time it is gone on with: asked of
-    ``hunt``, where it stopped, that is the ``HuntStopped`` it stops with."""
+    control is whole and has no run counted stops there each time it is gone on with, and so does
+    one whose search is over with none: asked of ``hunt``, where it stopped, that is the
+    ``HuntStopped`` it stops with. The hunt's files do not say whether a search is over, so
+    ``searched()`` does, and is asked only where none of its runs was counted."""
     said = _commands_said(hunt.folder)
     how = said[name]["how"] if name in said else "done"
     if name == "hunt" and how == "stopped":
         made = _read_file(hunt.folder)["arms"].get(f"{hunt.name}-control")
         if hunt.stored().get("control", 0) >= _made_for(made):
             check_counted(hunt, "control")
+        if hunt.none_counted("search") and searched():
+            check_counted(hunt, "search")
     return _NOT_DONE.get(how)
 
 

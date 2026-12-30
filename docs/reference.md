@@ -1765,8 +1765,9 @@ the command is done. Once it ends it also counts the runs that an older Break st
 not one that was begun there and left. A finished stage that an older Break made gets no entry when it is asked
 for again, since nothing is run. An arm that your own program makes is no command's: under a name of its own it
 is in no `rows`. A `stopped` command has ended, with work left that the same command takes up again. The
-exception is a stage with no run counted: a hunt where none of the runs of its control was counted stops there
-each time, and a new hunt is what goes on. `recheck --fixed` and `replay` write nothing here.
+exception is a stage with no run counted: a hunt where none of the runs of its control was counted, or none of
+its search once that is over, stops there each time, and a new hunt is what goes on. `recheck --fixed` and
+`replay` write nothing here.
 
 **A row in a Prove store.** Each run of a hunt is one row of a Prove run in the hunt's `store/`.
 The row's `outcome` is `ok` or `failed`. A run Break could not count has no outcome and one line
