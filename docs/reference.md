@@ -1763,7 +1763,8 @@ not an answer. `look.Progress(label, total)` shows work as one line that is remo
 work ends.
 
 **`--json`** is one strict document from `look.as_json(result)`: `schema`, `verdict` and
-`sentence` first, then the result's data. It never holds `NaN`.
+`sentence` first, then the result's data. It never holds `NaN`. `look.one_line(text)` gives a text for
+that data as the screen prints it: a line break as a space, and any other control character as its escape.
 
 **Numbers read the same everywhere.**
 

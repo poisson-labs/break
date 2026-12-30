@@ -1732,7 +1732,7 @@ def _candidate_notes(tested: Iterable[Any]) -> list[str]:
             notes.append(f"candidate {one.number} ({one.condition}): {landed} in "
                          f"{_landed_in(one.landing)}, so these runs do not show what your agent "
                          f"does {when}")
-    return [look._shown(note) for note in notes]
+    return [look.one_line(note) for note in notes]
 
 
 def _finding_notes(done: Iterable[Any],
@@ -1756,7 +1756,7 @@ def _finding_notes(done: Iterable[Any],
             notes.append(f"{named} in {_landed_in(before)} of {made_by or 'the old agent'}, so its "
                          f"runs do not show what that agent does {when}"
                          + (_out_of_reach(before, met) if made_by else ""))
-    return [look._shown(note) for note in notes]
+    return [look.one_line(note) for note in notes]
 
 
 def _out_of_reach(landing: Mapping[str, Any], met: Collection[int]) -> str:
