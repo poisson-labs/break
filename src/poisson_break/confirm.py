@@ -107,6 +107,7 @@ from poisson_break.hunt import (
     open_held,
     open_hunt,
     run_arm,
+    unfinished,
 )
 from poisson_break.reapply import _RUN_NAME
 from poisson_break.settings import Settings, _key_text, _quoted, plan_confirm
@@ -1906,14 +1907,17 @@ def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
     words = held.get(number, ())
     last = plan(number, any(word.endswith("-old") for word in words), True)
     # The findings a stored recheck was begun for: those whose reference arm was made before
-    # its first arm was, and those it holds a side of, whose reference can have been made since
-    # by a confirm that had been cut before it. Any other finding confirmed since is not part of
-    # it, so a recheck that was finished stays finished when a later confirm stage adds one.
+    # its first arm was, and those it holds a side of. A confirm that had been cut before its
+    # references makes one later: until the recheck is done, a finding whose confirm arm was made
+    # before it is its own too. Any other finding confirmed since is not part of it, so a recheck
+    # that was finished stays finished when a later confirm stage adds one.
     began = min((when for when in (stored.made(f"{hunt.name}-{word}") for word in words)
                  if when is not None), default=None)
     its_arms = [(word, sizes[one.number]) for one in last.findings
                 if began is not None and ((stored.made(one.reference) or began) <= began
-                                          or not set(last.sides(one)).isdisjoint(words))
+                                          or not set(last.sides(one)).isdisjoint(words)
+                                          or ((stored.made(one.arm) or began) <= began
+                                              and unfinished(hunt, "recheck") is not None))
                 for word in last.sides(one)]
     full = [word for word, cells in its_arms if stored.holds(f"{hunt.name}-{word}", cells)]
     # A recheck that stopped at an arm with none of its runs counted is over: that arm is full.
