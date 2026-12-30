@@ -49,8 +49,9 @@ It leaves three things unsaid.
   error.
 
 **A candidate that is `not confirmed` is not a pass,** and least of all where its line under `landed` says `in 0
-of 60 runs`. The agent then never made the call the fault is on, so nothing was tested there. The count is a
-count: Break does not know why a call was not made.
+of 60 runs`. Then no run met the fault, so nothing was tested there. The agent may not have made that call, a
+fault that comes at a rate may have been drawn in none of the runs, or Break may not reach the tool. The count
+is a count: Break does not know which of these it was.
 
 The share a finding failed at in the confirm stage is from the stage that selected it, so it
 runs high. Each finding also gets a reference run on fresh seeds, and a fix is compared with

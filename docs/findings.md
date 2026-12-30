@@ -34,9 +34,16 @@ brackets where it gives one. For a candidate too small to tell, the repeats that
 its place, where Trace gives a count. The control's own share is in the first line, in brackets.
 
 Under `landed` is in how many of its runs each change reached the agent. `in 18 of 18 runs` means that every
-run met it. `in 0 of 18 runs` means the agent never made that call, so nothing was tested there: a `not
-confirmed` beside it does not say that your agent copes, and a note above the result says so. To test it,
-add a case in which your agent makes the call, and hunt again.
+run met it. `in 0 of 18 runs` means that no run met it, so nothing was tested there: a `not confirmed` beside
+it does not say that your agent copes, and a note above the result says so. Look for the reason in this order:
+
+- **The agent did not make that call.** Add a case in which it does, and hunt again.
+- **The change comes at a rate,** as `~0.1` does, and was drawn in none of the runs. With more repeats that is
+  less likely.
+- **Break does not reach the tool.** `poisson-break doctor` says how it reaches each one, in its `reached` row.
+
+A fault can land and leave the reply as it was: `malformed` does nothing to plain text, and `cut_off` nothing to
+a short reply. Your agent then got its tool's real answer, and the run still counts as landed.
 
 Where a candidate is two changes, the line has the runs that met both and then the count of each: `together
 in 17 of 60 runs · tool:get_invoice#2=stale in 17, tool:lookup_order#1=error in 60`. A run that Break could

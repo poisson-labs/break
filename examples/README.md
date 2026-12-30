@@ -63,7 +63,8 @@ next: poisson-break findings 1
 ```
 
 `landed` says in how many of its runs each fault reached the desk: in every one. `in 0 of 18 runs` would
-mean the desk never made that call, so nothing was tested there.
+mean that no run met the fault, so nothing was tested there. The desk may not have made that call, a fault
+that comes at a rate may have been drawn in none of the runs, or Break may not reach the tool.
 
 There are three findings, all on the order look-up: a timeout, a rate limit and an error each
 end the request. The faults on the policy tool, an empty look-up result and the two changes to the

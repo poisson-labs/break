@@ -4,18 +4,20 @@
 
 ### New
 
-- **Break says in how many runs a fault reached your agent.** A fault sits on one call, such as the second look-up,
-  and an agent may never make that call. `not confirmed` stood beside such a fault as it does beside one your
-  agent copes with. `in 0 of 60 runs` now says that the agent never made the call, so nothing was tested there.
+- **Break says in how many runs a fault reached your agent.** `not confirmed` stood beside a fault that reached
+  none of them as it does beside one your agent copes with. `in 0 of 60 runs` now says that no run met the fault,
+  so nothing was tested there. The agent may not have made that call, a fault that comes at a rate may have been
+  drawn in none of the runs, or Break may not reach the tool.
   - `hunt` has a column, `landed`, for each candidate.
   - `confirm` has a line for each candidate under its table, and `recheck` two for each finding, `before` and
     `now`. Two changes have a count for both together and one for each.
   - `replay` says of each change whether it reached the agent in that run, and on which call first.
 - **A note says where the runs show nothing.** `confirm` and `recheck` print one for a fault that reached the agent
-  in no run. A finding that now `fails less` because the call is gone has it too.
+  in no run, beside a finding that now `fails less` too.
 - **`recheck --old` says when the fault never reached the old agent.** An old agent kept as a copy can have a tool
-  of its own, which Break does not reach. It then looks as if it never failed, and an agent nobody has fixed
-  `fails more`. The note says so and what to do: have the copy import the tool your agent calls.
+  of its own, which Break does not reach. It then looks as if it never failed, and an agent nobody has fixed can
+  read as `fails more`. For a fault on a numbered call the note says what to do about a copy: have it import the
+  tool your agent calls.
 - Under `--json` each candidate has `landing`, each finding `landing_before` and `landing_now`, a replay `landing`,
   and `confirm` and `recheck` have `notes`. From Python they are on `Tested`, `Rechecked` and `Replayed`, and
   `Hunt.landing(arm, condition)` counts any arm.

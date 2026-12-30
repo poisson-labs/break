@@ -128,7 +128,8 @@ next: poisson-break findings 1
 ```
 
 Under `landed` is in how many of its runs each fault reached the agent: here, in all 18. `in 0 of 18
-runs` would mean the agent never made that call, so nothing was tested there.
+runs` would mean that no run met the fault, so nothing was tested there. The agent may not have made that
+call, a fault that comes at a rate may have been drawn in none of the runs, or Break may not reach the tool.
 
 All three hold, and each is now a finding. Read one, and run it once more to see what the agent
 did:

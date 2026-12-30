@@ -181,8 +181,9 @@ found  1 candidate in 27 runs
 next: poisson-break confirm
 ```
 
-`landed` says that the fault reached the agent in all three of those runs. `in 0 of 3` would mean it never
-made that call, so nothing was tested there.
+`landed` says that the fault reached the agent in all three of those runs. `in 0 of 3` would mean that no
+run met the fault, so nothing was tested there. The agent may not have made that call, a fault that comes at
+a rate may have been drawn in none of the runs, or Break may not reach the tool.
 
 `lost_reply` lets the tool act and then reports an error, as a network does when a reply is
 lost on the way back. This desk answers a failed refund by sending it again, so the customer is

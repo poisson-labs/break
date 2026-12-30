@@ -87,9 +87,11 @@ of the table is one finding: its condition, a phrase under `verdict`, and under 
 share of runs that failed before and now.
 
 The second table says in how many runs of each the fault reached the agent. Here it did in all of them, so
-the fixed desk met the fault and got through. `in 0 of 18 runs` beside `now` means the agent did not make
-that call in any new run, so nothing was tested there, and a note above the result says so. If your fix was
-to stop making the call, that is what you should see. If it was not, look at why the call is gone.
+the fixed desk met the fault and got through. `in 0 of 18 runs` beside `now` means that no new run met the
+fault, so nothing was tested there, and a note above the result says so. If your fix was to stop making the
+call, that is what you should see. If it was not, look for the reason: the agent may not make that call any
+more, a fault that comes at a rate may have been drawn in none of the runs, or Break may no longer reach the
+tool.
 
 | Phrase | What it means |
 |---|---|
@@ -133,12 +135,14 @@ difference between the two.
 Break has to reach the old agent's tools too. It does where both agents call the same functions, and
 where each has a `wrap` line of its own. It does not where the old agent is a copy of a file that
 defines a tool `break.toml` finds by `at`: the copy has a function of its own, its runs go without the
-fault, and its share under `before` reads as if it did not fail. A fix that works then reads as `no
-significant difference`, and no fix at all as `fails more`.
+fault, and its share under `before` reads as if it did not fail. That can hide a fix that works, which then
+reads as `too small to tell` or `no significant difference`, and an agent that nobody has fixed can read as
+`fails more`.
 
-You can see it under `landed`: `in 0 of 18 runs` beside `before`. Where the fault did reach the agent as it is
-now, a note says so too and what to do: have the copy import the tool your agent calls, as in `from agent
-import lookup_order`, in place of defining its own.
+Look under `landed` for `in 0 of 18 runs` beside `before`: no run of the old agent met the fault. Where the
+agent as it is now did meet it, a note says so. If the old agent is a copy, have it import the tool your agent
+calls, as in `from agent import lookup_order`, in place of defining its own. If it is not, it may not make that
+call, or a fault that comes at a rate may have been drawn in none of its runs.
 
 When none of a finding's reference runs could be counted, there is no "before" to compare with.
 `recheck` then makes no run for that finding and names it as `not rechecked`, with why; the others
