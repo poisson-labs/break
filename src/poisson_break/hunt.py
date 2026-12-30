@@ -236,11 +236,13 @@ COMMANDS_SCHEMA: Final = "poisson_break.commands/1"
 
 COMMANDS: Final = MappingProxyType({
     "hunt": re.compile(r"control|search|shrink"),
-    "confirm": re.compile(r"confirm-(\d+-)?(control|\d+)|reference-\d+"),
-    "recheck": re.compile(r"recheck-\d+-\d+(-old)?"),
+    "confirm": re.compile(r"confirm-(([2-9]|[1-9][0-9]+)-)?(control|[1-9][0-9]*)"
+                          r"|reference-[1-9][0-9]*"),
+    "recheck": re.compile(r"recheck-[1-9][0-9]*-[1-9][0-9]*(-old)?"),
     "rate": re.compile(r"rate")})
 """The commands ``commands.json`` has an entry for, each with the names it gives the arms its
-stages make. An arm of another name is a program's own, whatever its first word."""
+stages make: counted from 1, and a confirm stage named from the second on. An arm of another name
+is a program's own, whatever its first word."""
 
 ENDS: Final = ("done", "stopped", "failed")
 """How a command ended, as its entry says under ``how``: it did all it had to do, it stopped with
@@ -2552,10 +2554,10 @@ def _stage(hunt: Hunt, *, word: str, stage: str, cells: Sequence[_Cell], repeats
     against that number, over every time it was opened, and it ends, with no stop, at the run that
     takes them past a tenth."""
     run_id = f"{hunt.name}-{word}"
-    if not cells:
-        return []
     for one in hunt._commands[-1:]:
         one.arms.add(run_id)
+    if not cells:
+        return []
     with _store(f'the store of the hunt "{hunt.name}" could not be read'):
         store = Store(hunt.store)
     data = _read_file(hunt.folder)
@@ -2837,7 +2839,8 @@ class _Command:
         try:
             self._end(how)
         except KeyboardInterrupt:
-            self._end("stopped")
+            with contextlib.suppress(Exception):
+                self._end("stopped")
             raise
 
     def _end(self, how: str) -> None:
@@ -2882,13 +2885,14 @@ class _Command:
     def _begun(self, held: Mapping[str, int]) -> set[str]:
         """Those of ``held`` this command cannot answer for: it did not go through them, and they
         hold fewer rows than the hunt's file says they were made for, or are not in it. An older
-        Break or a program began each and left it, or it is a run of another hunt."""
-        try:
-            made = _read_file(self.folder)["arms"]
-        except HuntError:
-            made = {}
+        Break or a program began each and left it, or it is a run of another hunt. That file does
+        not say how many a search was made for, so whoever leaves one out has to look, and go
+        through it where it is whole. A file that cannot be read is a ``HuntError``: no end is
+        written then, and the entry stays as it was."""
+        made = _read_file(self.folder)["arms"] if (self.folder / _HUNT_FILE).exists() else {}
         return {run_id for run_id, count in held.items() if run_id not in self.arms
-                and (run_id not in made or count < _made_for(made[run_id]))}
+                and (run_id == f"{self.hunt}-search" or run_id not in made
+                     or count < _made_for(made[run_id]))}
 
     def _write(self, said: Mapping[str, Any], ended: str | None, how: str | None,
                rows: Mapping[str, int]) -> None:
@@ -2951,22 +2955,17 @@ _NOT_DONE = {None: "it was cut, or it still runs in another terminal",
              "stopped": "it stopped with work left", "failed": "it ended on an error"}
 
 
-def unfinished(hunt: Hunt, name: str, *,
-               searched: Callable[[], bool] = lambda: False) -> str | None:
+def unfinished(hunt: Hunt, name: str) -> str | None:
     """Why the last command of this name has not done all it had to do, in a clause, from the
     hunt's ``commands.json``; ``None`` where it has, and where nothing is said of one. A hunt whose
-    control is whole and has no run counted stops there each time it is gone on with, and so does
-    one whose search is over with none: asked of ``hunt``, where it stopped, that is the
-    ``HuntStopped`` it stops with. The hunt's files do not say whether a search is over, so
-    ``searched()`` does, and is asked only where none of its runs was counted."""
+    control is whole and has no run counted stops there each time it is gone on with: asked of
+    ``hunt``, where it stopped, that is the ``HuntStopped`` it stops with."""
     said = _commands_said(hunt.folder)
     how = said[name]["how"] if name in said else "done"
     if name == "hunt" and how == "stopped":
         made = _read_file(hunt.folder)["arms"].get(f"{hunt.name}-control")
         if hunt.stored().get("control", 0) >= _made_for(made):
             check_counted(hunt, "control")
-        if hunt.none_counted("search") and searched():
-            check_counted(hunt, "search")
     return _NOT_DONE.get(how)
 
 

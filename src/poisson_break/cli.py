@@ -1246,7 +1246,7 @@ def _discard_unused(hunt: Any, fresh: Iterable[Path]) -> None:
 
 
 def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: Any,
-            search_rows: list[Any], *, ended: bool, look_only: bool = False) -> Any:
+            search_rows: list[Any], *, ended: bool) -> Any:
     """The search stage, run through the search module on the hunt's budget, with every row
     the runs module made or found stored kept for the result's lines. The hunt as the stage
     left it, as a strategy is shown it. With no ``strategy`` the search is over, and it is read
@@ -1259,10 +1259,7 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     the same calls, in the same order, on the same generator: the search module reads its log
     back, and each row the hunt holds is handed back rather than made again. The settings may
     have changed since the log was written, so a run it lists and the store lacks is made only
-    where they still allow its condition, and where the runs they give the search pay for it.
-
-    With ``look_only`` it makes no run and writes nothing: where it would, that is
-    ``_MoreToSearch``."""
+    where they still allow its condition, and where the runs they give the search pay for it."""
     from poisson_break.hunt import begin_command, check_counted, run_search
     from poisson_break.search import (
         SearchError,
@@ -1288,85 +1285,57 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
                 catalogue=catalogue, set_aside=summary.set_aside,
                 cases_per_condition=settings.search.cases_per_condition)
     held = {(condition_name(row.condition), row.case): row for row in hunt.rows("search")}
+
+    def lacking(entries: Iterable[Any]) -> list[Any]:
+        """The entries with a run to make, each with the cases it lacks."""
+        to_make = []
+        left = budget - hunt.reserve - len(held)
+        for entry in entries:
+            cases = tuple(case for case in entry.cases
+                          if (condition_name(entry.condition), case) not in held)
+            if not cases or catalogue.refuses(entry.condition) is not None:
+                continue
+            left -= len(cases)
+            if left < 0:
+                break
+            to_make.append(dataclasses.replace(entry, cases=cases))
+        return to_make
+
     if strategy is None:
         try:
-            made = [(condition_name(entry.condition), case) for entry in read_log(
-                        hunt.proposals, env=catalogue.env)
-                    if entry.condition is not None for case in entry.cases]
+            logged = read_log(hunt.proposals, env=catalogue.env)
         except SearchError:
             if not ended:
                 raise
-            made = []
+            logged = ()
+        made = [(condition_name(entry.condition), case) for entry in logged
+                if entry.condition is not None for case in entry.cases]
+        if held.keys() <= set(made) and not lacking(logged):
+            run_search(hunt, [])  # it is whole, so this command can say how many rows it holds
         search_rows.extend(held[key] for key in dict.fromkeys((*made, *held)) if key in held)
         return dataclasses.replace(seen, runs=(*seen.runs, *shown(search_rows)))
     bar, tell = _progress("search", plan.search_runs)
 
     def run(entries: Sequence[Any]) -> tuple[Any, ...]:
-        to_make = []
-        left = budget - hunt.reserve - len(held)
-        for entry in entries:
-            text = condition_name(entry.condition)
-            lacking = tuple(case for case in entry.cases if (text, case) not in held)
-            if not lacking or catalogue.refuses(entry.condition) is not None:
-                continue
-            left -= len(lacking)
-            if left < 0:
-                break
-            to_make.append(dataclasses.replace(entry, cases=lacking))
-        if look_only and to_make:
-            raise _MoreToSearch
-        for row in run_search(hunt, to_make):
+        for row in run_search(hunt, lacking(entries)):
             held[condition_name(row.condition), row.case] = row
         rows = [held[key] for entry in entries for case in entry.cases
                 if (key := (condition_name(entry.condition), case)) in held]
         search_rows.extend(rows)
-        if not look_only:
-            tell(len(search_rows), plan.search_runs)
+        tell(len(search_rows), plan.search_runs)
         return shown(rows)
 
-    def writing() -> None:
-        if look_only:
-            raise _MoreToSearch
-        begin_command(hunt)
-
-    with contextlib.nullcontext() if look_only else bar:
+    with bar:
         stage = search_stage(strategy, name=settings.search.strategy, seen=seen,
                              rng=random.Random(settings.search.seed), run=run,
                              log=hunt.proposals, reserve=hunt.reserve,
-                             on_write=writing)
+                             on_write=lambda: begin_command(hunt))
     if stage.stopped is not None:
         raise stage.stopped
     check_counted(hunt, "search")
     if stage.out_of_runs and not search_rows:
         raise _searched_nothing(settings, hunt, len(summary.rows))
     return stage.seen
-
-
-class _MoreToSearch(Exception):
-    """A search that is only looked at has a run to make, or a line to write in its log."""
-
-
-def _search_is_over(call: _Call, settings: Settings, hunt: Any) -> bool:
-    """Whether the hunt's search, gone on with, would make no run. Only its strategy knows, so it
-    is made again from its log, as ``hunt`` does it, and left at the first run or line it would
-    add: the agent is not run, and nothing is written. Where that cannot be told it is not over,
-    and ``hunt`` is what says why."""
-    from poisson_break.hunt import HuntStopped
-    from poisson_break.search import load_strategy
-
-    if not _control_complete(hunt):
-        return False
-    try:
-        summary = _control_summary(call, settings, hunt, "hunt")
-        _search(hunt, settings, load_strategy(settings.search.strategy), summary, hunt.plan, [],
-                ended=False, look_only=True)
-    except HuntStopped:  # none of its runs was counted, which is asked once it is over
-        return True
-    except _MoreToSearch:
-        return False
-    except _refusals():
-        return False
-    return True
 
 
 def _searched_nothing(settings: Settings, hunt: Any, control_runs: int) -> Exception:
@@ -1898,8 +1867,7 @@ def _confirm(call: _Call) -> int:
         candidates = read_candidates(hunt)
     except ConfirmError as wrong:
         try:
-            why = unfinished(hunt, "hunt",
-                             searched=lambda: _search_is_over(call, settings, hunt))
+            why = unfinished(hunt, "hunt")
         except HuntStopped as stop:  # it would stop there again, so a new hunt is what goes on
             raise look.Refused(_one_line(stop), nexts=(_ours(call.prog, "hunt"),)) from None
         except _refusals() as unread:
