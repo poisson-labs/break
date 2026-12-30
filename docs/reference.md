@@ -1820,12 +1820,16 @@ have gone missing since. Does it hold more, or a run no entry names? Then the fi
 those rows. Entries are kept by the command's name, and a command that has not run has none. A command run
 again keeps the runs it stored before in its `rows`; one it began and did not need after all leaves them when
 the command is done. Once it ends it also counts the runs that an older Break stored whole in its stages, and
-not one that was begun there and left. A finished stage that an older Break made gets no entry when it is asked
+not one that was begun there and left; a search is whole where every run its log lists is stored, or is one
+your settings no longer allow. A finished stage that an older Break made gets no entry when it is asked
 for again, since nothing is run. An arm that your own program makes is no command's: under a name of its own it
-is in no `rows`. A `stopped` command has ended, with work left that the same command takes up again. The
-exception is a stage with no run counted: a hunt where none of the runs of its control was counted, or none of
-its search once that is over, stops there each time, and a new hunt is what goes on. `recheck --fixed` and
-`replay` write nothing here.
+is in no `rows`. A run it puts under `shrink` ends the hunt's search where it stands, and a search cut short so
+is in none either. A `stopped` command has ended, with work left that the same command takes up again. The
+exception is a stage with no run counted: a hunt where none of the runs of its control was counted stops there
+each time once the control is whole, and so does one with none of its search counted, once the search has
+nothing left to run. A new hunt is what goes on. `confirm` points to a new hunt for the first; for the second it
+points to finishing the hunt, and `hunt` then says to start a new one. `recheck --fixed` and `replay` write
+nothing here.
 
 **A row in a Prove store.** Each run of a hunt is one row of a Prove run in the hunt's `store/`.
 The row's `outcome` is `ok` or `failed`. A run Break could not count has no outcome and one line

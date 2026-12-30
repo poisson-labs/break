@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.13
+
+### For a tool that reads a hunt
+
+- **A hunt's folder says what ran on it and whether it finished.** A hunt that was killed part way looked
+  finished in its files. `commands.json`, new in a hunt's folder and in a rate's, holds the last `hunt`, `confirm`
+  and `recheck`, or the `rate`: when each began, when and how it ended (`done`, `stopped` or `failed`), and how
+  many rows were stored. A command that was cut has no end, and neither has one that still runs. A row that goes
+  missing later shows against the numbers. The reference has every key, under "What another tool may read".
+  - `confirm()`, `recheck()` and `run_rate()` write it from Python too.
+  - A hunt made before this version has no such file until a command writes on it: a run, or what a stop left to
+    be written. Then only that command is in it. The `.gitignore` in "Checking a fix" leaves the file out, with
+    the stored runs.
+  - Ctrl-C while `hunt` writes its candidates says how many runs are kept, in `--json` too.
+- **`confirm` on a hunt that has not finished says so.** It said that the hunt had no candidates and pointed to a
+  new hunt, which pays for every run again. It now says whether the hunt was cut, stopped or failed, and points
+  to finishing the one you have. Where its control has made all its runs and none was counted, a new hunt is still
+  what goes on.
+
 ## 0.3.12
 
 ### New
@@ -51,23 +70,6 @@
   faults you turned on. Under `--json` they are `no_fault` in `not_looked_at`, a key that is there only then.
 - **`init` takes a tool with a dot in its name,** such as `orders.lookup`. It wrote the name without quotes and
   then refused its own line.
-
-### For a tool that reads a hunt
-
-- **A hunt's folder says what ran on it and whether it finished.** A hunt that was killed part way looked
-  finished in its files. `commands.json`, new in a hunt's folder and in a rate's, holds the last `hunt`, `confirm`
-  and `recheck`, or the `rate`: when each began, when and how it ended (`done`, `stopped` or `failed`), and how
-  many rows were stored. A command that was cut has no end, and neither has one that still runs. A row that goes
-  missing later shows against the numbers. The reference has every key, under "What another tool may read".
-  - `confirm()`, `recheck()` and `run_rate()` write it from Python too.
-  - A hunt made before this version has no such file until a command writes on it: a run, or what a stop left to
-    be written. Then only that command is in it. The `.gitignore` in "Checking a fix" leaves the file out, with
-    the stored runs.
-  - Ctrl-C while `hunt` writes its candidates says how many runs are kept, in `--json` too.
-- **`confirm` on a hunt that has not finished says so.** It said that the hunt had no candidates and pointed to a
-  new hunt, which pays for every run again. It now says whether the hunt was cut, stopped or failed, and points
-  to finishing the one you have. Where none of its control runs was counted, or none of its search runs once the
-  search is over, a new hunt is still what goes on.
 
 ### The docs
 
