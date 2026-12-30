@@ -786,8 +786,9 @@ def _screen_order(space: _Space, seen: Seen) -> list[tuple[int, str]]:
             order.append((place, f"every input operator once: {change.fault}"))
     for place, change in enumerate(space.singles):
         if change.surface == "env":
-            order.append((place, "every listed value of every setting once: "
-                                 f"{change.tool} as {change.fault}"))
+            # A setting's name and its value are the user's own text, and a prompt has line breaks.
+            tried = " ".join(f"{change.tool} as {change.fault}".splitlines())
+            order.append((place, f"every listed value of every setting once: {tried}"))
     order += [(at(tool, 1, fault), f"the rest of the first call of each tool: {fault} on {tool}")
               for tool, fault in pairs[opening:]]
     for call in range(2, max(space.reach.values(), default=0) + 1):

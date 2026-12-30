@@ -497,7 +497,8 @@ issue_refund = { class = "write", stand_in = "my_app.fakes:refund", at = "my_app
 send_email = "off"
 ```
 
-The tool's name is the key and need not be the function's. The name after the colon is one word,
+The tool's name is the key and need not be the function's; which names it can be is under
+[Tool classes](ways-in/rollout.md#tool-classes). The name after the colon is one word,
 a name the module itself holds. Reading the file checks the form of `at` and imports nothing;
 the file is written back with `at` last on its line. `ToolLine.at` holds it, as text or `None`,
 and a `Session` takes a line that holds `at` and reads nothing from it. Two lines are refused
@@ -689,7 +690,8 @@ until then, whose entries hold `at` (the time, UTC) and the same `sha`, `clean` 
 and writes `hunt.json`. Before it makes anything it refuses, in one line each: a control stage
 that leaves no room for one condition, a name that is not allowed or is taken, a tool your agent
 has that `[tools]` does not class, a tool fault in `[vary]` that no module has registered,
-something in `[vary]` your way in cannot do, a `[vary]` that lets a hunt change nothing, a check
+something in `[vary]` your way in cannot do, a tool whose name no fault can be
+put on, a `[vary]` that lets a hunt change nothing, a check
 of your own that cannot be loaded, and a stand-in that cannot be loaded. A name is letters, digits, `.`,
 `_` and `-`, starting with a letter or a digit, at most 64 characters, and is used as given. With
 none, hunts are numbered from the last part of the target's entry: `refund-agent-1`, then

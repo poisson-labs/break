@@ -122,6 +122,7 @@ from poisson_break.apply import (
 from poisson_break.apply import how_reached as _how_reached
 from poisson_break.apply import tool_lines as _tool_lines
 from poisson_break.changes import (
+    _TOOL_NAME,
     CATALOG,
     Change,
     ChangeError,
@@ -198,6 +199,7 @@ __all__ = [
     "WAYS_IN",
     "way_in_can",
     "check_vary",
+    "check_tool_names",
     "check_changes",
     "check_loads",
     "check_control",
@@ -1167,6 +1169,29 @@ def check_vary(settings: Settings, capabilities: Capabilities, *,
                 change=wrong.change, doing=wrong.doing, key=f"vary.{line}") from None
 
 
+def check_tool_names(settings: Settings, *, kind: str | None = None) -> None:
+    """Refuse, before any run, a tool Break may put a fault on whose name the name of a change
+    cannot hold: a search would take that for a tool no fault fits, and end as if it had looked.
+    A ``HuntError`` in one line that names every such tool. A tool that is ``off``, and settings
+    with every tool fault off, ask for no fault and are not refused. ``kind`` names the way in.
+    It is for what chooses the faults to try, a hunt and a rate: a condition already named, as a
+    finding's is, is on another tool, and is run as before."""
+    if not settings.vary.tools:
+        return
+    named = [tool.name for tool in settings.tools
+             if tool.tool_class != "off" and not _TOOL_NAME.fullmatch(tool.name)]
+    if not named:
+        return
+    shown = _listed([json.dumps(name, ensure_ascii=not name.isprintable()) for name in named])
+    tools, each = ("the tool", "it") if len(named) == 1 else ("the tools", "each")
+    where = ("the wrap line in your code, if it has one" if kind in (None, "", "rollout")
+             else f"the {kind} way in")
+    raise HuntError(
+        f"Break can put no fault on {tools} {shown}: a tool's name is ASCII letters, digits, "
+        f'"_", "." and "-", and does not start with "." or "-": give {each} another name in '
+        f"[tools] in break.toml and in {where}; the name your model sees can stay")
+
+
 def _varied(settings: Settings) -> Iterator[Change]:
     """Each ``[vary]`` entry that asks something of a way in, as a change at its first
     position, in the file's order. A tool fault is asked about on the first tool Break may
@@ -1277,6 +1302,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     cannot be loaded or called, are each a ``HuntError``; a ``[vary]`` entry the way in cannot
     make is ``NeedsAdapter``, naming the change; a stand-in a session refuses is
     ``ToolRefused``; and for a new hunt, settings that let it change nothing are a ``HuntError``,
+    as is a tool whose name no change can hold (``check_tool_names``),
     and a file ``[rate] mix`` names that is missing or bad is a ``MixError``. A new hunt then has
     its folder and its ``hunt.json``, which holds the commit of the folder this process runs in
     and, whole, the mix the settings give
@@ -1330,6 +1356,7 @@ def open_hunt(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
 
     commit: dict[str, Any] | None = None
     if not existing:
+        check_tool_names(settings, kind=getattr(target, "kind", None))
         check_changes(settings, capabilities)
         folder, name, commit = _make_hunt(
             root, name, _target_name(settings.target.entry), settings=settings, target=target,
@@ -3463,6 +3490,7 @@ def _planned_rate(settings: Settings, *, target: Target, cases: tuple[Mapping[st
     if not ids:
         raise HuntError("a rate is drawn over at least one case, and there is none")
     listed, capabilities = _asked_of(target, settings)
+    check_tool_names(settings, kind=getattr(target, "kind", None))
     check_loads(settings, capabilities)
     mix = _mix_given(settings, capabilities)
     if mix is None:
@@ -3550,6 +3578,7 @@ def open_rate(settings: Settings, *, target: Target, cases: Sequence[Mapping[str
     if why is not None:
         raise NotAsMade(f"{name} cannot go on: {why}")
     listed, capabilities = _asked_of(target, settings)
+    check_tool_names(settings, kind=getattr(target, "kind", None))
     check_loads(settings, capabilities)
     data = _read_file(rate.folder)
     # its own order, whatever order the cases came in: a draw is of a place among them
