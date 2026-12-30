@@ -773,25 +773,32 @@ class Hunt:
         return tuple(kept.row(kept.condition)
                      for kept in _rows_of(self, store, f"{self.name}-{arm}"))
 
-    def landing(self, arm: str, condition: str) -> Mapping[str, Any]:
-        """In how many of the runs the store holds of one arm, by its word, a condition, by its
-        name, reached the agent. Read-only, with ``runs``, the runs that were counted; ``landed``,
-        those of them in which every change of the condition took effect; ``not_counted``, the runs
-        that were not counted, which are in neither; and ``changes``, for each change its name,
-        ``change``, and in how many of the counted runs it took effect itself, ``landed``.
+    def landing(self, arm: str, condition: Condition | str) -> Mapping[str, Any]:
+        """In how many of the runs the store holds of one arm, by its word, a condition, given as
+        ``run_arm`` takes it, reached the agent. Read-only, with ``runs``, the runs that were
+        counted; ``landed``, those of them in which every change of the condition took effect;
+        ``not_counted``, the runs that were not counted, which are in neither; and ``changes``, for
+        each change its name, ``change``, and in how many of the counted runs it took effect itself,
+        ``landed``.
 
         Whether a change took effect is what the run's own record says. An arm of a search holds
-        runs of other conditions too, and they are passed over. It runs nothing and writes nothing.
-        A store that cannot be read is a ``HuntError``."""
-        kept: list[_Kept] = []
+        runs of other conditions too, and they are passed over; of a condition the arm has no run
+        of, every count is 0. It runs nothing and writes nothing. A store that cannot be read is a
+        ``HuntError``."""
+        text = condition if isinstance(condition, str) else _name_of(_resolved(self, condition))
+        held: dict[str, list[_Kept]] = {}
         if self.store.is_dir():
             with _store(f'the store of the hunt "{self.name}" could not be read'):
                 store = Store(self.store)
-            kept = [row for row in _rows_of(self, store, f"{self.name}-{arm}")
-                    if _name_of(row.condition) == condition]
+            for row in _rows_of(self, store, f"{self.name}-{arm}"):
+                held.setdefault(_name_of(row.condition), []).append(row)
+        if text not in held:
+            # written another way than the store has it: the two are one where both read the same
+            text = _canonical(self, text)
+            text = next((name for name in held if _canonical(self, name) == text), text)
+        kept = held.get(text, [])
         counted = [row for row in kept if row.outcome is not None]
-        names = [_name_of(change) for change in kept[0].condition.changes] if kept else \
-            pieces(condition)
+        names = [_name_of(change) for change in kept[0].condition.changes] if kept else pieces(text)
         return MappingProxyType({
             "runs": len(counted),
             "landed": sum(row.landed for row in counted),
@@ -2287,6 +2294,14 @@ def _resolved(hunt: Hunt, condition: object) -> Condition:
     if isinstance(condition, str):
         return parse(condition, env=dict(hunt._env))
     raise HuntError(f"a condition is a Condition or its name, not {_shown(condition)}")
+
+
+def _canonical(hunt: Hunt, text: str) -> str:
+    """A condition's name as Break writes it now, or as it stands where Break cannot read it."""
+    try:
+        return _name_of(_resolved(hunt, text))
+    except ChangeError:
+        return text
 
 
 def _asked(hunt: Hunt, conditions: Iterable[Condition]) -> None:
