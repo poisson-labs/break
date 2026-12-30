@@ -50,6 +50,13 @@ rechecked  3 of 3 findings now fail less
   1  tool:lookup_order#1=error         fails less  1.000 before · 0.000 now
   2  tool:lookup_order#1=timeout       fails less  1.000 before · 0.000 now
   3  tool:lookup_order#1=rate_limited  fails less  1.000 before · 0.000 now
+     when    landed
+  1  before  in 18 of 18 runs
+     now     in 18 of 18 runs
+  2  before  in 18 of 18 runs
+     now     in 18 of 18 runs
+  3  before  in 18 of 18 runs
+     now     in 18 of 18 runs
   gap  0.0 days since the reference runs
 next: poisson-trace fix-check order-desk-1-reference-1 order-desk-1-recheck-1-1 --inputs all --event failed --max-mde 0.2 --store break-runs/order-desk-1/store
 ```
@@ -78,6 +85,13 @@ The plan comes first, as it does before anything that spends runs. Each finding 
 cases and repeats of its reference run, here 6 cases × 3 repeats, 18 runs a finding. Each row
 of the table is one finding: its condition, a phrase under `verdict`, and under `rate` the
 share of runs that failed before and now.
+
+The second table says in how many runs of each the fault reached the agent. Here it did in all of them, so
+the fixed desk met the fault and got through. `in 0 of 18 runs` beside `now` means that no new run met the
+fault, so nothing was tested there, and a note above the result says so. If your fix was to stop making the
+call, that is what you should see. If it was not, look for the reason: the agent may not make that call any
+more, a fault that comes at a rate may have been drawn in none of the runs, or Break may no longer reach the
+tool.
 
 | Phrase | What it means |
 |---|---|
@@ -121,7 +135,14 @@ difference between the two.
 Break has to reach the old agent's tools too. It does where both agents call the same functions, and
 where each has a `wrap` line of its own. It does not where the old agent is a copy of a file that
 defines a tool `break.toml` finds by `at`: the copy has a function of its own, its runs go without the
-fault, and its share under `before` reads as if it did not fail.
+fault, and its share under `before` reads as if it did not fail. That can hide a fix that works, which then
+reads as `too small to tell` or `no significant difference`, and an agent that nobody has fixed can read as
+`fails more`.
+
+Look under `landed` for `in 0 of 18 runs` beside `before`: no run of the old agent met the fault. Where the
+agent as it is now did meet it, a note says so. If the old agent is a copy, have it import the tool your agent
+calls, as in `from agent import lookup_order`, in place of defining its own. If it is not, it may not make that
+call, or a fault that comes at a rate may have been drawn in none of its runs.
 
 When none of a finding's reference runs could be counted, there is no "before" to compare with.
 `recheck` then makes no run for that finding and names it as `not rechecked`, with why; the others

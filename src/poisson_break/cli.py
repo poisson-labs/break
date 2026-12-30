@@ -1627,16 +1627,21 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     if found:
         table = []
         for number, condition in enumerate(found, start=1):
-            rows = [row for row in shrink_rows if row.condition == condition] or \
-                   [row for row in search_rows if row.condition == condition]
+            shrunk = [row for row in shrink_rows if row.condition == condition]
+            rows = shrunk or [row for row in search_rows if row.condition == condition]
             failed = sum(row.outcome == "failed" for row in rows)
             kind = _main_kind(rows)
             text = condition_name(condition)
+            landing = hunt.landing("shrink" if shrunk else "search", text)
+            landed = (f"in {look.fmt_count(landing['landed'])} of "
+                      f"{look.fmt_count(landing['runs'])}" if landing["runs"] else "")
             table.append((str(number), text,
-                          f"{look.fmt_count(failed)} of {look.fmt_count(len(rows))} failed", kind))
+                          f"{look.fmt_count(failed)} of {look.fmt_count(len(rows))} failed",
+                          landed, kind))
             listed.append({"number": number, "condition": text, "failed": failed,
-                           "runs": len(rows), "kind": None if kind == "none" else kind})
-        detail.append(look.Table(("", "condition", "failed", "kind"), tuple(table)))
+                           "runs": len(rows), "kind": None if kind == "none" else kind,
+                           "landing": _plain(landing)})
+        detail.append(look.Table(("", "condition", "failed", "landed", "kind"), tuple(table)))
         if left_out:
             count = len(left_out)
             were = "condition failed and was" if count == 1 else "conditions failed and were"
@@ -1697,6 +1702,118 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
         nexts = (_ours(call.prog, "doctor", "--run"),)
     return look.Result("nothing found", sentence, detail=tuple(detail), nexts=nexts,
                        schema=_schema("hunt"), data=data)
+
+
+# ---------------------------------------------------------------------------
+# in how many runs a change reached the agent
+# ---------------------------------------------------------------------------
+
+
+def _counted_n(count: int, landing: Mapping[str, Any]) -> str:
+    """A number of an arm's runs: ``40 runs``, and ``40 counted runs`` where the arm had others."""
+    return _n(count, "counted run" if landing["not_counted"] else "run")
+
+
+def _landed_line(landing: Mapping[str, Any]) -> str:
+    """The line of one arm: ``in 40 of 60 runs``; for several changes, together and then each on
+    its own; and last the runs that were not counted, where there are some. Nothing for an arm
+    with no counted run."""
+    if not landing["runs"]:
+        return ""
+    said = f"in {look.fmt_count(landing['landed'])} of {_counted_n(landing['runs'], landing)}"
+    changes = landing["changes"]
+    if len(changes) > 1:
+        each = ", ".join(f"{one['change']} in {look.fmt_count(one['landed'])}" for one in changes)
+        said = f"together {said} · {each}"
+    if landing["not_counted"]:
+        said += f" · {_n(landing['not_counted'], 'run')} not counted"
+    return said
+
+
+def _landed_in(landing: Mapping[str, Any]) -> str:
+    """The runs of an arm a condition landed in, as a note says them: ``40 runs`` or ``no run``."""
+    if landing["landed"]:
+        return _counted_n(landing["landed"], landing)
+    return "no counted run" if landing["not_counted"] else "no run"
+
+
+def _landed_pair(one: Any) -> tuple[tuple[str, ...], ...]:
+    """The two rows of a finding that was rechecked: its runs before, and those made now."""
+    return ((str(one.finding), "before", _landed_line(one.landing_before)),
+            ("", "now", _landed_line(one.landing_now)))
+
+
+def _never_landed(landing: Mapping[str, Any]) -> bool:
+    """Whether an arm has counted runs and its condition landed in none of them."""
+    return bool(landing["runs"]) and not landing["landed"]
+
+
+def _landed_words(landing: Mapping[str, Any]) -> tuple[str, str]:
+    """How a note opens, and how it ends, for one change and for several."""
+    if len(landing["changes"]) > 1:
+        return "these changes landed together", "when they land together"
+    return "this change landed", "when it lands"
+
+
+def _show_noted(result: look.Result) -> None:
+    """Show a result after the notes its document holds, each a line on stderr."""
+    for note in (result.data or {})["notes"]:
+        look.note(note)
+    look.show(result)
+
+
+def _candidate_notes(tested: Iterable[Any]) -> list[str]:
+    """A note for each candidate whose change reached the agent in none of its runs: whatever its
+    verdict, those runs do not show what the agent does then."""
+    notes = []
+    for one in tested:
+        if _never_landed(one.landing):
+            landed, when = _landed_words(one.landing)
+            notes.append(f"candidate {one.number} ({one.condition}): {landed} in "
+                         f"{_landed_in(one.landing)}, so these runs do not show what your agent "
+                         f"does {when}")
+    return [look.one_line(note) for note in notes]
+
+
+def _finding_notes(done: Iterable[Any],
+                   olds: Mapping[int, tuple[str | None, Collection[int]]] | None) -> list[str]:
+    """A note for each finding whose change reached the agent in none of the new runs; and with
+    ``--old``, for each whose change reached the new agent and never the old one. ``olds`` is then
+    what each finding's old runs say, as ``PlannedRecheck.old_side`` reads them; without ``--old``
+    it is None."""
+    notes = []
+    for one in done:
+        before, now = one.landing_before, one.landing_now
+        landed, when = _landed_words(now)
+        named = f"finding {one.finding} ({one.condition}): {landed}"
+        if _never_landed(now):
+            # an arm with no run of the condition did not miss it: nothing is said of that arm
+            was = f"in {_landed_in(before)} before and " if before["runs"] else ""
+            notes.append(f"{named} {was}in {_landed_in(now)} now, so the new runs do not show what "
+                         f"your agent does {when}")
+        elif olds is not None and _never_landed(before):
+            made_by, met = olds[one.finding]
+            notes.append(f"{named} in {_landed_in(before)} of {made_by or 'the old agent'}, so its "
+                         f"runs do not show what that agent does {when}"
+                         + (_out_of_reach(before, met) if made_by else ""))
+    return [look.one_line(note) for note in notes]
+
+
+def _out_of_reach(landing: Mapping[str, Any], met: Collection[int]) -> str:
+    """Why a change may have reached the old agent in no run, and what to do about it. It is said
+    where a change on a numbered call of a tool took effect in no run, counted or not: only a tool
+    can be out of Break's reach, and a change at a rate can miss every run by the draw. ``met`` is
+    the places in the condition of the changes that took effect in some run."""
+    changes = landing["changes"]
+    if not any(one["change"].startswith("tool:") and "~" not in one["change"] and at not in met
+               for at, one in enumerate(changes)):
+        return ""
+    call, copy, instead = (
+        ("such a call", "a tool", "the tools your agent calls in place of its copies")
+        if len(changes) > 1 else
+        ("this call", "the tool", "the tool your agent calls in place of its copy"))
+    return (f". Either it never makes {call}, or Break does not reach its copy of {copy}: have it "
+            f"import {instead}, and Break reaches both")
 
 
 # ---------------------------------------------------------------------------
@@ -1811,7 +1928,7 @@ def _confirm(call: _Call) -> int:
         if answered is not None:
             if not args.dry_run:
                 close_command(hunt.folder, "confirm")
-            look.show(_confirm_result(call, settings, hunt, answered, already=True))
+            _show_noted(_confirm_result(call, settings, hunt, answered, already=True))
             return EXIT_DONE
 
     try:
@@ -1888,7 +2005,7 @@ def _confirm(call: _Call) -> int:
         raise _interrupted(call, hunt, "confirm", resume, kept=kept, arm=arm) from None
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
-    look.show(_confirm_result(call, settings, hunt, done))
+    _show_noted(_confirm_result(call, settings, hunt, done))
     return EXIT_DONE
 
 
@@ -1960,7 +2077,8 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
                        "control_rate": one.control_rate, "difference": one.difference,
                        "lo": one.lo, "hi": one.hi, "p": one.p, "adjusted_p": one.adjusted_p,
                        "repeats_needed": one.repeats_needed,
-                       "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
+                       "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out),
+                       "landing": _plain(one.landing)})
     detail: list[look.Row | look.Line | look.Table] = [
         look.Table(("", "condition", "verdict", "rate", "difference"), tuple(table))]
     ran = [row for arm, _ in done.design.arms for row in hunt.rows(arm)]
@@ -1968,6 +2086,10 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
     named = (("failed", ended_failed),) if ended_failed else ()
     if named:
         detail.append(_counted_ok(settings, named, len(ran)))
+    landed = tuple((str(one.number), line) for one in done.tested
+                   if (line := _landed_line(one.landing)))
+    if landed:
+        detail.append(look.Table(("", "landed"), landed))
     folder = Path(settings.output.folder) / hunt.name / "findings"
     if done.findings:
         paths = [f"{folder.as_posix()}/{done.findings[0].number}.toml"]
@@ -1986,7 +2108,8 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
         "wrote": [] if already else [f"{folder.as_posix()}/{finding.number}.toml"
                                      for finding in done.findings],
         "reference_runs": len(done.findings) * done.design.reference_per_finding,
-        "already_finished": already, **_counted_ok_data(named),
+        "already_finished": already, "notes": _candidate_notes(done.tested),
+        **_counted_ok_data(named),
         **_money_data(settings, hunt.budget())}
     fail = "fails" if len(done.findings) == 1 else "fail"
     sentence = (f"{look.fmt_count(len(done.findings))} of {_n(len(done.tested), 'candidate')} "
@@ -2203,11 +2326,14 @@ def _replay(call: _Call) -> int:
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(_ours(
             call.prog, "findings", "--hunt", hunt.name),)) from None
+    landing = list(zip(_pieces(finding.condition), done.applied, strict=True))
     data = {"hunt": hunt.name, "finding": done.finding, "case": done.case, "seed": done.seed,
             "outcome": done.outcome, "kind": done.kind, "error": done.error,
             "calls": [{"tool": one.tool, "call": one.call, "change": one.change,
                        "real_ran": one.real_ran, "stand_in_ran": _stand_in_ran(hunt, one)}
-                      for one in done.calls]}
+                      for one in done.calls],
+            "landing": [{"change": name, "landed": one.applied, "call": one.applied_call}
+                        for name, one in landing]}
     if done.outcome not in ("failed", "ok"):
         raise look.Stopped(look.Result("stopped", done.error or "the run was not counted",
                                        schema=_schema("replay"), data=data), code=EXIT_STOPPED)
@@ -2218,8 +2344,15 @@ def _replay(call: _Call) -> int:
     sentence = f"finding {done.finding} on case {done.case}, seed {done.seed}"
     if done.kind:
         sentence += f": {done.kind}"
-    detail: list[look.Row | look.Table] = [
+    detail: list[look.Row | look.Line | look.Table] = [
         look.Table(("", "tool", "call", "change", "real tool ran"), rows)]
+    for name, one in landing:
+        said = "landed"
+        if not one.applied:
+            said = "did not land in this run"
+        elif one.applied_call is not None:
+            said = f"first landed on call {look.fmt_count(one.applied_call)} of {one.tool}"
+        detail.append(look.Line(f"{name} {said}"))
     if done.error is not None:
         detail.append(look.Row("error", done.error))
     if done.outcome == "ok" and done.reported == "failed":
@@ -2426,12 +2559,18 @@ def _recheck(call: _Call) -> int:
                        "adjusted_p": one.adjusted_p, "repeats_needed": one.repeats_needed,
                        "gap_days": None if one.gap_days is None else float(_days(one.gap_days)),
                        "before": one.before, "now": one.now, "trace": one.trace,
-                       "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out)})
+                       "no_outcome": list(one.no_outcome), "left_out": dict(one.left_out),
+                       "landing_before": _plain(one.landing_before),
+                       "landing_now": _plain(one.landing_now)})
+    landed = tuple(row for one in done for row in _landed_pair(one))
+    olds = None if old is None else {finding.number: planned.old_side(hunt, finding)
+                                     for finding in findings}
     said, outcomes, counted_ok = _recheck_counted_ok(
         settings, [planned.ended_failed(hunt, finding) for finding in findings],
         sum(len(finding.cases) * finding.repeats for finding in findings),
         beside_old=old is not None)
-    detail += [look.Table(("", "condition", "verdict", "rate"), tuple(table)), *outcomes, *apart]
+    detail += [look.Table(("", "condition", "verdict", "rate"), tuple(table)), *outcomes,
+               look.Table(("", "when", "landed"), landed), *apart]
     short = [one.repeats_needed for one in done
              if one.phrase == "too small to tell" and one.repeats_needed is not None]
     if short:
@@ -2462,14 +2601,13 @@ def _recheck(call: _Call) -> int:
     sentence += said
     # a document has the command behind every finding; a screen has room for the one to read first
     behind = done if args.json else [_matters_most(done)]
-    look.show(look.Result("rechecked", sentence,
-                          detail=tuple(detail),
-                          nexts=tuple(_trace_line(call, one.trace) for one in behind),
-                          schema=_schema("recheck"),
-                          data={"hunt": hunt.name, "findings": listed, **named, "old": args.old,
-                                "check": bool(args.check), "strict": bool(args.strict),
-                                "passed": code == EXIT_DONE, **counted_ok,
-                                **_money_data(settings, hunt.budget())}))
+    data = {"hunt": hunt.name, "findings": listed, **named, "old": args.old,
+            "check": bool(args.check), "strict": bool(args.strict), "passed": code == EXIT_DONE,
+            "notes": _finding_notes(done, olds), **counted_ok,
+            **_money_data(settings, hunt.budget())}
+    _show_noted(look.Result("rechecked", sentence, detail=tuple(detail),
+                            nexts=tuple(_trace_line(call, one.trace) for one in behind),
+                            schema=_schema("recheck"), data=data))
     return code
 
 

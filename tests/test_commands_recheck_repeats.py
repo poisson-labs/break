@@ -115,4 +115,4 @@ def test_a_program_reads_what_it_read(desk: Project) -> None:
     assert ran.exit == CODES["done"] and STEP not in ran.out + ran.err, ran
     assert {one["repeats_needed"] for one in document["findings"]} == {8}
     assert sorted(document) == sorted(["schema", "verdict", "sentence", "hunt", "findings", "old", "check", "strict",
-                                       "passed", "next"]), sorted(document)
+                                       "passed", "notes", "next"]), sorted(document)

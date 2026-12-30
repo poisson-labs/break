@@ -48,6 +48,11 @@ It leaves three things unsaid.
 - **It says nothing about other conditions.** A finding on a timeout says nothing about an
   error.
 
+**A candidate that is `not confirmed` is not a pass,** and least of all where its line under `landed` says `in 0
+of 60 runs`. Then no run met the fault, so nothing was tested there. The agent may not have made that call, a
+fault that comes at a rate may have been drawn in none of the runs, or Break may not reach the tool. The count
+is a count: Break does not know which of these it was.
+
 The share a finding failed at in the confirm stage is from the stage that selected it, so it
 runs high. Each finding also gets a reference run on fresh seeds, and a fix is compared with
 that.
@@ -57,7 +62,9 @@ that.
 `recheck` runs each finding again on the agent as it is now and gives one of four phrases.
 `fails less` means the finding's condition now fails less often than it did in its reference
 run, by Trace's test. It does not mean the agent is fixed for conditions the finding does not
-name. `no significant difference` and `too small to tell` are not passes: the first saw no
+name. Nor does it mean that the agent copes with the finding's fault where that reached it in no new run:
+`landed` then says `in 0 of 60 runs` beside `now`, and a note says that those runs do not show it.
+`no significant difference` and `too small to tell` are not passes: the first saw no
 change it could stand behind, and the second did not have the runs to see one. All four go by what
 your settings call a failure: where the agent now ends runs as `failed` and `[fails] outcomes` does
 not list the word, the first line says how many were not counted.

@@ -104,7 +104,8 @@ if __name__ == "__main__":
 ```
 
 Saved as `example.py` and run with `python example.py`, it writes the two files and hunts.
-The candidate's kind is the check's word:
+The candidate's kind is the check's word, and `landed` says in how many of its runs the fault reached the
+agent:
 
 ```text
 plan  a hunt of agent on 3 cases, at most 12 runs
@@ -118,8 +119,8 @@ plan  a hunt of agent on 3 cases, at most 12 runs
 found  1 candidate in 6 runs
   control  3 runs · 0 failed (0.000)
   search   3 runs · 1 condition tried on 3 cases each
-     condition                  failed         kind
-  1  tool:lookup_order#1=error  3 of 3 failed  own:made_up
+     condition                  failed         landed     kind
+  1  tool:lookup_order#1=error  3 of 3 failed  in 3 of 3  own:made_up
   not looked at: faults turned off: timeout, slow, rate_limited, empty, cut_off, malformed, stale, lost_reply, planted_instruction; 0 single changes and 0 pairs of them untried
   these are candidates, not findings: a few runs each, chosen for having failed
   wrote    break-runs/agent-1/hunt.json, proposals.jsonl, candidates.json and every run in store/

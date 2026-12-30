@@ -253,7 +253,9 @@ class Tested:
     would decide, there when the verdict is ``too small to tell``. ``left_out`` is Trace's count
     of the cases it left out, by why; ``flagged`` the cases Trace flagged as changed on their
     own; ``no_outcome`` the cases with no run that has an outcome in one of the two arms, read
-    from the stored rows. A candidate with ``nothing to compare`` has no numbers."""
+    from the stored rows. A candidate with ``nothing to compare`` has no numbers. ``landing`` is
+    in how many runs of its arm the condition reached the agent, as ``Hunt.landing`` counts them;
+    ``confirm`` always fills it in."""
 
     number: int
     condition: str
@@ -272,6 +274,7 @@ class Tested:
     left_out: Mapping[str, int]
     flagged: tuple[str, ...]
     no_outcome: tuple[str, ...]
+    landing: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -349,6 +352,9 @@ class Replayed:
     """The outcome the agent itself reported, or ``None`` where it reported none. ``failed`` beside
     an ``outcome`` of ``ok`` is a run the agent ended so and that was counted as no failure, since
     ``[fails] outcomes`` does not list the word."""
+    applied: tuple[records.Applied, ...] = ()
+    """Each change of the finding's condition, in its order, with whether it took effect in this run
+    and, for a change on a tool, the first call it took effect on."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -368,7 +374,9 @@ class Rechecked:
     ``no_outcome`` the cases with no run that has an outcome in one of the two arms.
     ``gap_days`` is how far apart Trace says the two runs started, in days: ``None`` when both
     were run now, side by side, and when Trace could not read a start. ``trace`` is the Trace
-    command for the full report."""
+    command for the full report. ``landing_before`` and ``landing_now`` are in how many runs of
+    each arm the condition reached the agent, as ``Hunt.landing`` counts them; ``recheck`` always
+    fills them in."""
 
     finding: int
     condition: str
@@ -389,6 +397,8 @@ class Rechecked:
     trace: str
     ended_failed_before: int = 0
     ended_failed_now: int = 0
+    landing_before: Mapping[str, Any] | None = None
+    landing_now: Mapping[str, Any] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -1181,12 +1191,14 @@ def _judge(hunt: Hunt, stage: _Stage, stored: _Stored) -> tuple[Tested, ...]:
     tested: list[Tested] = []
     for word, name, run_id, doc, missing in asked:
         number = int(word.rsplit("-", 1)[1])
+        landing = hunt.landing(word, name)
         if doc is None:
             tested.append(Tested(
                 number=number, condition=name, arm=run_id, verdict="not confirmed",
                 note="nothing to compare", rate=None, control_rate=None, difference=None,
                 lo=None, hi=None, p=None, adjusted_p=None, repeats_needed=None,
-                inputs_needed=None, left_out=_read_only({}), flagged=(), no_outcome=missing))
+                inputs_needed=None, left_out=_read_only({}), flagged=(), no_outcome=missing,
+                landing=landing))
             continue
         after = next(adjusted)
         said, direction = doc["verdict"], doc["direction"]
@@ -1210,7 +1222,7 @@ def _judge(hunt: Hunt, stage: _Stage, stored: _Stored) -> tuple[Tested, ...]:
             p=float(doc["test"]["p"]), adjusted_p=after,
             repeats_needed=guidance.get("repeats"), inputs_needed=guidance.get("inputs"),
             left_out=_read_only(doc["inputs"]["left_out"]), flagged=_flagged(doc),
-            no_outcome=missing))
+            no_outcome=missing, landing=landing))
     return tuple(tested)
 
 
@@ -1786,9 +1798,10 @@ def replay(hunt: Hunt, finding: int | Finding, *, case: str | None = None) -> Re
 
 
 def _replayed(hunt: Hunt, found: Finding, case: str, seed: int) -> Replayed:
-    ran, calls, error = _run_unstored(hunt, found.arm, case, found.condition, seed=seed)
+    ran, calls, applied, error = _run_unstored(hunt, found.arm, case, found.condition, seed=seed)
     return Replayed(finding=found.number, case=case, seed=seed, outcome=ran.outcome,
-                    kind=ran.kind, calls=calls, error=error, reported=ran.reported)
+                    kind=ran.kind, calls=calls, error=error, reported=ran.reported,
+                    applied=applied)
 
 
 # ---------------------------------------------------------------------------
@@ -1841,6 +1854,18 @@ class PlannedRecheck:
         stored = _Stored(hunt)
         now = f"{hunt.name}-{self.sides(finding)[-1]}"
         return stored.ended_failed(finding.reference), stored.ended_failed(now)
+
+    def old_side(self, hunt: Hunt, finding: Finding) -> tuple[str | None, frozenset[int]]:
+        """What the records of a finding's old runs say, those not counted among them: the import
+        path of the agent that made them, and which changes of the condition, by their place in it,
+        took effect in one of them. The agent is ``None`` where they name more than one, or one of
+        them names none: a recheck that stopped short may have been finished with another old agent
+        than it was begun with."""
+        rows = _Stored(hunt).rows(f"{hunt.name}-{self.sides(finding)[0]}")
+        made_by = {row.record.target for row in rows}
+        return (made_by.pop() if len(made_by) == 1 else None,
+                frozenset(at for row in rows
+                          for at, one in enumerate(row.record.condition.changes) if one.applied))
 
 
 def planned_recheck(hunt: Hunt, *, beside_old: bool = False) -> PlannedRecheck:
@@ -2020,5 +2045,7 @@ def _recheck(hunt: Hunt, old: Target | None, on_progress: Callable[[int, int], N
             gap_days=None if side_by_side or gap is None else float(gap) / _DAY,
             trace=_shown_command(before, now, hunt.store, settings.max_difference),
             ended_failed_before=stored.ended_failed(before),
-            ended_failed_now=stored.ended_failed(now)))
+            ended_failed_now=stored.ended_failed(now),
+            landing_before=(old_hunt or hunt).landing(_word(hunt, before), finding.condition),
+            landing_now=hunt.landing(_word(hunt, now), finding.condition)))
     return rechecked

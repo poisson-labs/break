@@ -72,7 +72,8 @@ def test_each_row_says_which_of_the_three_ran(till: Project) -> None:
     assert rows == [["tool", "call", "change", "real tool ran"],
                     ["1", "look_up", "1", "none", "yes"],
                     ["2", "pay", "1", FAULT, "no"],
-                    ["3", "pay", "2", "none", "no, its stand-in did"]], ran
+                    ["3", "pay", "2", "none", "no, its stand-in did"],
+                    [f"{FAULT} first landed on call 1 of pay"]], ran
     assert not (till.folder / "money-moved.txt").exists()
 
 

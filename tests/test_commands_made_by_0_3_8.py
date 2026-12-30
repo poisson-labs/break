@@ -114,16 +114,34 @@ def _comparable(text: str, folder: Path) -> Any:
     return json.loads(json.dumps(held), parse_float=lambda number: round(float(number), 9))
 
 
+def since(key: str, was: dict[str, Any]) -> None:
+    """What 0.3.8 did not print: whether a stand-in ran, which the desk's tools do not have, how often each change landed,
+    which is in every run here, and the notes."""
+    def landed(runs: int) -> dict[str, Any]:
+        return {"runs": runs, "landed": runs, "not_counted": 0,
+                "changes": [{"change": "tool:lookup_order#1=error", "landed": runs}]}
+
+    if key == "replay":
+        assert was["calls"]
+        for call in was["calls"]:
+            call["stand_in_ran"] = False
+        was["landing"] = [{"change": "tool:lookup_order#1=error", "landed": True, "call": 1}]
+    for candidate in was.get("candidates", ()):
+        candidate["landing"] = landed(9 if key == "confirm_again" else 2)
+    if key == "recheck_finished":
+        for finding in was["findings"]:
+            finding.update(landing_before=landed(9), landing_now=landed(9))
+    if key in ("confirm_again", "recheck_finished"):
+        was["notes"] = []
+
+
 @pytest.mark.parametrize("key", WALK)
 def test_each_command_says_what_0_3_8_says(walked: tuple[Project, Any, dict[str, Any]], key: str) -> None:
     proj, _, ran = walked
     said = EXPECTED["said"][key]
     assert ran[key].exit == said["exit"] == 0, ran[key]
     was = _comparable(said["out"], proj.folder)
-    if key == "replay":
-        assert was["calls"]
-        for call in was["calls"]:
-            call["stand_in_ran"] = False  # which 0.3.8 did not print: the desk's tools have no stand-in
+    since(key, was)
     assert _comparable(ran[key].out, proj.folder) == was
 
 

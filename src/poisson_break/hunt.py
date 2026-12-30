@@ -684,9 +684,9 @@ class Hunt:
     unspent so that shrinking has some: none under ``screen``, and for any other strategy the
     settings' candidates, times three, times the cases a condition runs on; times two for a hunt
     Break 0.3.6 or before made, which planned its search on that. ``budget()`` reads what the hunt
-    has spent, ``stored()`` how many rows its store holds of each arm, and ``rows()`` the rows of
-    one. ``kind`` is ``hunt``, or ``rate`` for one that holds a rate. Nothing here can be
-    assigned."""
+    has spent, ``stored()`` how many rows its store holds of each arm, ``rows()`` the rows of one,
+    and ``landing()`` in how many of an arm's runs a condition reached the agent. ``kind`` is
+    ``hunt``, or ``rate`` for one that holds a rate. Nothing here can be assigned."""
 
     __slots__ = ("name", "kind", "folder", "store", "proposals", "settings", "cases", "target",
                  "plan", "reserve", "_listed", "_capabilities", "_lines", "_fails", "_env", "_read",
@@ -802,6 +802,41 @@ class Hunt:
             store = Store(self.store)
         return tuple(kept.row(kept.condition)
                      for kept in _rows_of(self, store, f"{self.name}-{arm}"))
+
+    def landing(self, arm: str, condition: Condition | str) -> Mapping[str, Any]:
+        """In how many of the runs the store holds of one arm, by its word, a condition, given as
+        ``run_arm`` takes it, reached the agent. Read-only, with ``runs``, the runs that were
+        counted; ``landed``, those of them in which every change of the condition took effect;
+        ``not_counted``, the runs that were not counted, which are in neither; and ``changes``, for
+        each change its name, ``change``, and in how many of the counted runs it took effect itself,
+        ``landed``.
+
+        Whether a change took effect is what the run's own record says. An arm of a search holds
+        runs of other conditions too, and they are passed over; of a condition the arm has no run
+        of, every count is 0. It runs nothing and writes nothing. A store that cannot be read is a
+        ``HuntError``."""
+        text = condition if isinstance(condition, str) else _name_of(_resolved(self, condition))
+        held: dict[str, list[_Kept]] = {}
+        if self.store.is_dir():
+            with _store(f'the store of the hunt "{self.name}" could not be read'):
+                store = Store(self.store)
+            for row in _rows_of(self, store, f"{self.name}-{arm}"):
+                held.setdefault(_name_of(row.condition), []).append(row)
+        if text not in held:
+            # written another way than the store has it: the two are one where both read the same
+            text = _canonical(self, text)
+            text = next((name for name in held if _canonical(self, name) == text), text)
+        kept = held.get(text, [])
+        counted = [row for row in kept if row.outcome is not None]
+        names = [_name_of(change) for change in kept[0].condition.changes] if kept else pieces(text)
+        return MappingProxyType({
+            "runs": len(counted),
+            "landed": sum(row.landed for row in counted),
+            "not_counted": len(kept) - len(counted),
+            "changes": tuple(MappingProxyType({
+                "change": name, "landed": sum(row.applied[at].applied for row in counted)})
+                for at, name in enumerate(names)),
+        })
 
     def none_counted(self, arm: str) -> bool:
         """Whether the hunt's store holds runs of one arm, by its word, and none of them was
@@ -1753,14 +1788,25 @@ class _Kept:
     calls: tuple[records.Call, ...]
     reported: str | None
     """The outcome the target reported, or ``None`` where it reported none."""
-    landed: bool
-    """Whether every change of the condition took effect in the run."""
+    applied: tuple[records.Applied, ...]
+    """The record's changes, in the condition's order, each with whether it took effect and on
+    which call first."""
+
+    @property
+    def landed(self) -> bool:
+        return _all_landed(self.applied)
 
     def row(self, condition: Condition) -> RunRow:
         return RunRow(condition=condition, case=self.case, seed=self.seed,
                       outcome=_NOT_COUNTED if self.outcome is None else self.outcome,
                       kind=self.kind, reported=self.reported, landed=self.landed,
                       came_back=self.came_back)
+
+
+def _all_landed(changes: Iterable[records.Applied]) -> bool:
+    """Whether every change of a run's condition took effect in it, by the run's own record: what it
+    is for a run to have landed. With no change there is none that did not."""
+    return all(change.applied for change in changes)
 
 
 def _rows_of(hunt: Hunt, store: Store, run_id: str) -> list[_Kept]:
@@ -1813,7 +1859,7 @@ def _kept_rows(store: Store, run_id: str) -> list[_Kept]:
                 came_back=came_back is True,
                 calls=record.calls,
                 reported=record.target_outcome,
-                landed=all(one.applied for one in record.condition.changes),
+                applied=record.condition.changes,
             ))
     return kept
 
@@ -2260,7 +2306,7 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
         key=key, condition=cell.condition, case=cell.case, seed=seed, outcome=verdict.outcome,
         kind=verdict.kind,
         seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls,
-        reported=record.target_outcome, landed=all(one.applied for one in changes)),
+        reported=record.target_outcome, applied=changes),
         why_not=None if verdict.outcome is not None else verdict.shown or row.error,
         crash=_crash_text(escaped[0], hunt.settings.target.entry, here)
         if escaped and verdict.kind == "crashed" else None)
@@ -2278,6 +2324,14 @@ def _resolved(hunt: Hunt, condition: object) -> Condition:
     if isinstance(condition, str):
         return parse(condition, env=dict(hunt._env))
     raise HuntError(f"a condition is a Condition or its name, not {_shown(condition)}")
+
+
+def _canonical(hunt: Hunt, text: str) -> str:
+    """A condition's name as Break writes it now, or as it stands where Break cannot read it."""
+    try:
+        return _name_of(_resolved(hunt, text))
+    except ChangeError:
+        return text
 
 
 def _asked(hunt: Hunt, conditions: Iterable[Condition]) -> None:
@@ -3186,20 +3240,21 @@ def control_measured(hunt: Hunt) -> ControlSummary | None:
 
 def _run_unstored(hunt: Hunt, arm: str, case: str, condition: Condition | str, *,
                   seed: int, stage: str = "confirm"
-                  ) -> tuple[RunRow, tuple[records.Call, ...], str | None]:
+                  ) -> tuple[RunRow, tuple[records.Call, ...], tuple[records.Applied, ...],
+                             str | None]:
     """One run that is stored nowhere and that no cap counts: what replaying a finding runs,
     and what ``run_once`` runs.
 
     ``condition`` on the case ``case``, on ``seed`` as given and not one a planner drew, through
     the same applier and failure check as a stored run. ``arm`` is the Prove run the replayed
     row was read from, and ``stage`` the stage its record names. Hands back the run as a row,
-    its calls in order, and one line of error or ``None``: for a run that was not counted, why in
-    full, which is the line a stored row of it would carry with the text such a row leaves out;
-    for a run that crashed, what the agent raised and where, which no row carries. A
-    condition the way in or a session does not take is refused as a stage refuses it, before the
-    run, and a tool nobody classed raises its ``ToolRefused``. This is the confirm module's door
-    and ``run_once``'s, and no one else's: nothing here is written to the hunt's file or its
-    store."""
+    its calls in order, its changes, each with whether it took effect and on which call first, and
+    one line of error or ``None``: for a run that was not counted, why in full, which is the line a
+    stored row of it would carry with the text such a row leaves out; for a run that crashed, what
+    the agent raised and where, which no row carries. A condition the way in or a session does not
+    take is refused as a stage refuses it, before the run, and a tool nobody classed raises its
+    ``ToolRefused``. This is the confirm module's door and ``run_once``'s, and no one else's:
+    nothing here is written to the hunt's file or its store."""
     hunt = _of(hunt)
     (ident,) = _known(hunt, [case])
     resolved = _resolved(hunt, condition)
@@ -3212,7 +3267,7 @@ def _run_unstored(hunt: Hunt, arm: str, case: str, condition: Condition | str, *
                     key=(config_hash(config), 0), show=True)
     if isinstance(ran, ToolRefused):
         raise ran
-    return ran.kept.row(resolved), ran.kept.calls, ran.why_not or ran.crash
+    return ran.kept.row(resolved), ran.kept.calls, ran.kept.applied, ran.why_not or ran.crash
 
 
 _ONCE = "run-once"
@@ -3245,8 +3300,8 @@ def run_once(settings: Settings, *, target: Target, case: Mapping[str, Any]) -> 
     # writes to it. It is only what the run reads its settings, cases and tool lines from.
     hunt = Hunt(name=_ONCE, folder=_output_folder(settings) / _ONCE, settings=settings,
                 cases=held, target=target, plan=plan, listed=listed, capabilities=capabilities)
-    row, _, error = _run_unstored(hunt, _ONCE, ident, Condition(changes=()),
-                                  seed=settings.search.seed, stage="control")
+    row, _, _, error = _run_unstored(hunt, _ONCE, ident, Condition(changes=()),
+                                     seed=settings.search.seed, stage="control")
     return replace(row, error=error)
 
 
@@ -3678,7 +3733,7 @@ def _rate_counts(rate: Rate, run_id: str,
     changed = [(record, seed, failed) for record, seed, failed in counted
                if record.condition.changes]
     landed = [(record, seed, failed) for record, seed, failed in changed
-              if all(change.applied for change in record.condition.changes)]
+              if _all_landed(record.condition.changes)]
     several: dict[str, list[tuple[records.Applied, ...]]] = {}
     for record, _, _ in changed:
         if len(record.condition.changes) > 1:
