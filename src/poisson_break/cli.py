@@ -1036,6 +1036,7 @@ def _hunt(call: _Call) -> int:
         check_changes,
         check_control,
         check_counted,
+        check_tool_names,
         control,
         mix_in_force,
     )
@@ -1061,6 +1062,7 @@ def _hunt(call: _Call) -> int:
     try:
         # the target's module is imported now, and with it any fault of the user's own
         check_registered(settings.vary.tools)
+        check_tool_names(settings)
         if not resumed and args.dry_run:
             # a new hunt is refused so when it is opened, and a dry run opens none
             check_changes(settings, target.capabilities())
@@ -1096,7 +1098,10 @@ def _hunt(call: _Call) -> int:
                                schema=_plan_schema("hunt"), data=data))
         return EXIT_DONE
 
+    fresh: list[Path] = []  # the folders over a new hunt that are not there yet, innermost first
     if not resumed:
+        root = Path.cwd() / settings.output.folder
+        fresh = [one for one in (root, *root.parents) if not one.exists()]
         hunt = _open(call, settings, name=args.name, existing=False, target=target)
     kept: tuple[Condition, ...] | None = None  # a hunt's candidates, once it has ended with some
     if resumed:
@@ -1134,9 +1139,9 @@ def _hunt(call: _Call) -> int:
                                       detail=tuple(rows), schema=_plan_schema("hunt"),
                                       data=data)):
             return EXIT_DONE
-    except (look.Refused, _Exit):
+    except (look.Refused, _Exit, KeyboardInterrupt):
         if not resumed:
-            _discard_unused(hunt)
+            _discard_unused(hunt, fresh)
         raise
     resume = _ours(call.prog, "hunt", "--hunt", hunt.name)
     # after a refusal: the hunt just made is there to go on with, and the command that was
@@ -1227,13 +1232,16 @@ def _candidates_kept(hunt: Any) -> tuple[Condition, ...] | None:
         return None
 
 
-def _discard_unused(hunt: Any) -> None:
-    """Take away a hunt that was made for this run and never used: nothing was run, so nothing
-    is lost, and the next hunt takes its number."""
+def _discard_unused(hunt: Any, fresh: Iterable[Path]) -> None:
+    """Take away a hunt that was made for this run and never used, with the ``fresh`` folders
+    made for it: nothing was run, so nothing is lost, and the next hunt takes its number."""
     import shutil
 
     if hunt.budget().runs_spent == 0 and not hunt.store.exists():
         shutil.rmtree(hunt.folder, ignore_errors=True)
+        with contextlib.suppress(OSError):  # one that holds something by now stays
+            for folder in fresh:
+                folder.rmdir()
 
 
 def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: Any,
@@ -1452,10 +1460,26 @@ def _main_kind(rows: Sequence[Any]) -> str:
                    key=lambda kind: order.index(kind) if kind in order else len(order)))
 
 
-def _coverage_line(settings: Settings, cover: Any) -> look.Line:
+def _no_fault(settings: Settings, seen: Any) -> dict[str, str]:
+    """Each tool the hunt could put no fault on, with why: one that is ``off``, or one that takes
+    none of the faults that are on. A tool it ran a fault on before the settings changed is not
+    one, and with every fault off the line of what was not looked at has said so."""
+    if not settings.vary.tools:
+        return {}
+    ran = {change.tool for row in seen.runs for change in row.condition.changes
+           if change.surface == "tool"}
+    return {tool.name: "off" if tool.tool_class == "off" else "takes none of the faults turned on"
+            for tool in settings.tools
+            if tool.name not in ran and not seen.catalogue.tools.get(tool.name)}
+
+
+def _coverage_line(settings: Settings, cover: Any, no_fault: Mapping[str, str]) -> look.Line:
     bits = []
     if cover.faults_off:
         bits.append("faults turned off: " + ", ".join(cover.faults_off))
+    if no_fault:
+        bits.append("tools no fault was put on: "
+                    + ", ".join(f"{tool} ({why})" for tool, why in no_fault.items()))
     if cover.never_called:
         bits.append("tools never called: " + ", ".join(cover.never_called))
     if cover.past_limit:
@@ -1550,7 +1574,8 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     conditions = set(ran_on)
     search_text = f"{_n(len(search_rows), 'run')} · {_tried(ran_on)}"
     cover = coverage(seen)
-    cover_line = _coverage_line(settings, cover)
+    no_fault = _no_fault(settings, seen)
+    cover_line = _coverage_line(settings, cover, no_fault)
     detail: list[look.Row | look.Line | look.Table] = []
     listed: list[dict[str, Any]] = []
     if not found:
@@ -1612,6 +1637,8 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
                           "pairs_untried": cover.pairs_untried},
         "wrote": wrote,
     }
+    if no_fault:
+        data["not_looked_at"]["no_fault"] = list(no_fault)
     if spent.no_token_count:
         data["no_token_count"] = spent.no_token_count
     data.update(_counted_ok_data(counted_ok))
@@ -1801,16 +1828,17 @@ def _confirm(call: _Call) -> int:
         if latest is None:
             raise look.Refused(f'the hunt "{hunt.name}" has no confirm stage yet, so nothing was '
                                "too small to tell: confirm first", nexts=(resume,))
-        if _stage_left(latest):
-            raise look.Refused(f"confirm stage {latest.number} of the hunt "
-                               f'"{hunt.name}" has runs missing: finish it before asking again',
-                               nexts=(resume,))
         try:
-            judged = confirm(hunt)  # a finished stage asked again runs nothing
+            # read and never finished here: nothing runs before the plan and the question
+            judged = None if _stage_left(latest) else finished_stage(hunt)
         except HuntStopped as stop:
             raise _stopped(call, settings, hunt, stop, "confirm", resume) from None
         except _refusals() as wrong:
             raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
+        if judged is None:
+            raise look.Refused(f"confirm stage {latest.number} of the hunt "
+                               f'"{hunt.name}" has runs missing: finish it before asking again',
+                               nexts=(resume,))
         small = [one for one in judged.tested if one.verdict == "too small to tell"]
         if not small:
             raise look.Refused(f"confirm stage {judged.stage} of the hunt \"{hunt.name}\" called "
@@ -2856,7 +2884,14 @@ def _trace_note() -> tuple[str | None, str | None]:
 
 
 def _doctor(call: _Call) -> int:
-    from poisson_break.hunt import check_changes, check_loads, check_vary, new_rate, run_once
+    from poisson_break.hunt import (
+        check_changes,
+        check_loads,
+        check_tool_names,
+        check_vary,
+        new_rate,
+        run_once,
+    )
     from poisson_break.search import load_strategy
 
     args = call.args
@@ -2892,6 +2927,7 @@ def _doctor(call: _Call) -> int:
         check_registered(settings.vary.tools)
         capabilities = target.capabilities()
         check_vary(settings, capabilities, kind=getattr(target, "kind", None))
+        check_tool_names(settings)
         check_loads(settings, capabilities)
         check_changes(settings, capabilities)
     except NeedsAdapter as wrong:
@@ -3397,9 +3433,12 @@ class _Dialogue:
         for flag, values in self.given.items():
             if flag not in self.words:
                 self.put(flag, *values)
+        from poisson_break.hunt import HuntError, check_tool_names
+
         try:
             settings = settings_from_init_args(self.words)
-        except SettingsError as wrong:
+            check_tool_names(settings, kind=kind)
+        except (SettingsError, HuntError) as wrong:
             raise look.Usage(_one_line(wrong),
                              nexts=(_ours(self.call.prog, "init", "--help"),)) from None
         return settings, turns, kind
@@ -3481,36 +3520,51 @@ class _Dialogue:
                                    nexts=(_ours(self.call.prog, *self.call.own_words,
                                                    "--entry", _ENTRY_PLACEHOLDER),)) from None
         places: dict[str, str] = {}
+        self.can_be_named(kind, found)
         if not found:
             typed = self.ask("No tool was found. Which tools does your agent call? Their names, "
                              "with a comma between two", "")
             found = [name.strip() for name in typed.split(",") if name.strip()]
+            self.can_be_named(kind, found)
             if kind == _DEFAULT_KIND:
                 places = self.places(entry.partition(":")[0], found)
         for tool in found:
             at = f', at = "{places[tool]}"' if tool in places else ""
+            key = f'"{tool}"' if "." in tool else tool  # a bare dot parts two keys in TOML
             if not self.ask_yes_no(f"Does calling {tool} change anything, even in a test "
                                    "environment?", False):
-                self.put("--tool", f'{tool} = {{ class = "read"{at} }}' if at
-                         else f'{tool} = "read"')
+                self.put("--tool", f'{key} = {{ class = "read"{at} }}' if at
+                         else f'{key} = "read"')
                 continue
             if self.ask_yes_no(f"Is {tool} safe to repeat in your test environment, so that "
                                "Break may call it again and again?", False):
-                self.put("--tool", f'{tool} = {{ class = "write", repeatable = true{at} }}')
+                self.put("--tool", f'{key} = {{ class = "write", repeatable = true{at} }}')
                 continue
             where = self.import_path(f"Where is the stand-in Break calls in place of {tool}, "
                                      "a function with the same arguments that changes nothing? "
                                      "As module:name", "stand-in", empty_is_none=True)
             if not where:
                 # off would pass every call to the real tool, so nothing is written
-                filled = (f'{tool} = {{ class = "write", stand_in = "{_ENTRY_PLACEHOLDER}"'
+                filled = (f'{key} = {{ class = "write", stand_in = "{_ENTRY_PLACEHOLDER}"'
                           f"{at} }}")
                 raise look.Refused(
                     f"{tool} changes things and is not safe to repeat, so Break needs a stand-in "
                     "to call in its place: a function with the same arguments that changes "
                     "nothing, given as module:name; nothing was written",
                     nexts=(_ours(self.call.prog, "init", *self.words, "--tool", filled),))
-            self.put("--tool", f'{tool} = {{ class = "write", stand_in = "{where}"{at} }}')
+            self.put("--tool", f'{key} = {{ class = "write", stand_in = "{where}"{at} }}')
+
+    def can_be_named(self, kind: str, tools: Sequence[str]) -> None:
+        """Refuse a tool found or typed whose name takes no fault, before a question about it."""
+        from poisson_break.hunt import HuntError, check_tool_names
+
+        lines = tuple(ToolLine(name=tool, tool_class="read", repeatable=False, stand_in=None)
+                      for tool in tools)
+        try:
+            check_tool_names(dataclasses.replace(_init_defaults(), tools=lines), kind=kind)
+        except HuntError as wrong:
+            raise look.Refused(_one_line(wrong), nexts=(
+                _ours(self.call.prog, *self.call.own_words),)) from None
 
     def places(self, module: str, tools: Sequence[str]) -> dict[str, str]:
         """Where each tool named is, for Break to wrap it when it loads the agent: in the

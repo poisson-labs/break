@@ -34,10 +34,21 @@
   it prints to run again keep `--yes` where it was given.
 - **A finding whose tool was renamed says how to keep it.** `recheck --fixed` ends with a `renamed?` row: keep
   the old name in `[tools]` and change its `at`, or keep it in the `wrap` line.
+- **`confirm --repeats N` runs nothing before its plan.** After a confirm stage that was cut before a finding's
+  reference runs, it made those runs first, unsaid, with `--dry-run` too or before you could answer no. It now
+  refuses and names the command that finishes the stage. A `hunt` you do not start leaves no folder behind.
 - **`doctor --run` says what `recheck --fixed` makes of a run that ended `failed`:** a failure, whether
   `[fails]` lists the word or not. What `doctor` and `hunt` count is as it was.
 - **`hunt` tries a prompt of several lines.** A line break in a value under `[vary.env]` stopped it under `screen`,
   the default strategy. A hunt that stopped there goes on with the command it printed.
+- **A tool whose name Break can put no fault on is refused by name.** A tool named `orders/lookup` got
+  no fault, and `hunt` ended in "nothing found" as if it had held up; so did a name with a space, a colon or an
+  accent. `doctor`, `hunt`, `rate` and `init` now name the tool before any run. An earlier "nothing found" says
+  nothing about such a tool: give it another name and hunt again. The findings you have work as they did.
+- **"Not looked at" names each tool no fault was put on:** one classed `off`, or one that takes none of the
+  faults you turned on. Under `--json` they are `no_fault` in `not_looked_at`, a key that is there only then.
+- **`init` takes a tool with a dot in its name,** such as `orders.lookup`. It wrote the name without quotes and
+  then refused its own line.
 
 ### The docs
 

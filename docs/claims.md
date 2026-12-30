@@ -11,7 +11,8 @@ the agent is safe, robust or reliable, and Break never says so. Three limits app
 hunt.
 
 - **It tried only what was allowed and reachable.** A fault that `[vary]` leaves out was not
-  tried. A tool no case calls was not touched. A call later than `max_call` was not changed.
+  tried. A tool no case calls was not touched. A tool classed `off`, or one that takes none
+  of the faults that are on, got no fault. A call later than `max_call` was not changed.
   Every result prints these under `not looked at`, with a count of the single changes and the
   pairs that had no run.
 - **It tried only your cases.** A request no case resembles was not tested.
