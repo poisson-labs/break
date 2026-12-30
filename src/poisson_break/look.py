@@ -80,6 +80,7 @@ __all__ = [
     "fmt_time",
     "mode_for",
     "note",
+    "one_line",
     "out",
     "render",
     "run",
@@ -480,6 +481,12 @@ def _shown(text: str) -> str:
         else ch
         for ch in line
     )
+
+
+def one_line(text: str) -> str:
+    """``text`` as the look prints it: one line, with no control character left to act on. For a
+    text that ``--json`` gives as a person reads it."""
+    return _shown(text)
 
 
 def _is_terminal(stream: Any) -> bool:

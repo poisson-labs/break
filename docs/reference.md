@@ -806,6 +806,7 @@ these. Each refusal is a `HuntError` of one line:
 | `h.kind` | `hunt`, or `rate` for a folder that holds a rate |
 | `h.tools` | each tool's line by the tool's name, as `allowed` takes it for `tools` |
 | `h.rows(arm)` | the stored rows of one arm, by its word |
+| `h.landing(arm, condition)` | in how many of the arm's runs the condition, given as `run_arm` takes it, [reached the agent](#in-how-many-runs-a-change-reached-the-agent) |
 | `h.none_counted(arm)` | whether the arm holds runs and none of them was counted |
 | `h.outcomes_counted_ok()` | each outcome the agent reported that may be a failure and is counted as none, with how many of the hunt's runs ended so, the most first; for a rate, `failed` alone |
 | `h.budget().no_token_count` | how many stored runs gave no token count and are priced by an estimate |
@@ -1045,7 +1046,8 @@ is two of Trace's counts divided, and that is all the arithmetic in the module.
 `no_outcome` names the cases with no run that has an outcome in one of the two arms, read from
 the stored rows, beside Trace's own count of what it left out (`left_out`). An arm in which more
 than a tenth of the runs were not counted stops the stage, as it stops any arm, and so does one
-that ends with no run counted.
+that ends with no run counted. `landing` says
+[in how many runs the change reached the agent](#in-how-many-runs-a-change-reached-the-agent).
 
 **Asking again.** `confirm(hunt, repeats=N)` after a *too small to tell* is a new confirm stage
 of only the candidates the latest stage called *too small to tell*, with its own control arm
@@ -1109,7 +1111,8 @@ stand-in did` for a tool with a `stand_in`, which is never called itself. Under 
 `calls` has `real_ran`, true when the tool or its stand-in ran, and `stand_in_ran`, true when it was the
 stand-in. `Replayed.reported` is the outcome your agent itself reported. Where it is `failed` and the
 settings do not list that word, it does not fail the run. Where no other check does, the first line, an
-`outcomes` row and `outcomes_counted_ok` under `--json` say so.
+`outcomes` row and `outcomes_counted_ok` under `--json` say so. `Replayed.applied` says of each change of
+the finding whether it [reached the agent](#in-how-many-runs-a-change-reached-the-agent) in this run.
 
 **Recheck.** After the agent is changed, open the hunt again on it and call `recheck`. Each
 finding's condition is run over the cases and repeats of its reference arm, in the arm
@@ -1130,7 +1133,9 @@ that is every finding, `recheck` ends with the reason `trace answer`, its runs k
 fail more, those before them. Where the agent ended new runs as `failed` that were counted as no failure
 the line ends by saying how many of the new runs, and an `outcomes` row and `outcomes_counted_ok` under
 `--json` say it too; on a `Rechecked` they are `ended_failed_now`, and those of the runs it was compared
-with `ended_failed_before`. No phrase and no exit code moves for them. It prints one `next:` line, Trace's report on the finding that matters
+with `ended_failed_before`. No phrase and no exit code moves for them. A second table, `landed` with `before`
+and `now`, says [in how many runs of each](#in-how-many-runs-a-change-reached-the-agent) the finding's
+change reached the agent. It prints one `next:` line, Trace's report on the finding that matters
 most, and under `--json` every finding's, in `next`. A `--check` that failed has a `check` line, its last
 before `next:`, that names the findings that failed it. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
 those left out and its number of runs, and runs and writes nothing; it is refused as `recheck` is
@@ -1242,6 +1247,58 @@ module is a `ConfirmError` with
 a `reason`: `trace missing`, `trace version`, `trace schema`, `no candidates`, `no control`,
 `nothing to ask again`, `unfinished`, `unknown finding`, or `trace answer`, which is an answer
 Break could not read after the arms ran, with the arms kept.
+
+### In how many runs a change reached the agent
+
+A change **landed** in a run when it took effect there, by the run's own record: the agent made the call it
+names and the fault was put on it, or the request or the setting it names was changed. A run landed when every
+change of its condition did. A hunt that is already on disk is counted from its stored runs, with no new run.
+
+A fault can land and leave the reply as it was: `malformed` does nothing to plain text, and `cut_off` nothing
+to a reply that is short enough already. The agent then got its tool's real answer, and the run counts as
+landed.
+
+`in 0 of 60 runs` means that no run met the fault, so nothing was tested there. The agent may not have made
+that call, a fault that comes at a rate may have been drawn in none of the runs, or Break may not reach the
+tool. Break does not know which.
+
+- **`hunt`** has a column `landed`, `in 4 of 4`, over the runs its `failed` column counts.
+- **`confirm`** has a second table with a line for each candidate, `in 40 of 60 runs`. **`recheck`** has one with
+  a line for `before` and one for `now`. With `--old`, `before` is the old agent's runs.
+- **`replay`** has a line for each change of the finding, from the run it made: `first landed on call 2 of
+  get_invoice`, `landed` for a change that is on no tool, or `did not land in this run`.
+
+Runs that were not counted are in no number but their own: `in 0 of 59 counted runs · 1 run not counted`. Two
+changes have a count for both and one for each: `together in 17 of 60 runs · tool:get_invoice#2=stale in 17,
+tool:lookup_order#1=error in 60`. An arm with no counted run has no line.
+
+**The count moves nothing else:** no verdict, no phrase and no exit code. Trace is handed every run of an arm,
+those the change did not reach among them. `confirm` and `recheck` print a `note:` for each condition that
+landed in no counted run, since those runs do not show what the agent does when it lands. `recheck --old`
+prints one, too, where a condition landed in no run of the old agent and in some of the new one's. It names the
+agent that made those runs, by their records, and says `the old agent` where they name more than one or none.
+Where a fault on a numbered call is what did not land, and the records name one agent, it says what to do about
+a copy with a tool of its own, which Break does not reach. It leaves that out for a fault that comes at a rate,
+which can miss every run by the draw, and for one that landed in a run that was not counted, which did reach the
+tool. Where a finding's file was edited to a condition its reference runs do not have, the line `before` is empty
+and the note says nothing of those runs.
+
+**From Python,** `confirm` hands the count back as `Tested.landing`, and `recheck` as `Rechecked.landing_before` and
+`Rechecked.landing_now`: read-only mappings with the keys below, and `None` where a program builds the object
+without one. `Hunt.landing(arm, condition)` counts any arm, with the condition written in any way `run_arm`
+takes it; for one the arm has no run of, every count is 0. `Replayed.applied` is a tuple with a
+`records.Applied` for each change, with `applied` and `applied_call`.
+
+**Under `--json`:**
+
+| Document | Key | Holds |
+|---|---|---|
+| `poisson_break.hunt-result/1` and `poisson_break.confirm-result/1`, each of `candidates` | `landing` | `runs`, the counted runs; `landed`, those the condition landed in; `not_counted`, the runs that were not counted; and `changes`, for each change its name, `change`, and in how many counted runs it landed, `landed` |
+| `poisson_break.recheck-result/1`, each of `findings` | `landing_before`, `landing_now` | the same, for each of the two arms |
+| `poisson_break.replay-result/1` | `landing` | a list: for each change its name, `change`; `landed`, true or false; and `call`, the first call it landed on, null where it did not land or is on no tool. A run that was not counted has it too |
+| `poisson_break.confirm-result/1`, `poisson_break.recheck-result/1` | `notes` | the notes above, as printed, one line each, without `note:`; empty where there is none |
+
+`recheck --fixed` counts the same way, over its runs with the fault, and has the count as its own `landed`.
 
 ## Measuring a rate
 
@@ -1706,7 +1763,8 @@ not an answer. `look.Progress(label, total)` shows work as one line that is remo
 work ends.
 
 **`--json`** is one strict document from `look.as_json(result)`: `schema`, `verdict` and
-`sentence` first, then the result's data. It never holds `NaN`.
+`sentence` first, then the result's data. It never holds `NaN`. `look.one_line(text)` gives a text for
+that data as the screen prints it: a line break as a space, and any other control character as its escape.
 
 **Numbers read the same everywhere.**
 

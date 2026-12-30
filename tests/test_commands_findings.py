@@ -302,6 +302,8 @@ def test_replay_shows_each_call_in_order_with_the_change_applied_to_it(replayed:
     the policy is not; the case and seed it ran on are the run's facts."""
     proj, ran, before, arms, runs = replayed
     lines = detail(result_of(ran, "failed"))
+    *lines, landed = lines
+    assert landed == "  tool:lookup_order#1=error first landed on call 1 of lookup_order"
     calls = [line for line in lines if re.search(r"\b(lookup_order|check_policy)\b", line)]
     assert [re.search(r"\b(lookup_order|check_policy)\b", c).group(1) for c in calls] == [  # type: ignore[union-attr]
         "lookup_order", "check_policy"], lines
