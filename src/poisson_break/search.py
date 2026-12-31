@@ -60,6 +60,8 @@ A refusal of this module's own is a ``SearchError``, one line.
 
 from __future__ import annotations
 
+import contextlib
+import errno
 import importlib
 import json
 import math
@@ -67,11 +69,11 @@ import operator
 import os
 import random
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import IO, Any
 
 from poisson_break import changes as _catalogue
 from poisson_break.apply import Session, ToolRefused, _is_async
@@ -919,12 +921,21 @@ def _line(entry: LogEntry) -> str:
     return json.dumps(held, ensure_ascii=True, allow_nan=False) + "\n"
 
 
-def _append(path: Path, entries: Sequence[LogEntry]) -> None:
-    """Add entries to the end of the file and see them onto the disk before returning."""
-    with open(path, "a", encoding="utf-8", newline="\n") as file:
-        file.write("".join(_line(entry) for entry in entries))
-        file.flush()
-        os.fsync(file.fileno())
+@contextlib.contextmanager
+def _changing(path: Path, mode: str, on_write: Callable[[], None] | None) -> Iterator[IO[bytes]]:
+    """The log, open to be changed, and seen onto the disk before this returns. ``on_write()`` is
+    called before it is opened, and not for a file that may not be written, which is refused."""
+    try:
+        if path.exists() and not os.access(path, os.W_OK):
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+        if on_write is not None:
+            on_write()
+        with open(path, mode) as file:
+            yield file
+            file.flush()
+            os.fsync(file.fileno())
+    except OSError as wrong:
+        raise SearchError(f"{path.name} could not be written: {wrong.strerror}") from None
 
 
 def _condition_named(text: str, env: Mapping[str, Sequence[object]] | None = None) -> Condition:
@@ -1111,7 +1122,8 @@ def _outside(condition: Condition, on: Allowed, *, whole: bool = False) -> tuple
 
 def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Random,
                  run: Callable[[Sequence[LogEntry]], Iterable[SeenRun]],
-                 log: str | os.PathLike[str] | None = None, reserve: int = 0) -> Stage:
+                 log: str | os.PathLike[str] | None = None, reserve: int = 0,
+                 on_write: Callable[[], None] | None = None) -> Stage:
     """Run one search stage: ask ``strategy`` for proposals until its batch is empty or holds
     nothing new, or the runs left cannot pay for the next condition.
 
@@ -1121,6 +1133,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     ``run(entries)`` runs each entry's condition once on each of its cases and returns one
     ``SeenRun`` a run; what it raises passes through untouched, with the log already written.
     ``log`` is the file each proposal is added to before its run; with none, nothing is written.
+    ``on_write()`` is called before each change to it, and what it raises leaves the log as it is.
     ``reserve`` is how many runs the stage leaves unspent for shrinking.
 
     The strategy is asked with the runs it may still spend, the reserve already out, and shown a
@@ -1154,7 +1167,7 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
     if held_back is None:
         raise SearchError(f"reserve is {_shown(reserve)}, not a whole number of runs")
     path = None if log is None else Path(log)
-    before = () if path is None else _logged_before(path, seen.catalogue.env)
+    before = () if path is None else _logged_before(path, seen.catalogue.env, on_write)
     taken = 0  # how many of the entries logged before have been made again or taken as made
     did_not_run = {_line(entry) for entry in before if entry.state != "run"}
     # Break 0.3.7 and earlier ran a range that ends past max_call: one the log holds is taken.
@@ -1182,7 +1195,8 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
         """Add a batch to the stage, writing all of it but the first ``written`` entries, which
         the log already holds."""
         if path is not None and batch[written:]:
-            _append(path, batch[written:])
+            with _changing(path, "ab", on_write) as file:
+                file.write("".join(_line(entry) for entry in batch[written:]).encode())
         entries.extend(batch)
         proposals.extend(batch)
 
@@ -1330,20 +1344,20 @@ def search_stage(strategy: Strategy, *, name: str, seen: Seen, rng: random.Rando
                  out_of_runs=out_of_runs or short)
 
 
-def _logged_before(path: Path, env: Mapping[str, Sequence[object]]) -> tuple[LogEntry, ...]:
+def _logged_before(path: Path, env: Mapping[str, Sequence[object]],
+                   on_write: Callable[[], None] | None = None) -> tuple[LogEntry, ...]:
     """What a stage's log already holds. A last line with no line end is a write cut short: it
-    is taken off the file, and the stage writes that entry again if it makes it."""
+    is taken off the file, and the stage writes that entry again if it makes it. A log with no
+    such line is only read."""
     try:
-        with open(plain_file(path), "rb+") as file:
-            text = file.read()
-            if text and not text.endswith(b"\n"):
-                file.truncate(text.rfind(b"\n") + 1)
-                file.flush()
-                os.fsync(file.fileno())
+        text = plain_file(path).read_bytes()
     except FileNotFoundError:
         return ()
     except OSError as wrong:
         raise SearchError(f"{path.name} could not be read: {wrong.strerror}") from None
+    if text and not text.endswith(b"\n"):
+        with _changing(path, "rb+", on_write) as file:
+            file.truncate(text.rfind(b"\n") + 1)
     return read_log(path, env=env)
 
 

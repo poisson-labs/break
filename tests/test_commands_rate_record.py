@@ -97,7 +97,8 @@ def test_bd33_a_rates_rows_are_the_record_every_run_has(tmp_path: Path) -> None:
         assert sorted(held["failure"]["signals"]) == sorted(SIGNAL_FIELDS)
         assert all(sorted(change) == sorted(CHANGE_FIELDS) for change in held["condition"]["changes"])
         assert all(sorted(call) == sorted(CALL_FIELDS) for call in held["calls"])
-    assert sorted(path.name for path in p.hunt(RATE).iterdir()) == ["hunt.json", "rate.json", "store"]
+    assert sorted(path.name for path in p.hunt(RATE).iterdir()) == [
+        "commands.json", "hunt.json", "rate.json", "store"]
 
 
 def test_bd36_a_rates_row_finds_its_share_by_its_changes(tmp_path: Path) -> None:

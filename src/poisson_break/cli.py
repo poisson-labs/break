@@ -1033,10 +1033,12 @@ def _progress(label: str, total: int) -> tuple[look.Progress, Callable[[int, int
 def _hunt(call: _Call) -> int:
     from poisson_break.hunt import (
         HuntStopped,
+        begin_command,
         check_changes,
         check_control,
         check_counted,
         check_tool_names,
+        command,
         control,
         mix_in_force,
     )
@@ -1152,22 +1154,28 @@ def _hunt(call: _Call) -> int:
     shrink_rows: list[Any] = []
     arm = "control"  # the stage under way, and the arm its runs are stored in
     try:
-        bar, tell = _progress("control", plan.control_runs)
-        with bar:
-            summary = control(hunt, on_progress=tell)
-        check_counted(hunt, "control")
-        if summary.high_base_rate and summary.rate is not None:
-            look.note(f"the agent fails {look.fmt_rate(summary.rate)} of its control runs: a "
-                      "search can at best find failures about twice as fast as chance here, "
-                      "and those failures are the first thing to fix")
-        arm = "search"
-        # A hunt that has begun to shrink has ended its search, whatever the settings say now:
-        # the runs it is given since are for the shrinking.
-        over = kept is not None or "shrink" in hunt.stored()
-        seen = _search(hunt, settings, None if over else strategy, summary, plan, search_rows,
-                       ended=kept is not None)
-        arm = "shrink"
-        found, left_out = _candidates(hunt, settings, seen, summary, shrink_rows, kept=kept)
+        with command(hunt, "hunt"):
+            bar, tell = _progress("control", plan.control_runs)
+            with bar:
+                summary = control(hunt, on_progress=tell)
+            check_counted(hunt, "control")
+            if summary.high_base_rate and summary.rate is not None:
+                look.note(f"the agent fails {look.fmt_rate(summary.rate)} of its control runs: a "
+                          "search can at best find failures about twice as fast as chance here, "
+                          "and those failures are the first thing to fix")
+            arm = "search"
+            # A hunt that has begun to shrink has ended its search, whatever the settings say now:
+            # the runs it is given since are for the shrinking.
+            over = kept is not None or "shrink" in hunt.stored()
+            seen = _search(hunt, settings, None if over else strategy, summary, plan, search_rows,
+                           ended=kept is not None)
+            arm = "shrink"
+            found, left_out = _candidates(hunt, settings, seen, summary, shrink_rows, kept=kept)
+            if found and kept is None:
+                from poisson_break.confirm import write_candidates
+
+                begin_command(hunt)  # a hunt cut after its last run has these still to write
+                write_candidates(hunt, found)
     except HuntStopped as stop:
         raise _stopped(call, settings, hunt, stop, "hunt", resume) from None
     except KeyboardInterrupt:
@@ -1176,13 +1184,6 @@ def _hunt(call: _Call) -> int:
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=after) from None
 
-    if found and kept is None:
-        from poisson_break.confirm import write_candidates
-
-        try:
-            write_candidates(hunt, found)
-        except _refusals() as wrong:
-            raise look.Refused(_one_line(wrong), nexts=after) from None
     look.show(_hunt_result(call, settings, hunt, summary, seen, found, left_out, search_rows,
                            shrink_rows))
     return EXIT_DONE
@@ -1259,7 +1260,7 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     back, and each row the hunt holds is handed back rather than made again. The settings may
     have changed since the log was written, so a run it lists and the store lacks is made only
     where they still allow its condition, and where the runs they give the search pay for it."""
-    from poisson_break.hunt import check_counted, run_search
+    from poisson_break.hunt import begin_command, check_counted, run_search
     from poisson_break.search import (
         SearchError,
         Seen,
@@ -1284,32 +1285,39 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
                 catalogue=catalogue, set_aside=summary.set_aside,
                 cases_per_condition=settings.search.cases_per_condition)
     held = {(condition_name(row.condition), row.case): row for row in hunt.rows("search")}
+
+    def lacking(entries: Iterable[Any]) -> list[Any]:
+        """The entries with a run to make, each with the cases it lacks."""
+        to_make = []
+        left = budget - hunt.reserve - len(held)
+        for entry in entries:
+            cases = tuple(case for case in entry.cases
+                          if (condition_name(entry.condition), case) not in held)
+            if not cases or catalogue.refuses(entry.condition) is not None:
+                continue
+            left -= len(cases)
+            if left < 0:
+                break
+            to_make.append(dataclasses.replace(entry, cases=cases))
+        return to_make
+
     if strategy is None:
         try:
-            made = [(condition_name(entry.condition), case) for entry in read_log(
-                        hunt.proposals, env=catalogue.env)
-                    if entry.condition is not None for case in entry.cases]
+            logged = read_log(hunt.proposals, env=catalogue.env)
         except SearchError:
             if not ended:
                 raise
-            made = []
+            logged = ()
+        made = [(condition_name(entry.condition), case) for entry in logged
+                if entry.condition is not None for case in entry.cases]
+        if held.keys() <= set(made) and not lacking(logged):
+            run_search(hunt, [])  # it is whole, so this command can say how many rows it holds
         search_rows.extend(held[key] for key in dict.fromkeys((*made, *held)) if key in held)
         return dataclasses.replace(seen, runs=(*seen.runs, *shown(search_rows)))
     bar, tell = _progress("search", plan.search_runs)
 
     def run(entries: Sequence[Any]) -> tuple[Any, ...]:
-        to_make = []
-        left = budget - hunt.reserve - len(held)
-        for entry in entries:
-            text = condition_name(entry.condition)
-            lacking = tuple(case for case in entry.cases if (text, case) not in held)
-            if not lacking or catalogue.refuses(entry.condition) is not None:
-                continue
-            left -= len(lacking)
-            if left < 0:
-                break
-            to_make.append(dataclasses.replace(entry, cases=lacking))
-        for row in run_search(hunt, to_make):
+        for row in run_search(hunt, lacking(entries)):
             held[condition_name(row.condition), row.case] = row
         rows = [held[key] for entry in entries for case in entry.cases
                 if (key := (condition_name(entry.condition), case)) in held]
@@ -1320,7 +1328,8 @@ def _search(hunt: Any, settings: Settings, strategy: Any, summary: Any, plan: An
     with bar:
         stage = search_stage(strategy, name=settings.search.strategy, seen=seen,
                              rng=random.Random(settings.search.seed), run=run,
-                             log=hunt.proposals, reserve=hunt.reserve)
+                             log=hunt.proposals, reserve=hunt.reserve,
+                             on_write=lambda: begin_command(hunt))
     if stage.stopped is not None:
         raise stage.stopped
     check_counted(hunt, "search")
@@ -1816,7 +1825,7 @@ def _confirm(call: _Call) -> int:
         read_candidates,
         read_stages,
     )
-    from poisson_break.hunt import HuntStopped
+    from poisson_break.hunt import HuntStopped, close_command, unfinished
 
     args = call.args
     settings = _settings(call)
@@ -1857,6 +1866,16 @@ def _confirm(call: _Call) -> int:
     try:
         candidates = read_candidates(hunt)
     except ConfirmError as wrong:
+        try:
+            why = unfinished(hunt, "hunt")
+        except HuntStopped as stop:  # it would stop there again, so a new hunt is what goes on
+            raise look.Refused(_one_line(stop), nexts=(_ours(call.prog, "hunt"),)) from None
+        except _refusals() as unread:
+            raise look.Refused(_one_line(unread), nexts=(resume,)) from None
+        if why is not None:
+            raise look.Refused(f'the hunt "{hunt.name}" has not finished, so it has no candidates '
+                               f"yet: {why}",
+                               nexts=(_ours(call.prog, "hunt", "--hunt", hunt.name),)) from None
         raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "hunt"),)) from None
     summary = _control_summary(call, settings, hunt, "confirm")
     try:
@@ -1869,10 +1888,14 @@ def _confirm(call: _Call) -> int:
         try:
             answered = finished_stage(hunt)
         except HuntStopped as stop:
+            if not args.dry_run:
+                close_command(hunt.folder, "confirm", "stopped")
             raise _stopped(call, settings, hunt, stop, "confirm", resume) from None
         except _refusals() as wrong:
             raise look.Refused(_one_line(wrong), nexts=_after_refusal(wrong, resume)) from None
         if answered is not None:
+            if not args.dry_run:
+                close_command(hunt.folder, "confirm")
             _show_noted(_confirm_result(call, settings, hunt, answered, already=True))
             return EXIT_DONE
 
@@ -3022,6 +3045,7 @@ def _measure(call: _Call) -> int:
         HuntError,
         HuntStopped,
         cannot_go_on,
+        close_command,
         faults_from_outside,
         latest_rate,
         new_rate,
@@ -3064,6 +3088,8 @@ def _measure(call: _Call) -> int:
         # shown from what its folder holds: neither the agent nor the settings' mix is needed
         _tell_since(call, settings, rate, tell)
         tell_outside(rate.mix)
+        if not args.dry_run:
+            close_command(rate.folder, "rate")
         return _show_rate(call, settings, rate, tell, notes)
     target = _target(call, settings)
     try:

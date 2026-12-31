@@ -35,7 +35,7 @@ def written() -> dict[str, str]:
     """Every page, the changelog's part on the next release, and each docstring of the package."""
     said = {str(path.relative_to(REPO)): path.read_text(encoding="utf-8")
             for path in (REPO / "README.md", *sorted((REPO / "docs").rglob("*.md")), *sorted((REPO / "examples").rglob("*.md")))}
-    said["CHANGELOG.md"] = (REPO / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## ")[1]
+    said["CHANGELOG.md"] = (REPO / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## 0.3.12")[1].split("\n## ")[0]
     for path in sorted((REPO / "src" / "poisson_break").glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         said[path.name] = "\n\n".join(filter(None, (
