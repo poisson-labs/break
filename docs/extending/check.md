@@ -140,8 +140,11 @@ own = "my_app.checks:made_up_answer"
 is a hunt and a confirm stage on a check like this one:
 
 ```sh
+mkdir own-check
+cd own-check
 poisson-break init --example own-check
 poisson-break hunt --yes
 poisson-break confirm --yes
 poisson-break findings 1
+cd ..
 ```
