@@ -38,6 +38,10 @@
 - **`recheck`'s `next:` line is for a finding that changed, where one did.** After a fix that made two of four
   findings fail less, it could show the report of one that had not moved. It is now one that fails more, else
   one that fails less, and only where none changed one that still fails or is too small to tell.
+- **A command stopped by `hours` or `dollars` says which setting to raise and what it is now.** `hunt`,
+  `confirm`, `recheck` and `rate` named the limit alone and printed the command to go on with, which stopped
+  there again. The line now says `so raise hours under [limits] in break.toml, now 2`, as `recheck --fixed`
+  does, and the command has `--yes` where you gave it, so a job in CI can run it as it stands.
 
 ## 0.3.12 (2026-12-30)
 

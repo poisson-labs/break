@@ -746,7 +746,9 @@ at the dearest run the hunt has stored, and a stage stops before a run that coul
 the first run of a hunt always runs. `hours` is the stored runs' seconds, summed, so opening a hunt again does not start the
 clock again. A stage that stops short raises `HuntStopped`, which says why (`runs`, `dollars`,
 `no token count`, `hours`, `not counted`, `refused` or `tools`), in which arm, and how many rows
-the arm keeps.
+the arm keeps. At `dollars` and `hours` its line names the setting to raise and what it is now, since the
+same command would stop there again; `hunt`, `confirm`, `recheck` and `rate` print the command that then
+goes on, with `--yes` where you gave it.
 It also stops when more than a tenth of an arm's runs could not be counted, judged after every
 run once ten are stored, and when the agent calls a tool `[tools]` does not class: that run is
 not stored, so that it is made once the tool has a line. The tenth is judged over the runs

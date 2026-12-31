@@ -781,7 +781,8 @@ def _stopped(call: _Call, settings: Settings, hunt: Any, stop: Any, verb: str,
     tools = _unclassed(stop)
     if tools:
         nexts.append(_classing_line(call, settings, hunt.cases, tools))
-    nexts.append(_ours(call.prog, "hunt") if getattr(stop, "final", False) else resume)
+    nexts.append(_ours(call.prog, "hunt") if getattr(stop, "final", False)
+                 else _raised(call, stop, resume))
     data: dict[str, Any] = {"hunt": hunt.name, "reason": str(getattr(stop, "reason", "")),
                             "arm": str(getattr(stop, "arm", "")),
                             "kept": int(getattr(stop, "kept", 0)), "unclassed": tools}
@@ -792,6 +793,13 @@ def _stopped(call: _Call, settings: Settings, hunt: Any, stop: Any, verb: str,
     return look.Stopped(look.Result("stopped", _one_line(stop), detail=detail,
                                     nexts=tuple(nexts), schema=_schema(verb), data=data),
                         code=EXIT_STOPPED)
+
+
+def _raised(call: _Call, stop: Any, resume: str) -> str:
+    """The command that goes on once the limit a stop names is raised, with ``--yes`` where it was
+    given: nothing else of it changes."""
+    limit = getattr(stop, "reason", "") in ("hours", "dollars")
+    return f"{resume} --yes" if limit and call.args.yes else resume
 
 
 def _interrupted(call: _Call, hunt: Any, verb: str, resume: str, *, kept: int,
@@ -3115,6 +3123,7 @@ def _measure(call: _Call) -> int:
         raise look.Refused(_one_line(wrong), nexts=(doctor,)) from None
     tell_outside(rate.mix)
 
+    go_on = _ours(call.prog, "rate", "--hunt", rate.name)
     left = rate.draws - rate.made
     if left or args.dry_run:
         if not _start(call, _rate_plan(settings, rate, hunt, left)):
@@ -3130,6 +3139,7 @@ def _measure(call: _Call) -> int:
         return _show_rate(call, settings, rate, tell, notes)
     except HuntStopped as stop:
         tools = _unclassed(stop)
+        go_on = _raised(call, stop, go_on)
         stopped = (_one_line(stop), EXIT_STOPPED,
                    (_classing_line(call, settings, hunt.cases, tools),) if tools else ())
     except KeyboardInterrupt:
@@ -3144,7 +3154,7 @@ def _measure(call: _Call) -> int:
     rate = read_rate(settings, hunt.name)
     earlier = _tell_earlier(settings, rate, tell)
     raise look.Stopped(look.Result(
-        "stopped", sentence, nexts=(*first, _ours(call.prog, "rate", "--hunt", rate.name)),
+        "stopped", sentence, nexts=(*first, go_on),
         schema=_schema("rate"), data=_rate_data(settings, rate, earlier, notes)), code=code)
 
 

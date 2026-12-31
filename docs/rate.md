@@ -98,7 +98,8 @@ Here every failure came with a change, and with nothing wrong the desk never fai
 
 ## Stop, finish, ask again
 
-Ctrl-C, a cap or a closed terminal loses no finished run. A rate that stopped gives no number yet.
+Ctrl-C, a cap or a closed terminal loses no finished run. A rate that stopped gives no number yet. At a
+cap its line names the setting to raise first, `hours` or `dollars` under `[limits]`, and what it is now.
 The same command goes on with the runs that are missing and ends with the result it would have had:
 
 ```sh

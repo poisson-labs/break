@@ -1897,6 +1897,11 @@ def _cap_text(settings: Settings) -> str:
     return f"${cap:.2f}" if round(cap, 2) == cap else f"${cap:g}"
 
 
+def _hours_text(settings: Settings) -> str:
+    """The hours the runs may take, as a line writes them."""
+    return f"{settings.limits.hours:g} hour{'' if settings.limits.hours == 1 else 's'}"
+
+
 def _has_prices(settings: Settings) -> bool:
     return settings.limits.input_per_million is not None
 
@@ -2449,16 +2454,16 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
         why = (f"the hunt has used its {_plural(settings.search.runs, 'run')} "
                "(search.runs)")
     elif reason == "dollars":
-        why = (f"the next run could pass the cap of ${settings.limits.dollars:g} "
-               "(limits.dollars)")
+        why = (f"the next run could pass the cap of {_cap_text(settings)}, "
+               f"{_to_raise(hunt, reason)}")
     elif reason == _NO_TOKENS:
         return HuntStopped(
             f"{silent}, so the cap of {_cap_text(settings)} cannot be held: hand back "
             "tokens_in and tokens_out, or take the prices and the cap out of [limits], and go "
             f"on with this one ({held})", reason=reason, arm=run_id, kept=kept)
     elif reason == "hours":
-        why = (f"the hunt's runs have taken the {settings.limits.hours:g} hours it may "
-               "(limits.hours)")
+        why = (f"the hunt's runs have taken the {_hours_text(settings)} it may, "
+               f"{_to_raise(hunt, reason)}")
     elif reason == _NOT_COUNTED and judged == kept:
         why = f"{count} of the {_plural(kept, 'run')} of {run_id} could not be counted{last}"
         held = "it is kept" if kept == 1 else "they are kept"
@@ -2473,6 +2478,12 @@ def _stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int | None 
                "did not list")
     return HuntStopped(f"{why}: {held}", reason=reason, arm=run_id, kept=kept, count=count,
                        cause=cause, tools=tools, final=final)
+
+
+def _to_raise(hunt: Hunt, limit: str) -> str:
+    """The setting to raise at a limit, and what it is now: the same command would meet it again."""
+    now = getattr(hunt.settings.limits, limit)
+    return f"so raise {limit} under [limits] in break.toml, now {now:g}"
 
 
 def _the_last(hunt: Hunt, run_id: str, cases: Collection[str] | None = None) -> str:
@@ -2492,12 +2503,12 @@ def _rate_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *,
                cause: BaseException | None) -> HuntStopped:
     """A rate's stop, in the words its result is printed with: how far it came and why, and never
     how many of its runs failed."""
-    limits = hunt.settings.limits
     if reason == "dollars":
-        why = f"the next run could pass its cap of {_cap_text(hunt.settings)}, limits.dollars"
+        why = (f"the next run could pass its cap of {_cap_text(hunt.settings)}, "
+               f"{_to_raise(hunt, reason)}")
     elif reason == "hours":
-        hours = f"{limits.hours:g} hour{'' if limits.hours == 1 else 's'}"
-        why = f"its runs have taken the {hours} they may, limits.hours"
+        why = (f"its runs have taken the {_hours_text(hunt.settings)} they may, "
+               f"{_to_raise(hunt, reason)}")
     elif reason == _NO_TOKENS:
         why = (f"the agent gives no token count, so its cap of {_cap_text(hunt.settings)} cannot "
                "be held: hand back tokens_in and tokens_out, or take the prices and the cap out "
@@ -2513,14 +2524,12 @@ def _fixed_stop(hunt: Hunt, reason: str, run_id: str, kept: int, *, count: int |
     """A stop of runs that hold findings to being fixed: why alone, since they are never gone on
     with. A set of runs is named by its condition. At a limit the setting to raise is named, for the
     same runs made again would meet it again."""
-    limits = hunt.settings.limits
     if reason == "dollars":
-        why = (f"the next run could pass the cap of {_cap_text(hunt.settings)}, so raise dollars "
-               f"under [limits] in break.toml, now {limits.dollars:g}")
+        why = (f"the next run could pass the cap of {_cap_text(hunt.settings)}, "
+               f"{_to_raise(hunt, reason)}")
     elif reason == "hours":
-        hours = f"{limits.hours:g} hour{'' if limits.hours == 1 else 's'}"
-        why = (f"the runs have taken the {hours} they may, so raise hours under [limits] in "
-               f"break.toml, now {limits.hours:g}")
+        why = (f"the runs have taken the {_hours_text(hunt.settings)} they may, "
+               f"{_to_raise(hunt, reason)}")
     elif reason == _NO_TOKENS:
         why = (f"{silent}, so the cap of {_cap_text(hunt.settings)} cannot be held (hand back "
                "tokens_in and tokens_out, or take the prices and the cap out of [limits])")
