@@ -75,8 +75,9 @@ finding fails more than it did, by the settings as they are. So it passes such a
 not listed, and with the word listed it still passes where the reference runs failed as often.
 
 The `next:` line is the `poisson-trace fix-check` command for one finding's whole report: one that
-fails more, else one that still fails, else one too small to tell. Both runs have the finding's number in
-their names, `reference-2` and `recheck-1-2` for finding 2, so for another finding put its number there.
+fails more, else one that fails less, else, where none changed, one that still fails or is too small to
+tell. Both runs have the finding's number in their names, `reference-2` and `recheck-1-2` for finding 2,
+so for another finding put its number there.
 Run it from the same folder: the path after `--store` starts there. When the hunts are kept outside that
 folder the line gives the store's full path. `--json` always does, and has the command of every finding
 under `next`.

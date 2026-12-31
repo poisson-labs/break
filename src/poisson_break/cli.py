@@ -2410,13 +2410,14 @@ def _recheck_counted_ok(settings: Settings, ended: Sequence[tuple[int, int]], ru
 
 
 def _matters_most(done: Sequence[Any]) -> Any:
-    """The finding whose report comes first: one that fails more, else one that still fails, else
+    """The finding whose report comes first: one that fails more, else one that fails less, so
+    that the command is for a finding that changed where one did; else one that still fails, else
     one too small to tell, else any; of those alike, the one whose share rose most, then the
     first."""
     def place(one: Any) -> tuple[int, float, int]:
-        worst = (0 if one.phrase == "fails more" else 1 if _still_fails(one)
-                 else 2 if one.phrase == "too small to tell" else 3)
-        return worst, one.rate_before - one.rate_now, one.finding
+        first = (0 if one.phrase == "fails more" else 1 if one.phrase == "fails less"
+                 else 2 if _still_fails(one) else 3 if one.phrase == "too small to tell" else 4)
+        return first, one.rate_before - one.rate_now, one.finding
 
     return min(done, key=place)
 

@@ -35,6 +35,9 @@
   rechecked and counted like any other. In `break.toml` it is written in quotes: `"orders/lookup" = "read"`. A
   colon and a space are still refused. A finding file with a slash in its tool's name cannot be read by Break
   0.3.12 or older, so upgrade every machine that runs `recheck` before you commit one.
+- **`recheck`'s `next:` line is for a finding that changed, where one did.** After a fix that made two of four
+  findings fail less, it could show the report of one that had not moved. It is now one that fails more, else
+  one that fails less, and only where none changed one that still fails or is too small to tell.
 
 ## 0.3.12 (2026-12-30)
 
