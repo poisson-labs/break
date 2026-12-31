@@ -28,6 +28,8 @@
 - **`base_probability` refuses a tool that was off in a table as one that was off in a word.** For
   `{ class = "off", repeatable = true }` it answered `not_in_mix`, as if the hunt had changed that tool. Hunts
   you have are read right too.
+- **`findings` shows a hunt whatever `control_repeats` is now.** Lowered since the hunt, it had `findings` refused
+  with exit 1 and a word about starting a new hunt. It exits 0 and shows the control as it was made.
 
 ## 0.3.12 (2026-12-30)
 

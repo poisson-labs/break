@@ -208,6 +208,7 @@ __all__ = [
     "not_counted",
     "tools_called",
     "control_measured",
+    "control_repeats_made",
     "check_condition",
     "check_cases",
     "first_seed",
@@ -3227,6 +3228,15 @@ def control(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = None
     if unlisted:
         raise _stop(hunt, "tools", run_id, len(kept), tools=unlisted)
     return summary
+
+
+def control_repeats_made(settings: Settings, name: str) -> int | None:
+    """How many times each case the control of the hunt ``name`` was made for, whatever the settings
+    ask for now; ``None`` for a hunt with no control yet, and where its file does not say. A hunt
+    that is not there is a ``HuntError``. Nothing is run and nothing is written."""
+    made = _there(settings, name)[1]["arms"].get(f"{name}-control")
+    repeats = made.get("repeats") if isinstance(made, dict) else None
+    return repeats if type(repeats) is int and repeats > 0 else None
 
 
 def control_measured(hunt: Hunt) -> ControlSummary | None:

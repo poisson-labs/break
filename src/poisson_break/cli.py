@@ -2134,10 +2134,17 @@ def _finding_numbers(hunt_folder: Path) -> list[int]:
 
 def _findings(call: _Call) -> int:
     from poisson_break.confirm import read_finding, read_findings
+    from poisson_break.hunt import HuntError, control_repeats_made
 
     args = call.args
     settings = _settings(call)
-    hunt = _open(call, settings, name=_which(call, settings), existing=True)
+    name = _which(call, settings)
+    with contextlib.suppress(HuntError):  # opening it says what is wrong
+        # nothing runs here, so its control is read as it was made
+        settings = dataclasses.replace(settings, search=dataclasses.replace(
+            settings.search, control_repeats=control_repeats_made(settings, name)
+            or settings.search.control_repeats))
+    hunt = _open(call, settings, name=name, existing=True)
     if args.number is None:
         try:
             found = read_findings(hunt)
