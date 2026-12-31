@@ -3567,7 +3567,8 @@ class _Dialogue:
                 places = self.places(entry.partition(":")[0], found)
         for tool in found:
             at = f', at = "{places[tool]}"' if tool in places else ""
-            key = f'"{tool}"' if "." in tool else tool  # a bare dot parts two keys in TOML
+            # a bare dot parts two keys in TOML, and a bare slash is no part of one
+            key = f'"{tool}"' if "." in tool or "/" in tool else tool
             if not self.ask_yes_no(f"Does calling {tool} change anything, even in a test "
                                    "environment?", False):
                 self.put("--tool", f'{key} = {{ class = "read"{at} }}' if at

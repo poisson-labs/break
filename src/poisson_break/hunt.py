@@ -1225,8 +1225,8 @@ def check_tool_names(settings: Settings, *, kind: str | None = None) -> None:
              else f"the {kind} way in")
     raise HuntError(
         f"Break can put no fault on {tools} {shown}: a tool's name is ASCII letters, digits, "
-        f'"_", "." and "-", and does not start with "." or "-": give {each} another name in '
-        f"[tools] in break.toml and in {where}; the name your model sees can stay")
+        f'"_", ".", "-" and "/", and does not start with ".", "-" or "/": give {each} another '
+        f"name in [tools] in break.toml and in {where}; the name your model sees can stay")
 
 
 def _varied(settings: Settings) -> Iterator[Change]:

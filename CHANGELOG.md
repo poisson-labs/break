@@ -30,6 +30,11 @@
 - **Each note of `recheck --fixed` is one line in its `--json` too.** Where a finding's condition held a line
   break, as a prompt of several lines under `[vary.env]` does, a note that named it was two lines in `notes` and
   one on the screen. The condition itself is kept as it is.
+- **A tool may have a slash in its name**, as `orders/lookup`, which some MCP servers use. Until now `init`,
+  `doctor`, `hunt` and `rate` refused it and asked for another name; now it is hunted, confirmed, replayed,
+  rechecked and counted like any other. In `break.toml` it is written in quotes: `"orders/lookup" = "read"`. A
+  colon and a space are still refused. A finding file with a slash in its tool's name cannot be read by Break
+  0.3.12 or older, so upgrade every machine that runs `recheck` before you commit one.
 
 ## 0.3.12 (2026-12-30)
 
