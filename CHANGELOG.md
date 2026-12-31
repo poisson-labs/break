@@ -37,6 +37,9 @@
   of a whole new stage, in `--json` too, at more than twice the runs it then made.
 - **`--except` with a number of thousands of digits is refused as any other wrong value.** It ended in "an
   unexpected failure" with exit 3, and exits 1 now.
+- **A renamed tool with a `wrap` line is told the way that keeps its findings.** With the old name and an `at` in
+  `[tools]`, Break said to use the new name there, which leaves the findings on a tool with no line. It says to
+  keep the old name in the `wrap` line and to remove the `at`.
 
 ## 0.3.12 (2026-12-30)
 
