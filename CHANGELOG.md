@@ -35,6 +35,8 @@
   that the finding could not be checked and exits 4.
 - **`confirm` that was cut before its reference runs says how many are left.** Its plan and its estimate were those
   of a whole new stage, in `--json` too, at more than twice the runs it then made.
+- **`--except` with a number of thousands of digits is refused as any other wrong value.** It ended in "an
+  unexpected failure" with exit 3, and exits 1 now.
 
 ## 0.3.12 (2026-12-30)
 

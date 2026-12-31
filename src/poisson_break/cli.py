@@ -2625,10 +2625,12 @@ def _excepted(given: str | None) -> list[int]:
     if given is None:
         return []
     words = [word.strip() for word in given.split(",")]
-    if not all(word.isascii() and word.isdigit() and int(word) >= 1 for word in words):
-        raise look.Refused("--except takes the numbers of findings with commas between, as in "
-                           "--except 2,5")
-    return sorted({int(word) for word in words})
+    with contextlib.suppress(ValueError):  # as int raises for a number too long to read
+        numbers = sorted({int(word) for word in words})
+        if all(word.isascii() and word.isdigit() for word in words) and numbers[0] >= 1:
+            return numbers
+    raise look.Refused("--except takes the numbers of findings with commas between, as in "
+                       "--except 2,5")
 
 
 def _open_held(call: _Call, settings: Settings, name: str) -> Any:
