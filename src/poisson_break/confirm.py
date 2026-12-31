@@ -121,6 +121,7 @@ __all__ = [
     "Design",
     "confirm",
     "finished_stage",
+    "references_left",
     "Confirmation",
     "read_stages",
     "Stage",
@@ -1447,6 +1448,24 @@ def finished_stage(hunt: Hunt) -> Confirmation | None:
     return Confirmation(stage=stage.number,
                         design=_counts(hunt.settings, stage, control(hunt).dollars_per_run),
                         tested=tested, findings=tuple(by_arm[arm] for arm in confirmed))
+
+
+def references_left(hunt: Hunt) -> int:
+    """How many runs ``confirm`` has left to make once the arms of its latest stage hold every run:
+    what is missing of the reference arm of every finding written, and a whole arm for each
+    candidate the stage confirms with no finding file yet. 0 for a hunt with no stage. Runs nothing
+    and writes nothing. Trace is asked, and it is refused and stopped, as ``finished_stage`` is."""
+    hunt = _of(hunt)
+    stages = _read_stages(hunt)
+    if not stages:
+        return 0
+    stage, stored, written = stages[-1], _Stored(hunt), _written(hunt)
+    check_trace(hunt)
+    arms = {finding.arm for finding in written}
+    new = [one for one in _answer(hunt, stage, stored)
+           if one.verdict == "confirmed" and one.arm not in arms]
+    return len(new) * stage.cells + sum(
+        max(len(one.cases) * one.repeats - stored.count(one.reference), 0) for one in written)
 
 
 # ---------------------------------------------------------------------------

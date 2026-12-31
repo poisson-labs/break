@@ -33,6 +33,8 @@
 - **A finding's file whose `cases` or `flagged` is no list is refused, and the key is named.** `cases = "c1"` was
   read as the cases `c` and `1`. Each command that reads the finding exits 1 for it, and `recheck --fixed` says
   that the finding could not be checked and exits 4.
+- **`confirm` that was cut before its reference runs says how many are left.** Its plan and its estimate were those
+  of a whole new stage, in `--json` too, at more than twice the runs it then made.
 
 ## 0.3.12 (2026-12-30)
 
