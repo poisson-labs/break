@@ -27,6 +27,9 @@
   tool's error did not catch that one, and the run read as `failed (crashed)` with nothing changed. The run now
   ends as your agent ends it, so such a run moves from failed to what the agent did. Ctrl-C while the text is
   read is still Ctrl-C.
+- **Each note of `recheck --fixed` is one line in its `--json` too.** Where a finding's condition held a line
+  break, as a prompt of several lines under `[vary.env]` does, a note that named it was two lines in `notes` and
+  one on the screen. The condition itself is kept as it is.
 
 ## 0.3.12 (2026-12-30)
 
