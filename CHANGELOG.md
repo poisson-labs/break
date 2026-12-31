@@ -25,6 +25,9 @@
   `confirm` had not made, the next `recheck` could show the finished one again, with the runs of the agent you
   have since replaced, or `recheck --old` was refused each time as one that "stopped short", with exit 1. The
   next `recheck` is a new one now and takes every finding. One that was cut is still finished first.
+- **`base_probability` refuses a tool that was off in a table as one that was off in a word.** For
+  `{ class = "off", repeatable = true }` it answered `not_in_mix`, as if the hunt had changed that tool. Hunts
+  you have are read right too.
 
 ## 0.3.12 (2026-12-30)
 
