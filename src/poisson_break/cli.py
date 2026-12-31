@@ -1815,10 +1815,11 @@ def _stage_left(stage: Any) -> int:
 
 
 def _control_summary(call: _Call, settings: Settings, hunt: Any, verb: str) -> Any:
-    """What the control measured, asked of the runs module on a control that is finished, so
-    nothing runs; a control with runs missing is a refusal naming the hunt to finish, and one
-    made with another number of repeats than the settings ask for now is one naming both."""
-    from poisson_break.hunt import HuntStopped, check_control, control
+    """What the control measured, read by the runs module from a control that is finished, so
+    nothing runs and nothing is written; a control with runs missing is a refusal naming the hunt
+    to finish, and one made with another number of repeats than the settings ask for now is one
+    naming both."""
+    from poisson_break.hunt import HuntStopped, check_control, read_control
 
     check_control(hunt)
     if not _control_complete(hunt):
@@ -1826,7 +1827,7 @@ def _control_summary(call: _Call, settings: Settings, hunt: Any, verb: str) -> A
                            "confirmed against what the control measured",
                            nexts=(_ours(call.prog, "hunt", "--hunt", hunt.name),))
     try:
-        return control(hunt)
+        return read_control(hunt)
     except HuntStopped as stop:
         raise _stopped(call, settings, hunt, stop, verb,
                        _ours(call.prog, verb, "--hunt", hunt.name)) from None

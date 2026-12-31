@@ -817,6 +817,7 @@ these. Each refusal is a `HuntError` of one line:
 | `check_loads(settings, capabilities)` | nothing, or the refusal of a check of your own or a stand-in that a run could not use |
 | `check_changes(settings, capabilities)` | nothing, or the refusal of settings that let a hunt change nothing |
 | `check_control(h)` | nothing, or `NotAsMade` where the control was made with other repeats than the settings ask for now |
+| `read_control(h)` | what `control(h)` says of a control that is finished, for a plan: it runs nothing and writes nothing |
 | `check_counted(h, arm)` | nothing, or `HuntStopped` where the arm holds runs and none of them was counted |
 | `refuse_a_rate(settings, name)` | nothing, or `HoldsARate`, whose `name` is the rate's, where that folder holds a rate |
 | `control_cost(settings)` | what one control run of the target cost in the hunt made last, as the hunt's name and dollars, or `None` |

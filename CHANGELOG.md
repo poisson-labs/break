@@ -65,6 +65,10 @@
   no run failed. Fix a finding, `recheck` it, then `rate --again`. Under `--json` the command is in `next`, a
   key that a measured rate did not have. Where no run failed and the last hunt has no finding there is no such
   line, as before.
+- **A plan and a no write nothing, also after a hunt that was killed.** A dry run of a hunt that was killed
+  right after its control's last run marked that control complete in the hunt's store, and so did a no at the
+  question, and `findings`. They now only read it. The hunt that goes on marks it. From Python, `read_control(h)`
+  gives what a finished control measured and writes nothing.
 
 ## 0.3.12 (2026-12-30)
 

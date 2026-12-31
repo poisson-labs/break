@@ -208,6 +208,7 @@ __all__ = [
     "not_counted",
     "tools_called",
     "control_measured",
+    "read_control",
     "check_condition",
     "check_cases",
     "first_seed",
@@ -3218,10 +3219,22 @@ def control(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = None
     ids = [str(case.get("id")) for case in hunt.cases]
     run_arm(hunt, "control", ids, Condition(changes=()),
             repeats=hunt.settings.search.control_repeats, on_progress=on_progress)
+    return read_control(hunt)
+
+
+def read_control(hunt: Hunt) -> ControlSummary:
+    """What a finished control measured, read from the store: what ``control`` says of it, and
+    refuses of it, with nothing run and nothing written, for a plan and for whatever only reads.
+    A control with runs missing is a ``HuntError``."""
+    hunt = _of(hunt)
+    check_control(hunt)
+    ids = [str(case.get("id")) for case in hunt.cases]
     run_id = f"{hunt.name}-control"
     with _store(f'the store of the hunt "{hunt.name}" could not be read'):
         store = Store(hunt.store)
     kept = _rows_of(hunt, store, run_id)
+    if len(kept) < len(ids) * hunt.settings.search.control_repeats:
+        raise HuntError(f'the control of the hunt "{hunt.name}" has runs missing')
     summary = _summary(hunt, ids, kept)
     unlisted = [tool for tool in dict.fromkeys(
         tool for ident in ids for tool in summary.calls[ident]) if tool not in hunt._listed]
