@@ -19,6 +19,15 @@
   to finishing the one you have. Where its control has made all its runs and none was counted, a new hunt is still
   what goes on.
 
+### What the commands do
+
+- **An agent gets the error its own tool raised, also when Break cannot read that error's text.** A tool of
+  yours can raise an error whose text raises or exits when it is asked for. Break keeps the text with the call,
+  and what came of reading it went to your agent in place of the tool's own error. An agent that catches its
+  tool's error did not catch that one, and the run read as `failed (crashed)` with nothing changed. The run now
+  ends as your agent ends it, so such a run moves from failed to what the agent did. Ctrl-C while the text is
+  read is still Ctrl-C.
+
 ## 0.3.12 (2026-12-30)
 
 Break says in how many runs each fault reached your agent, so a result that rests on runs where nothing
