@@ -1567,6 +1567,14 @@ def _not_failures(count: int, among: str = "") -> str:
     return f', with {runs} that ended "failed" not counted as failures'
 
 
+def _aside(summary: Any) -> str:
+    """How a first line ends where the control set cases aside; empty where it set none."""
+    count = len(summary.set_aside)
+    return "" if not count else (
+        f", and {look.fmt_count(count)} of {_n(len(summary.per_case), 'case')} "
+        f"{'was' if count == 1 else 'were'} set aside for failing every run with nothing changed")
+
+
 def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen: Any,
                  found: Sequence[Condition], left_out: Sequence[Condition],
                  search_rows: Sequence[Any], shrink_rows: Sequence[Any]) -> look.Result:
@@ -1667,6 +1675,7 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     sentence = f"no condition failed more than the control in {_n(spent.runs_spent, 'run')}{money}"
     if ended_failed := dict(counted_ok).get("failed"):
         sentence += _not_failures(ended_failed)
+    sentence += _aside(summary)
     nexts: tuple[str, ...] = ()
     if summary.set_aside and not search_rows and not cover.singles_untried:
         # not a search that found nothing: the cases it could have run on failed without a change
@@ -2090,6 +2099,13 @@ def _confirm_result(call: _Call, settings: Settings, hunt: Any, done: Any, *,
     fail = "fails" if len(done.findings) == 1 else "fail"
     sentence = (f"{look.fmt_count(len(done.findings))} of {_n(len(done.tested), 'candidate')} "
                 f"{fail} more than the control{shown}")
+    if control_rate == 1.0 and all(one.control_rate in (None, 1.0) for one in done.tested):
+        # no candidate can fail more than that, so the runs say nothing of any of them
+        control = hunt.rows(done.design.arms[0][0])
+        failed = sum(row.outcome == "failed" for row in control)
+        sentence = (f"the agent failed {look.fmt_count(failed)} of {_n(len(control), 'run')} with "
+                    "nothing changed, so there was nothing to compare")
+        nexts = (_ours(call.prog, "doctor", "--run"),)
     if named:
         sentence += _not_failures(ended_failed, _n(len(ran), "run"))
     if already:
@@ -2164,12 +2180,13 @@ def _findings(call: _Call) -> int:
 
 def _control_failures(
         call: _Call, settings: Settings, hunt: Any
-) -> tuple[list[look.Row | look.Line | look.Table], list[dict[str, Any]] | None]:
+) -> tuple[list[look.Row | look.Line | look.Table], list[dict[str, Any]] | None, Any]:
     """Each case that failed in the control, with its failed runs of its runs and its kinds,
-    the cases set aside marked so, under a ``control`` heading; nothing when the control is
-    not finished, since asking for it would run it, and ``None`` for the document then."""
+    the cases set aside marked so, under a ``control`` heading, and the control's summary;
+    nothing when the control is not finished, since asking for it would run it, and ``None`` for
+    the document and the summary then."""
     if not _control_complete(hunt):
-        return [], None
+        return [], None, None
     summary = _control_summary(call, settings, hunt, "findings")
     by_case: dict[str, list[Any]] = {}
     for row in summary.rows:
@@ -2189,7 +2206,7 @@ def _control_failures(
                        "set_aside": aside})
     if lines:
         lines.insert(0, look.Line("control"))
-    return lines, listed
+    return lines, listed, summary
 
 
 def _listing(call: _Call, settings: Settings, hunt: Any, found: Sequence[Any]) -> look.Result:
@@ -2199,16 +2216,21 @@ def _listing(call: _Call, settings: Settings, hunt: Any, found: Sequence[Any]) -
     detail: list[look.Row | look.Line | look.Table] = []
     if rows:
         detail.append(look.Table(("", "condition", "rate", "difference"), rows))
-    control_lines, control_data = _control_failures(call, settings, hunt)
+    control_lines, control_data, summary = _control_failures(call, settings, hunt)
     detail += control_lines
     nexts = (_ours(call.prog, "findings", str(found[0].number)),) if found else ()
+    sentence = f"{_n(len(found), 'finding')} in {hunt.name}"
+    if not found and summary is not None:
+        sentence += _aside(summary)
+        if len(summary.set_aside) == len(summary.per_case):  # the agent fails whatever is changed
+            nexts = (_ours(call.prog, "doctor", "--run"),)
     data = {"hunt": hunt.name,
             "findings": [{"number": finding.number, "condition": finding.condition,
                           "rate": finding.rate, "difference": finding.difference}
                          for finding in found],
             "control": control_data}
-    return look.Result("ok", f"{_n(len(found), 'finding')} in {hunt.name}",
-                       detail=tuple(detail), nexts=nexts, schema=_schema("findings"), data=data)
+    return look.Result("ok", sentence, detail=tuple(detail), nexts=nexts,
+                       schema=_schema("findings"), data=data)
 
 
 def _counts_text(counts: Mapping[str, int]) -> str:
@@ -3027,6 +3049,8 @@ def _doctor(call: _Call) -> int:
         detail += [look.Row("run", said), *error]
         data["run"] = made
         if row.outcome == "ok" and row.reported == "failed":
+            sentence += (f', and its first case, {row.case}, ended "failed" with nothing changed, '
+                         "which is counted as no failure")
             named = ((row.reported, 1),)
             detail.append(_counted_ok(settings, named, 1, then="then hunt"))
             detail.append(look.Row(

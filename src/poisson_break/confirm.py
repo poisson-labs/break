@@ -251,7 +251,8 @@ class Tested:
     arm over the cases Trace compared; ``difference``, ``lo`` and ``hi`` Trace's difference and
     its interval; ``p`` Trace's p-value and ``adjusted_p`` Prove's adjustment of it across the
     stage's candidates. ``repeats_needed`` and ``inputs_needed`` are Trace's counts of what
-    would decide, there when the verdict is ``too small to tell``. ``left_out`` is Trace's count
+    would decide, there when the verdict is ``too small to tell`` and the control did not fail
+    every run. ``left_out`` is Trace's count
     of the cases it left out, by why; ``flagged`` the cases Trace flagged as changed on their
     own; ``no_outcome`` the cases with no run that has an outcome in one of the two arms, read
     from the stored rows. A candidate with ``nothing to compare`` has no numbers. ``landing`` is
@@ -1214,10 +1215,12 @@ def _judge(hunt: Hunt, stage: _Stage, stored: _Stored) -> tuple[Tested, ...]:
             verdict, note = "not confirmed", "not after the correction"
         else:
             verdict = "not confirmed"
-        guidance = doc["guidance"] or {}
+        control_rate = _rate(doc, "old")
+        # none can fail more than a control that failed every run, so no count would decide
+        guidance = doc["guidance"] or {} if control_rate < 1 else {}
         tested.append(Tested(
             number=number, condition=name, arm=run_id, verdict=verdict, note=note,
-            rate=_rate(doc, "new"), control_rate=_rate(doc, "old"),
+            rate=_rate(doc, "new"), control_rate=control_rate,
             difference=float(doc["difference"]["points"]),
             lo=_optional(doc["difference"]["lo"]), hi=_optional(doc["difference"]["hi"]),
             p=float(doc["test"]["p"]), adjusted_p=after,

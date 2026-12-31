@@ -277,7 +277,7 @@ runs ended so before it gives its number. A stopped rate, which gives no number,
 
 `confirm` has them for `failed` alone, over the runs of the stage's control and its candidates, and
 says it in its first line. `doctor --run` and `replay` have them where their one run ended as `failed`,
-and the first line of `replay` says it after `did not fail`; `doctor --run` adds that `recheck --fixed` counts it as a failure. `recheck` has them for `failed` alone, over
+and the first line of each says it, that of `replay` after `did not fail`; `doctor --run` adds that `recheck --fixed` counts it as a failure. `recheck` has them for `failed` alone, over
 the runs it made on the agent as it is now, those of a finding with nothing to compare among them, and
 its first line says how many of those ended so.
 Reference runs, and runs of the agent `--old` names, are not among them. A reference run keeps the
@@ -594,7 +594,8 @@ on from there once `runs` is raised. `hunt` refuses a plan that does not fit bef
 goes on with the `candidates` × 2 × `cases_per_condition` it was planned on; when its search ran
 nothing for want of runs it ends `stopped`, for `runs`, and never `nothing found`.
 
-A case that fails every run with nothing changed is set aside, since no change can make it fail more.
+A case that fails every run with nothing changed is set aside, since no change can make it fail more. The
+first line of a hunt that found nothing, and of `findings` where there is none, says how many were.
 Where that is every case, or nothing can be changed in the others, there is nothing to search. The hunt
 ends `nothing found`, exit 0, and its first line says how many of its runs the agent failed with nothing
 changed and that there was nothing to compare. Its `next:` line is `poisson-break doctor --run`, which
@@ -1050,7 +1051,9 @@ is two of Trace's counts divided, and that is all the arithmetic in the module.
 - `confirmed`: Trace says *different*, the candidate's arm failed more, and the adjusted p-value
   is at or under `q`;
 - `too small to tell`: Trace says so, and `repeats_needed` is Trace's count of repeats that
-  would decide, or `None` where it gives none;
+  would decide, or `None` where it gives none, and where the control failed every run: no candidate can
+  fail more than that, however often it is run. `confirm` then opens with how many runs the agent failed
+  with nothing changed, and its `next:` line is `poisson-break doctor --run`;
 - `not confirmed`: anything else, with a `note` where there is something to say: `failed less`
   when the candidate's arm failed less than the control, `not after the correction` when Trace's
   *different* did not hold across the candidates, and `nothing to compare` when no case has an

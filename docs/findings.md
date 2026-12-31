@@ -73,7 +73,9 @@ next: poisson-break findings 1
 A finding is a number within its hunt. `findings` reads the latest hunt, and `--hunt NAME`
 reads another. If a case failed in the control stage, with no change at all, the list names it
 under a `control` heading: those failures are the agent's own, and they are the first thing to
-look at.
+look at. With no finding to list, the first line says how many cases were set aside for failing every run
+with nothing changed. Where that is every case, the `next:` line is `poisson-break doctor --run`, which says
+what the agent does on its first case.
 
 ## One finding
 

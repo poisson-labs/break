@@ -46,6 +46,16 @@
   clone, and `recheck` said that a reference run had runs missing and that the agent of that day should finish
   it. It now says that the folder holds none of the hunt's runs, and its `next:` line is `recheck --fixed`,
   which needs none. A reference run that was cut part way reads as it did.
+- **Four first lines say when it is the agent that fails with nothing changed.** They said it further down or
+  not at all.
+  - `hunt` that found nothing ends its first line with `and 3 of 6 cases were set aside for failing every run
+    with nothing changed`.
+  - `findings` with none to list says the same, and names `poisson-break doctor --run` where it is every case.
+  - `doctor --run` says in its first line that the first case ended "failed" and that this is counted as no
+    failure.
+  - `confirm` of an agent that by then fails every run with nothing changed says so in place of `0 of 4
+    candidates fail more than the control (1.000)`, and names `poisson-break doctor --run`. It gives no number
+    of repeats that would decide, since none would: `repeats_needed` is null there.
 
 ## 0.3.12 (2026-12-30)
 

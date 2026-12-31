@@ -15,7 +15,9 @@ hunt.
   of the faults that are on, got no fault. A call later than `max_call` was not changed.
   Every result prints these under `not looked at`, with a count of the single changes and the
   pairs that had no run.
-- **It tried only your cases.** A request no case resembles was not tested.
+- **It tried only your cases.** A request no case resembles was not tested. A case that fails every run
+  with nothing changed is set aside, since no change can make it fail more, and the first line says how many
+  of your cases were.
 - **It tried each condition a few times.** The search runs a condition on a few cases. A
   failure that shows up one time in fifty can pass through a hunt unseen.
 
