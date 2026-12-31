@@ -269,7 +269,8 @@ last step a `working-directory`. If your agent calls a hosted model, give that s
 
 `recheck` reads a hunt and not only its findings. Beside your agent, `break.toml` and the case file,
 commit two things from the hunt's folder, `break-runs/<hunt>/`: `hunt.json` and the `findings/`
-folder. `--fixed` needs nothing more, and neither does `--old`. This `.gitignore` keeps those two and
+folder. `--fixed` needs nothing more, and neither does `--old`. A plain `recheck` compares with the stored
+runs, so in a clone, which has none, it says so and prints the `--fixed` command. This `.gitignore` keeps those two and
 leaves out the rest, which is mostly the stored runs:
 
 ```gitignore

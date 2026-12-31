@@ -42,6 +42,10 @@
   `confirm`, `recheck` and `rate` named the limit alone and printed the command to go on with, which stopped
   there again. The line now says `so raise hours under [limits] in break.toml, now 2`, as `recheck --fixed`
   does, and the command has `--yes` where you gave it, so a job in CI can run it as it stands.
+- **`recheck` in a clone says why it cannot compare, and what works there.** The stored runs are left out of a
+  clone, and `recheck` said that a reference run had runs missing and that the agent of that day should finish
+  it. It now says that the folder holds none of the hunt's runs, and its `next:` line is `recheck --fixed`,
+  which needs none. A reference run that was cut part way reads as it did.
 
 ## 0.3.12 (2026-12-30)
 

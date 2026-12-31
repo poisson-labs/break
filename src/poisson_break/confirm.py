@@ -1881,6 +1881,13 @@ def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
                   beside_old: bool) -> PlannedRecheck:
     for finding in findings:
         _inside(hunt, finding, finding.reference)
+    # none but what an earlier recheck made, as in a clone
+    if findings and not beside_old and all(
+            run_id.startswith(f"{hunt.name}-recheck-") for run_id in stored.runs()):
+        raise ConfirmError(
+            "this folder holds none of the hunt's runs, which are left out of a clone, so there is "
+            "nothing to compare with: run recheck --fixed, which needs none, or recheck with the "
+            "old agent side by side", reason="unfinished")
     sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
     left_out = tuple(
         (finding, f"none of the {_plural(sizes[finding.number], 'run')} of {finding.reference} "

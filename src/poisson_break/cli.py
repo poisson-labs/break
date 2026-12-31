@@ -2457,8 +2457,12 @@ def _recheck(call: _Call) -> int:
     try:
         planned = planned_recheck(hunt, beside_old=old is not None)
     except _refusals() as wrong:
-        raise look.Refused(_one_line(wrong), nexts=(_ours(
-            call.prog, "findings", "--hunt", hunt.name),)) from None
+        nexts = _ours(call.prog, "findings", "--hunt", hunt.name)
+        # none but what an earlier recheck made, as in a clone
+        if old is None and all(arm.startswith("recheck-") for arm in hunt.stored()):
+            nexts = _ours(call.prog, "recheck", "--fixed", *(["--yes"] if args.yes else []),
+                          "--hunt", hunt.name, *(["--strict"] if args.strict else []))
+        raise look.Refused(_one_line(wrong), nexts=(nexts,)) from None
     resume_words = ["recheck", "--hunt", hunt.name]
     if args.old is not None:
         resume_words += ["--old", str(args.old)]

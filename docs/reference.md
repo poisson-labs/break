@@ -1153,7 +1153,8 @@ change reached the agent. It prints one `next:` line, Trace's report on one find
 fails more, else one that fails less, else one that did not change; and under `--json` every finding's, in `next`. A `--check` that failed has a `check` line, its last
 before `next:`, that names the findings that failed it. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
 those left out and its number of runs, and runs and writes nothing; it is refused as `recheck` is
-where a reference arm has runs missing or an earlier recheck was begun the other way.
+where a reference arm has runs missing, where the hunt has no stored run to compare with, as in a clone, or
+where an earlier recheck was begun the other way.
 
 **Holding a fix.** `poisson-break recheck --fixed` asks whether each finding's fault breaks the agent as
 it is now. [In CI](recheck.md#in-ci) is how to use it; this is what it does.
