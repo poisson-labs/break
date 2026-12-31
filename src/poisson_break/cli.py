@@ -2550,9 +2550,12 @@ def _recheck(call: _Call) -> int:
     detail: list[look.Row | look.Line | look.Table] = []
     listed = []
     table = []
+    # one count for all of them stands once, under the table, which is then narrow enough to be one
+    needed = [one.repeats_needed for one in done if one.phrase == "too small to tell"]
+    alike = needed[0] if len(done) > 1 and len(set(needed)) == 1 else None
     for one in done:
         numbers = f"{look.fmt_rate(one.rate_before)} before · {look.fmt_rate(one.rate_now)} now"
-        if one.phrase == "too small to tell" and one.repeats_needed is not None:
+        if one.phrase == "too small to tell" and one.repeats_needed not in (None, alike):
             numbers += f" · {_n(one.repeats_needed, 'repeat')} would decide"
         table.append((str(one.finding), one.condition,
                       f"still fails, {one.phrase}" if _still_fails(one) else one.phrase, numbers))
@@ -2572,10 +2575,12 @@ def _recheck(call: _Call) -> int:
         settings, [planned.ended_failed(hunt, finding) for finding in findings],
         sum(len(finding.cases) * finding.repeats for finding in findings),
         beside_old=old is not None)
-    detail += [look.Table(("", "condition", "verdict", "rate"), tuple(table)), *outcomes,
-               look.Table(("", "when", "landed"), landed), *apart]
-    short = [one.repeats_needed for one in done
-             if one.phrase == "too small to tell" and one.repeats_needed is not None]
+    detail += [look.Table(("", "condition", "verdict", "rate"), tuple(table)), *outcomes]
+    if alike is not None:
+        detail.append(look.Line(f"{_n(alike, 'repeat')} would decide each finding too small to "
+                                "tell"))
+    detail += [look.Table(("", "when", "landed"), landed), *apart]
+    short = [count for count in needed if count is not None]
     if short:
         # a finding is run as often as confirm ran it, so only another confirm stage gives it more
         most = max(short)

@@ -56,6 +56,10 @@
   - `confirm` of an agent that by then fails every run with nothing changed says so in place of `0 of 4
     candidates fail more than the control (1.000)`, and names `poisson-break doctor --run`. It gives no number
     of repeats that would decide, since none would: `repeats_needed` is null there.
+- **`recheck` of many findings is a table in a terminal 110 wide.** Each row that was too small to tell gave
+  how many repeats would decide, which made the table too wide, so eight findings came out as 32 lines, one
+  under another. Where the number is the same for each of them it now stands once, under the table. A row keeps
+  its own number where they differ.
 
 ## 0.3.12 (2026-12-30)
 
