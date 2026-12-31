@@ -35,6 +35,8 @@ from tests.rate_support import (
     strip,
 )
 
+#: No hunt has looked for the failures yet.
+NEXT = "next: poisson-break hunt"
 LAST = ("  The range is Prove's Wilson interval. It holds for this mix and this case file, with each run starting "
         "clean.")
 NOT_COUNTED = "Break, a stand-in or your check failed in them"
@@ -110,6 +112,7 @@ def test_bd27_breaks_own_mix_is_called_a_stress_mix_and_says_what_it_is_not(tmp_
         "  The mix follows break.toml: list another tool or allow another call number and it is another mix with another "
         "id.",
         "  To get a rate for your traffic, declare your mix: [rate] mix in break.toml.",
+        NEXT,
     ]
 
 
@@ -178,6 +181,7 @@ def test_bd45_the_counts_are_of_counted_runs_by_what_was_drawn_and_what_landed(t
         f"  failures           failed {wanted['kinds']['failed']}, crashed {wanted['kinds']['crashed']}",
         f"  not counted        3 runs: {NOT_COUNTED}",
         LAST,
+        NEXT,
     ]
     assert percentages("\n".join(lines)) == []
 
@@ -206,10 +210,10 @@ def test_bd45_one_run_is_written_as_one_run_and_none_as_none(tmp_path: Path) -> 
     script(one, lost=[1 if draw != 1 else 2])
     lines = said(measured(one))
     assert lines[2] == "  drawn a change     1 run, 0 failed; the change landed in 1, and 0 of those failed"
-    assert lines[3:] == [f"  not counted        1 run: {NOT_COUNTED}", LAST], "no failure, so no line of failures"
+    assert lines[3:] == [f"  not counted        1 run: {NOT_COUNTED}", LAST, NEXT], "no failure, so no line of failures"
 
     none = project(tmp_path / "never", weights=weights, search={"seed": never})
-    assert said(measured(none))[1:] == ['  drawn "no change"  50 runs, 0 failed', "  drawn a change     none", LAST]
+    assert said(measured(none))[1:] == ['  drawn "no change"  50 runs, 0 failed', "  drawn a change     none", LAST, NEXT]
     assert about(none)["result"]["counts"]["no_change"] == {"runs": 50, "failed": 0}
 
 

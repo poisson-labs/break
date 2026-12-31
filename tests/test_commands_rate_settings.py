@@ -135,7 +135,7 @@ def test_bd31_a_mix_is_found_beside_the_settings_file(tmp_path: Path) -> None:
     p.write(settings(mix="mixes/quiet.toml"))
     held = json_document(measured(p, "--yes", "--json"))
     assert held["distribution"]["no_change"] == "1/1" and held["distribution"]["file"] == "mixes/quiet.toml"
-    assert {one["condition"] for one in rows(p)} == {""} and nexts(rate(p)) == []
+    assert {one["condition"] for one in rows(p)} == {""} and nexts(rate(p)) == ["poisson-break hunt"]
 
 
 # ---------------------------------------------------------------------------

@@ -449,8 +449,8 @@ def capped(proj: Project, dollars: str) -> str:
                          ids=["none", "old", "check and strict", "all three"])
 def test_recheck_s_resume_line_carries_old_check_and_strict_as_given(tmp_path: Path, flags: list[str]) -> None:
     """A recheck its dollar cap stopped. The resume line is `recheck --hunt NAME` with `--old ENTRY`,
-    `--check` and `--strict` each as given and nothing else, no `--yes`. Run as printed on a terminal,
-    answered `y`, with the cap raised, it rechecks with the old agent's arm exactly when `--old` was given."""
+    `--check` and `--strict` each as given and the `--yes` it was given, and nothing else. Run as printed
+    with the cap raised, it rechecks with the old agent's arm exactly when `--old` was given."""
     proj = priced_and_confirmed(tmp_path)
     before_arms = set(store_runs(proj, "desk-1"))
     text = capped(proj, "0.15")
@@ -460,7 +460,7 @@ def test_recheck_s_resume_line_carries_old_check_and_strict_as_given(tmp_path: P
     got = shlex.split(line)
     assert got[:4] == [PROG, "recheck", "--hunt", "desk-1"], line
     rest = got[4:]
-    assert "--yes" not in rest, line
+    assert rest.pop() == "--yes", line
     if "--old" in flags:
         at = rest.index("--old")
         assert rest[at + 1] == OLD, line
@@ -475,9 +475,10 @@ def test_recheck_s_resume_line_carries_old_check_and_strict_as_given(tmp_path: P
 
 
 @pytest.mark.parametrize("verb", ["hunt", "confirm", "recheck"])
-def test_a_resume_line_carries_no_yes_and_run_with_no_terminal_changes_nothing(tmp_path: Path, verb: str) -> None:
-    """Each spending verb run with `--yes` and stopped by its dollar cap. Its resume line has no `--yes`;
-    run as printed with no terminal it is refused, makes no run and changes no file."""
+def test_a_resume_line_at_a_cap_carries_yes_and_run_with_no_terminal_makes_no_run(tmp_path: Path, verb: str) -> None:
+    """Each spending verb run with `--yes` and stopped by its dollar cap. Its resume line has that `--yes`;
+    run as printed with no terminal and the cap as it was, it stops there again, makes no run and changes no file
+    but the one that says how each command ended."""
     if verb == "hunt":
         proj = project(tmp_path, cases(3, weak_to=["error"], tokens=[1000, 0]), limits={"dollars": 0.0015, **PRICES})
     elif verb == "confirm":
@@ -490,11 +491,12 @@ def test_a_resume_line_carries_no_yes_and_run_with_no_terminal_changes_nothing(t
     ran = cli(proj, verb, "--yes")
     assert ran.exit == CODES["stopped"], ran
     (line,) = nexts(ran)
-    assert "--yes" not in shlex.split(line), line
+    assert shlex.split(line)[-1] == "--yes", line
     before, runs = files_under(proj.folder), len(proj.runs())
     again = cli(proj, *ours(line))
-    assert again.exit == CODES["refused"], again
-    assert files_under(proj.folder) == before
+    assert again.exit == CODES["stopped"], again
+    ended = "break-runs/desk-1/commands.json"
+    assert {**files_under(proj.folder), ended: before[ended]} == before
     assert len(proj.runs()) == runs
 
 

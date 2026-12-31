@@ -1,6 +1,6 @@
 """How to give a finding the repeats a recheck says would decide.
 
-A row of `recheck` that is too small to tell says how many repeats would decide. One line under the table then says
+A recheck says how many repeats would decide a finding too small to tell. One line under the table then says
 the step that gives them, for the largest of those counts, since `recheck` runs a finding as often as `confirm` did.
 
 - The step, done as printed from the folder the line was printed in, leaves no finding too small to tell.
@@ -48,7 +48,7 @@ def test_the_step_done_as_printed_decides_every_finding(desk: Project) -> None:
     ran = cli(desk, "recheck", "--yes")
     assert ran.exit == CODES["done"], ran
     counts = [int(count) for count in re.findall(r"(\d+) repeats would decide", ran.out)]
-    assert len(counts) == 3, ran
+    assert len(counts) == 1, ran
     (line,) = LINE.findall(ran.out)
     assert line == (str(max(counts)), str(max(counts))), ran
 

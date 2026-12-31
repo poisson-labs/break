@@ -243,7 +243,7 @@ def test_bd43_the_results_document_field_by_field(tmp_path: Path, runs: dict[str
     p = project(tmp_path, weights=None)
     script(p, **runs)
     held = json_document(measured(p, "--yes", "--json", code=code))
-    assert tuple(held) == (RESULT_FIELDS if verdict == "measured" else (*RESULT_FIELDS, "next"))
+    assert tuple(held) == (*RESULT_FIELDS, "next")
     assert (held["schema"], held["verdict"], held["state"]) == ("poisson_break.rate-result/1", verdict, state)
     assert (held["hunt"], held["number"], held["earlier"], held["notes"]) == (RATE, 1, [], [])
     _is_the_mix(held["distribution"], hunt_file(p)["distribution"], None)

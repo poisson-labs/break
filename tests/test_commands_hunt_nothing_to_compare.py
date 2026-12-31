@@ -5,7 +5,7 @@
   `poisson-break doctor --run`, which says what the agent does on its first case. The same hunt shown again says it again.
 - The same where some cases fail so and nothing can be changed in the others. Where those ended "failed", and the settings do
   not list the word, the line says of how many runs.
-- A hunt that searched opens as it did, with cases set aside or without, and so does one that had something to search and
+- A hunt that searched opens as it did, and ends with how many cases were set aside, and so does one that had something to search and
   whose strategy proposed nothing, and one of a sound agent with nothing to change.
 - The verdict word, the exit code and the rest of the document are what they were.
 """
@@ -55,7 +55,8 @@ class Quiet:
     def propose(self, seen, budget, *, rng):
         return []
 '''
-AS_IT_WAS = re.compile(r"nothing found  no condition failed more than the control in \d+ runs")
+AS_IT_WAS = re.compile(r"nothing found  no condition failed more than the control in \d+ runs"
+                       r"(, and 1 of \d cases was set aside for failing every run with nothing changed)?")
 AGAIN = ["poisson-break doctor --run"]
 
 

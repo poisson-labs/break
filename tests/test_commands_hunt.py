@@ -538,7 +538,7 @@ def test_a_hunt_stopped_by_its_dollar_cap_prints_what_was_kept_and_exits_3(tmp_p
     assert len(stored(proj, name, "control")) == 1
     assert re.search(r"\bdollars?\b", text), text
     assert holds_number(text, "1"), text
-    assert nexts(ran) == [f"{PROG} hunt --hunt {name}"], "a stop gives the command that goes on with it"
+    assert nexts(ran) == [f"{PROG} hunt --hunt {name} --yes"], "a stop gives the command that goes on with it"
     assert "Traceback" not in ran.err
 
 

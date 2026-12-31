@@ -6,7 +6,7 @@
   fail more and, under `--strict`, those too small to tell and those not rechecked. A check that passed, and a recheck
   with no `--check`, have none.
 - The screen has one `next:` line, Trace's report on the finding that matters most: one that fails more, else one that
-  still fails, else one too small to tell. `--json` has every finding's, in the findings' order.
+  fails less, else one that still fails, else one too small to tell. `--json` has every finding's, in the findings' order.
 - No phrase and no exit code is another than it was.
 
 The desk fails exactly the share of an arm's 48 runs that `shares.json` gives for the arm's fault, the same runs each
@@ -139,8 +139,8 @@ def test_a_check_that_passed_and_a_recheck_without_one_have_no_such_line(desk: P
 
 @pytest.mark.parametrize("now, kind", [
     pytest.param((0.0, 1.0, 1.0), None, id="fails more"),
-    pytest.param((0.0, 0.3, 0.55), "rate_limited", id="still fails"),
-    pytest.param((0.0, 0.0, 0.4), "rate_limited", id="too small to tell"),
+    pytest.param((0.4, 0.45, 0.55), "rate_limited", id="still fails"),
+    pytest.param((0.4, 0.4, 0.45), "rate_limited", id="too small to tell"),
 ])
 def test_the_one_command_is_for_the_finding_that_matters_most(desk: Project, now: tuple[float, float, float],
                                                              kind: str | None) -> None:
