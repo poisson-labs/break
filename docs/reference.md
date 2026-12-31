@@ -1446,6 +1446,10 @@ how many such runs are not counted as failures, as in
 `outcomes` row has the line to set. A rate made by 0.3.9 or before says it too when it is shown
 again, and its file is left as it was.
 
+**What to do next** is on the `next:` line, and in `next` under `--json`: `findings` where runs failed and the
+last hunt has a finding, `hunt` where it has none or there is no hunt, and `recheck --fixed` where no run
+failed. A rate with no failed run beside a hunt that has no finding prints no such line.
+
 **A run that could not be counted** is not left out and not taken for a pass. The low end reads
 every such run as a pass, the high end reads every one as a failure, and no single percentage is
 printed. Once they pass a tenth of the planned draws, over every time the rate was opened, the rate

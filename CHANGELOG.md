@@ -60,6 +60,11 @@
   how many repeats would decide, which made the table too wide, so eight findings came out as 32 lines, one
   under another. Where the number is the same for each of them it now stands once, under the table. A row keeps
   its own number where they differ.
+- **`rate` ends with a `next:` line.** It fits what was measured: `poisson-break findings` where runs failed and
+  the last hunt has findings to fix, `poisson-break hunt` where there are none yet, and `recheck --fixed` where
+  no run failed. Fix a finding, `recheck` it, then `rate --again`. Under `--json` the command is in `next`, a
+  key that a measured rate did not have. Where no run failed and the last hunt has no finding there is no such
+  line, as before.
 
 ## 0.3.12 (2026-12-30)
 

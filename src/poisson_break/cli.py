@@ -3362,9 +3362,22 @@ def _show_rate(call: _Call, settings: Settings, rate: Any, tell: Callable[[str],
     look.show(look.Result(
         "measured" if given else "no rate", rate.result["sentence"],
         detail=_rate_rows(rate, settings),
-        nexts=() if given else (_ours(call.prog, "rate", "--again"),), schema=_schema("rate"),
+        nexts=(_after_rate(call, settings, rate.result["failed"]) if given
+               else (_ours(call.prog, "rate", "--again"),)), schema=_schema("rate"),
         data=_rate_data(settings, rate, earlier, notes)))
     return EXIT_DONE if given else EXIT_STOPPED
+
+
+def _after_rate(call: _Call, settings: Settings, failed: int) -> tuple[str, ...]:
+    """What to do with a rate: where runs failed, the findings to mend, or a hunt for them; where
+    none did, whether the findings stay fixed. Nothing where a hunt has looked and found none."""
+    from poisson_break.hunt import latest_hunt
+
+    name = latest_hunt(settings)
+    if name is not None and _finding_numbers(Path(settings.output.folder) / name):
+        return (_ours(call.prog, "findings") if failed else
+                _ours(call.prog, "recheck", "--fixed", "--hunt", name),)
+    return (_ours(call.prog, "hunt"),) if failed or name is None else ()
 
 
 def _rate_rows(rate: Any, settings: Settings) -> tuple[look.Row | look.Line, ...]:
