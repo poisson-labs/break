@@ -19,6 +19,13 @@
   to finishing the one you have. Where its control has made all its runs and none was counted, a new hunt is still
   what goes on.
 
+### What the commands do
+
+- **A `recheck` that finished stays finished.** With a finding confirmed since whose reference runs a cut
+  `confirm` had not made, the next `recheck` could show the finished one again, with the runs of the agent you
+  have since replaced, or `recheck --old` was refused each time as one that "stopped short", with exit 1. The
+  next `recheck` is a new one now and takes every finding. One that was cut is still finished first.
+
 ## 0.3.12 (2026-12-30)
 
 Break says in how many runs each fault reached your agent, so a result that rests on runs where nothing

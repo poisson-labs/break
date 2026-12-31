@@ -1908,16 +1908,25 @@ def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
     last = plan(number, any(word.endswith("-old") for word in words), True)
     # The findings a stored recheck was begun for: those whose reference arm was made before
     # its first arm was, and those it holds a side of. A confirm that had been cut before its
-    # references makes one later: until the recheck is done, a finding whose confirm arm was made
-    # before it is its own too. Any other finding confirmed since is not part of it, so a recheck
-    # that was finished stays finished when a later confirm stage adds one.
-    began = min((when for when in (stored.made(f"{hunt.name}-{word}") for word in words)
-                 if when is not None), default=None)
-    its_arms = [(word, sizes[one.number]) for one in last.findings
-                if began is not None and ((stored.made(one.reference) or began) <= began
-                                          or not set(last.sides(one)).isdisjoint(words)
-                                          or ((stored.made(one.arm) or began) <= began
-                                              and unfinished(hunt, "recheck") is not None))
+    # references makes one later, or not yet: until a recheck beside the old agent is done, a
+    # finding whose confirm arm was made before it is its own too. One without the old agent is
+    # begun only once every reference is whole. Any other finding confirmed since is not part of
+    # it, so a recheck that was finished stays finished when a later confirm adds one.
+    times = [when for when in (stored.made(f"{hunt.name}-{word}") for word in words)
+             if when is not None]
+    began = min(times, default=None)
+    cut = (last.beside_old and began is not None
+           and unfinished(hunt, "recheck", made=max(times)) is not None)
+
+    def its_own(one: Finding) -> bool:
+        if began is None:
+            return False
+        referred = stored.made(one.reference)
+        return (referred is not None and referred <= began
+                or not set(last.sides(one)).isdisjoint(words)
+                or cut and (stored.made(one.arm) or began) <= began)
+
+    its_arms = [(word, sizes[one.number]) for one in last.findings if its_own(one)
                 for word in last.sides(one)]
     full = [word for word, cells in its_arms if stored.holds(f"{hunt.name}-{word}", cells)]
     # A recheck that stopped at an arm with none of its runs counted is over: that arm is full.
