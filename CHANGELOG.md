@@ -30,6 +30,9 @@
   you have are read right too.
 - **`findings` shows a hunt whatever `control_repeats` is now.** Lowered since the hunt, it had `findings` refused
   with exit 1 and a word about starting a new hunt. It exits 0 and shows the control as it was made.
+- **A finding's file whose `cases` or `flagged` is no list is refused, and the key is named.** `cases = "c1"` was
+  read as the cases `c` and `1`. Each command that reads the finding exits 1 for it, and `recheck --fixed` says
+  that the finding could not be checked and exits 4.
 
 ## 0.3.12 (2026-12-30)
 

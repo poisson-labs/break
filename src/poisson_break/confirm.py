@@ -1554,6 +1554,7 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
     except (OSError, ValueError):
         raise ConfirmError(f'finding {number} of the hunt "{hunt.name}" could not be read from '
                            f"{path.name}", reason="unknown finding") from None
+    why = ""
     try:
         held = tomllib.loads(text)
         if held.pop("schema") != FINDING_SCHEMA:
@@ -1572,10 +1573,12 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
                 if not isinstance(values[name], str):
                     raise ValueError(name)
             elif name in _LISTS:
-                values[name] = tuple(held.pop(name))
-                if not all(isinstance(item, str) for item in values[name]) \
-                        or (name == "cases" and not values[name]):
+                given = held.pop(name)
+                if not isinstance(given, list) or not all(isinstance(item, str) for item in given) \
+                        or (name == "cases" and not given):
+                    why = f" ({name} is not a list of case ids)" if given != [] else ""
                     raise ValueError(name)
+                values[name] = tuple(given)
             else:
                 values[name] = _read_only({word: _whole(name, count, 0)
                                            for word, count in held.pop(name).items()})
@@ -1587,7 +1590,7 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         # tomllib's own error and the catalogue's are both ValueErrors.
         raise ConfirmError(f'finding {number} of the hunt "{hunt.name}" could not be read from '
-                           f"{path.name}", reason="unknown finding") from None
+                           f"{path.name}{why}", reason="unknown finding") from None
     _own(hunt, finding)
     return replace(finding, replay=_replay_command(hunt, number),
                    trace=_trace_command(hunt, finding))
