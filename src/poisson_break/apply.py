@@ -1329,8 +1329,9 @@ def _placed(tool: object, at: object) -> tuple[Any, Any]:
     wrapped_as = _made(_BY_WRAP, found)
     if wrapped_as is not None and wrapped_as != tool:
         raise ToolRefused(f"the tool {tool} is to be wrapped at {at}, which your code already "
-                          f"wraps as {wrapped_as}: use the name {wrapped_as} in [tools], or "
-                          "remove the wrap line", tool=tool)
+                          f"wraps as {wrapped_as}: name it {tool} in the wrap line and remove  at  "
+                          f"from {tool}'s line in [tools] in break.toml, or remove the wrap line",
+                          tool=tool)
     if wrapped_as is not None or tool in _WRAP_NAMES:
         raise ToolRefused(f"the tool {tool} has a wrap line in your code and  at  in "
                           f"break.toml; one of the two reaches it: remove  at  from {tool}'s "

@@ -19,6 +19,28 @@
   to finishing the one you have. Where its control has made all its runs and none was counted, a new hunt is still
   what goes on.
 
+### What the commands do
+
+- **A `recheck` that finished stays finished.** With a finding confirmed since whose reference runs a cut
+  `confirm` had not made, the next `recheck` could show the finished one again, with the runs of the agent you
+  have since replaced, or `recheck --old` was refused each time as one that "stopped short", with exit 1. The
+  next `recheck` is a new one now and takes every finding. One that was cut is still finished first.
+- **`base_probability` refuses a tool that was off in a table as one that was off in a word.** For
+  `{ class = "off", repeatable = true }` it answered `not_in_mix`, as if the hunt had changed that tool. Hunts
+  you have are read right too.
+- **`findings` shows a hunt whatever `control_repeats` is now.** Lowered since the hunt, it had `findings` refused
+  with exit 1 and a word about starting a new hunt. It exits 0 and shows the control as it was made.
+- **A finding's file whose `cases` or `flagged` is no list is refused, and the key is named.** `cases = "c1"` was
+  read as the cases `c` and `1`. Each command that reads the finding exits 1 for it, and `recheck --fixed` says
+  that the finding could not be checked and exits 4.
+- **`confirm` that was cut before its reference runs says how many are left.** Its plan and its estimate were those
+  of a whole new stage, in `--json` too, at more than twice the runs it then made.
+- **`--except` with a number of thousands of digits is refused as any other wrong value.** It ended in "an
+  unexpected failure" with exit 3, and exits 1 now.
+- **A renamed tool with a `wrap` line is told the way that keeps its findings.** With the old name and an `at` in
+  `[tools]`, Break said to use the new name there, which leaves the findings on a tool with no line. It says to
+  keep the old name in the `wrap` line and to remove the `at`.
+
 ## 0.3.12 (2026-12-30)
 
 Break says in how many runs each fault reached your agent, so a result that rests on runs where nothing

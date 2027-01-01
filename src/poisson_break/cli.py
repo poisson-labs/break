@@ -1824,6 +1824,7 @@ def _confirm(call: _Call) -> int:
         finished_stage,
         read_candidates,
         read_stages,
+        references_left,
     )
     from poisson_break.hunt import HuntStopped, close_command, unfinished
 
@@ -1883,10 +1884,14 @@ def _confirm(call: _Call) -> int:
     except ConfirmError as wrong:
         raise look.Refused(_one_line(wrong), nexts=(_ours(call.prog, "hunt"),)) from None
 
-    if latest is not None and args.repeats is None and not _stage_left(latest):
+    left = _stage_left(latest) if latest is not None and args.repeats is None else 0
+    of_references = False
+    if latest is not None and args.repeats is None and not left:
         # a stage with nothing left to run or write: its answer again, with no plan and no question
         try:
             answered = finished_stage(hunt)
+            if answered is None:
+                left, of_references = references_left(hunt), True
         except HuntStopped as stop:
             if not args.dry_run:
                 close_command(hunt.folder, "confirm", "stopped")
@@ -1906,8 +1911,7 @@ def _confirm(call: _Call) -> int:
 
     rows: list[look.Row | look.Line | look.Table] = []
     data: dict[str, Any] = {"dollars": None, "hunt": hunt.name, "candidates": len(candidates)}
-    left = _stage_left(latest) if latest is not None and args.repeats is None else 0
-    if left:
+    if left or of_references:
         assert latest is not None
         arms = len(latest.arms) - 1
         sentence = (f"go on with confirm stage {latest.number} of {hunt.name}: "
@@ -1916,7 +1920,7 @@ def _confirm(call: _Call) -> int:
                                     f"{_n(latest.repeats, 'repeat')}, "
                                     "once with no change and once under each candidate, as "
                                     "written"),
-                 look.Row("left", _n(left, "run"))]
+                 look.Row("left", _n(left, "reference run" if of_references else "run"))]
         runs = left
         number = latest.number
         data.update(candidates=arms, stage=number, repeats=latest.repeats, runs=left)
@@ -1949,8 +1953,7 @@ def _confirm(call: _Call) -> int:
                                        f"{look.fmt_count(planned.reference_per_finding)} "
                                        "for each candidate that is confirmed")]
         runs = planned.runs
-        # a finished stage asked again is judged again, its references finished
-        number = latest.number if latest is not None else 1
+        number = 1
         data.update(stage=1, repeats=planned.repeats, runs=planned.runs)
     rows.append(look.Row("cap", _cap(settings, runs=False)))
     rows.append(look.Line("Trace will say if this is too small to see a difference of "
@@ -1963,9 +1966,9 @@ def _confirm(call: _Call) -> int:
         return EXIT_DONE
 
     try:
-        bar, tell = _progress("confirm", runs)
-        with bar:
-            done = confirm(hunt, repeats=args.repeats, on_progress=tell)
+        # told once for each run made: what the stage held before is not in the plan's count
+        with look.Progress("confirm", runs) as bar:
+            done = confirm(hunt, repeats=args.repeats, on_progress=lambda *_: bar.advance())
     except HuntStopped as stop:
         raise _stopped(call, settings, hunt, stop, "confirm", resume) from None
     except KeyboardInterrupt:
@@ -2134,10 +2137,17 @@ def _finding_numbers(hunt_folder: Path) -> list[int]:
 
 def _findings(call: _Call) -> int:
     from poisson_break.confirm import read_finding, read_findings
+    from poisson_break.hunt import HuntError, control_repeats_made
 
     args = call.args
     settings = _settings(call)
-    hunt = _open(call, settings, name=_which(call, settings), existing=True)
+    name = _which(call, settings)
+    with contextlib.suppress(HuntError):  # opening it says what is wrong
+        # nothing runs here, so its control is read as it was made
+        settings = dataclasses.replace(settings, search=dataclasses.replace(
+            settings.search, control_repeats=control_repeats_made(settings, name)
+            or settings.search.control_repeats))
+    hunt = _open(call, settings, name=name, existing=True)
     if args.number is None:
         try:
             found = read_findings(hunt)
@@ -2615,10 +2625,12 @@ def _excepted(given: str | None) -> list[int]:
     if given is None:
         return []
     words = [word.strip() for word in given.split(",")]
-    if not all(word.isascii() and word.isdigit() and int(word) >= 1 for word in words):
-        raise look.Refused("--except takes the numbers of findings with commas between, as in "
-                           "--except 2,5")
-    return sorted({int(word) for word in words})
+    with contextlib.suppress(ValueError):  # as int raises for a number too long to read
+        numbers = sorted({int(word) for word in words})
+        if all(word.isascii() and word.isdigit() for word in words) and numbers[0] >= 1:
+            return numbers
+    raise look.Refused("--except takes the numbers of findings with commas between, as in "
+                       "--except 2,5")
 
 
 def _open_held(call: _Call, settings: Settings, name: str) -> Any:

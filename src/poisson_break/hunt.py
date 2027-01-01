@@ -208,6 +208,7 @@ __all__ = [
     "not_counted",
     "tools_called",
     "control_measured",
+    "control_repeats_made",
     "check_condition",
     "check_cases",
     "first_seed",
@@ -2955,13 +2956,21 @@ _NOT_DONE = {None: "it was cut, or it still runs in another terminal",
              "stopped": "it stopped with work left", "failed": "it ended on an error"}
 
 
-def unfinished(hunt: Hunt, name: str) -> str | None:
+def unfinished(hunt: Hunt, name: str, *, made: datetime.datetime | None = None) -> str | None:
     """Why the last command of this name has not done all it had to do, in a clause, from the
     hunt's ``commands.json``; ``None`` where it has, and where nothing is said of one. A hunt whose
     control is whole and has no run counted stops there each time it is gone on with: asked of
-    ``hunt``, where it stopped, that is the ``HuntStopped`` it stops with."""
+    ``hunt``, where it stopped, that is the ``HuntStopped`` it stops with. ``made`` is when the
+    newest arm of the command asked about was made: a last command that began after that made none
+    of its arms, so nothing is said of the one that did, and the answer is ``None``."""
     said = _commands_said(hunt.folder)
     how = said[name]["how"] if name in said else "done"
+    if made is not None and how != "done":
+        try:
+            if datetime.datetime.fromisoformat(said[name]["began"]) > made:
+                return None
+        except (TypeError, ValueError):
+            return None
     if name == "hunt" and how == "stopped":
         made = _read_file(hunt.folder)["arms"].get(f"{hunt.name}-control")
         if hunt.stored().get("control", 0) >= _made_for(made):
@@ -3219,6 +3228,15 @@ def control(hunt: Hunt, *, on_progress: Callable[[int, int], None] | None = None
     if unlisted:
         raise _stop(hunt, "tools", run_id, len(kept), tools=unlisted)
     return summary
+
+
+def control_repeats_made(settings: Settings, name: str) -> int | None:
+    """How many times each case the control of the hunt ``name`` was made for, whatever the settings
+    ask for now; ``None`` for a hunt with no control yet, and where its file does not say. A hunt
+    that is not there is a ``HuntError``. Nothing is run and nothing is written."""
+    made = _there(settings, name)[1]["arms"].get(f"{name}-control")
+    repeats = made.get("repeats") if isinstance(made, dict) else None
+    return repeats if type(repeats) is int and repeats > 0 else None
 
 
 def control_measured(hunt: Hunt) -> ControlSummary | None:

@@ -115,7 +115,7 @@ from poisson_break.changes import (
 )
 from poisson_break.changes import name as _name_of
 from poisson_break.records import RunRecord
-from poisson_break.search import Allowed, _outside
+from poisson_break.search import Allowed, _is_off, _outside
 from poisson_break.settings import (
     SettingsError,
     _file_text,
@@ -705,7 +705,7 @@ def _ran_under(held: Mapping[str, Any]) -> tuple[set[str], dict[str, set[str]]]:
     env: dict[str, set[str]] = {}
     later = held.get("later_settings", ())
     for settings in (held["settings"], *(one["settings"] for one in later)):
-        tools.update(tool for tool, kind in settings.get("tools", {}).items() if kind != "off")
+        tools.update(tool for tool, kind in settings.get("tools", {}).items() if not _is_off(kind))
         for setting, values in settings.get("vary", {}).get("env", {}).items():
             env.setdefault(setting, set()).update(str(value) for value in values)
     return tools, env
