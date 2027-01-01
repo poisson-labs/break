@@ -58,8 +58,6 @@ new: a hunt's folder says what ran on it and whether it finished, in `commands.j
 - **A plan and a no write nothing, also after a hunt that was killed.** A dry run of a hunt that was killed
   right after its control's last run marked that control complete in the hunt's store, and so did a no at the
   question, and `findings`. They now only read it. The hunt that goes on marks it.
-- **Ctrl-C while `hunt` writes its candidates says how many runs are kept,** in `--json` too. It said that
-  nothing was.
 - **`hunt` says in one line that it cannot write.** A hunt's folder that may not be written was an unexpected
   failure. A log of proposals, `proposals.jsonl`, that could not be written, as on a full disk, was said to be one
   that "could not be read". What may not be written is refused before anything runs, and the hunt is left as it was.
@@ -104,7 +102,7 @@ new: a hunt's folder says what ran on it and whether it finished, in `commands.j
   no run failed. Fix a finding, `recheck` it, then `rate --again`. Where no run failed and the last hunt has no
   finding there is no such line, as before.
 
-### New: `commands.json`
+### For a tool that reads a hunt
 
 - **A hunt's folder says what ran on it and whether it finished.** A hunt that was killed part way looked
   finished in its files, so a tool that reads the folder could not tell. `commands.json`, new in a hunt's folder
@@ -116,6 +114,8 @@ new: a hunt's folder says what ran on it and whether it finished, in `commands.j
 - A hunt made before this version has no such file until a command writes on it: a run, or what a stop left to
   be written. Then only that command is in it.
 - The `.gitignore` in "Checking a fix" leaves the file out, with the stored runs.
+- **Ctrl-C while `hunt` writes its candidates says how many runs are kept,** in `--json` too. It said that
+  nothing was.
 
 ### From Python
 
