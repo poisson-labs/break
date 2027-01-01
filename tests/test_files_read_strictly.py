@@ -18,8 +18,8 @@ from typing import Any
 import pytest
 
 from tests.commands_hunts import finished
-from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, prepared, project, refused_once,
-                                    settings_text)
+from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, nexts, prepared, project,
+                                    refused_once, settings_text)
 from tests.distribution_support import mix_text, read, wide
 from tests.rate_support import RATE, measured
 from tests.rate_support import project as rate_project
@@ -117,7 +117,7 @@ def test_a_hunt_with_such_a_log_is_refused_once_and_runs_nothing(tmp_path: Path)
     log.write_bytes(log.read_bytes() + b"secret \xff\n")
     line = log.read_bytes().count(b"\n")
     before = files_under(folder)
-    for words in (("--yes",), ("--yes", "--json")):
+    for words in (("--yes",), ("--yes", "--json"), ("--dry-run",), ("--dry-run", "--json")):
         said = cli(p, "hunt", "--hunt", "desk-1", *words)
         assert said.exit == 1, said
         (one,) = errors(said)
@@ -125,9 +125,24 @@ def test_a_hunt_with_such_a_log_is_refused_once_and_runs_nothing(tmp_path: Path)
         assert "unexpected" not in said.err, said
     assert (files_under(folder), len(p.runs())) == (before, ran)
 
+        assert nexts(said) == [] and "plan" not in said.out + said.err, said
 
 @pytest.fixture
 def with_candidates(tmp_path: Path) -> Project:
+def test_a_log_whose_last_line_was_cut_short_is_planned_as_ever(tmp_path: Path) -> None:
+    """A write that was cut leaves half a line, in the middle of a character too: going on takes it off."""
+    p = project(tmp_path, WEAK_TO_ERROR)
+    assert cli(p, "hunt", "--yes").exit == 0
+    folder = p.hunt("desk-1")
+    (folder / "candidates.json").unlink()
+    log = folder / "proposals.jsonl"
+    whole = log.read_bytes()
+    log.write_bytes(whole + b'{"strategy": "caf\xc3')
+    assert cli(p, "hunt", "--hunt", "desk-1", "--dry-run").exit == 0
+    assert cli(p, "hunt", "--hunt", "desk-1", "--yes").exit == 0
+    assert log.read_bytes() == whole
+
+
     p = project(tmp_path, WEAK_TO_ERROR)
     prepared(p, ["tool:lookup_order#1=error"])
     return p

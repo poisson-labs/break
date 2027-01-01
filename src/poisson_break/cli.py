@@ -1119,6 +1119,8 @@ def _hunt(call: _Call) -> int:
             check_control(hunt)
             kept = _candidates_kept(hunt)
             # a hunt that has its candidates searches no more, whatever its strategy is now
+            if kept is None:
+                _check_log(hunt, settings)
             strategy = None if kept is not None else load_strategy(settings.search.strategy)
             left = max(plan.runs - hunt.budget().runs_spent, 0) if kept is None else 0
             rows.append(look.Row("left", f"{_n(left, 'run')} of {look.fmt_count(plan.runs)}"
@@ -1227,6 +1229,18 @@ def _has_confirm_stage(hunt: Any) -> bool:
 
 
 def _candidates_kept(hunt: Any) -> tuple[Condition, ...] | None:
+def _check_log(hunt: Any, settings: Settings) -> None:
+    """Refuse a hunt that has not ended and whose log of proposals cannot be read, before its plan.
+    No command is named, since none mends the file."""
+    from poisson_break.search import SearchError, read_log
+
+    try:
+        read_log(hunt.proposals, env={one.name: one.values for one in settings.vary.env},
+                 cut_short="shrink" not in hunt.stored())
+    except SearchError as wrong:
+        raise look.Refused(_one_line(wrong)) from None
+
+
     """The candidates of a hunt that ended with some, best first, as its ``candidates.json`` holds
     them; ``None`` for a hunt that has written none, or none that can be read. With a confirm
     stage on disk, which was designed on them, a file that cannot be read is refused: it cannot
