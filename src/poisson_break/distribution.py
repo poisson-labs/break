@@ -854,6 +854,19 @@ def _mix(document: Mapping[str, Any]) -> str:
     return f'the mix "{document["name"]}" ({short})'
 
 
+def _is_whole(document: Any) -> bool:
+    """Whether a mix read back from a hunt's file is as Break wrote it: its id is that of what it
+    holds, and its weights add up to its total."""
+    try:
+        return bool(document["id"] == _sha256(canonical_text(document))
+                    and isinstance(document["kind"], str)
+                    and all(isinstance(document[key], str | None) for key in ("name", "file"))
+                    and int(document["total"]) == sum(int(one["weight"])
+                                                      for one in document["entries"]))
+    except (KeyError, TypeError, ValueError, RecursionError):
+        return False
+
+
 def _count(number: int, what: str) -> str:
     return f"{number} {what}{'' if number == 1 else 's'}"
 

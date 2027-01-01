@@ -1014,7 +1014,40 @@ def _read_file(folder: Path) -> dict[str, Any]:
                         f"{HUNT_SCHEMA}")
     if not isinstance(data.get("arms"), dict) or not isinstance(data.get("stages"), list):
         raise HuntError(f'"{path}" does not say which runs are which arms')
+    odd = _odd_part(data)
+    if odd is not None:
+        raise HuntError(f'"{path}" could not be read: its {odd} is not as Break writes it')
     return data
+
+
+def _odd_part(data: Mapping[str, Any]) -> str | None:
+    """The first part of a hunt's file that is missing or of another kind than Break writes, of
+    those a command reads and has no words of its own for; ``None`` where there is none. A part
+    that an older Break did not write may be missing."""
+    def every(held: object, kind: type) -> bool:
+        return isinstance(held, list) and all(isinstance(one, kind) for one in held)
+
+    try:
+        datetime.datetime.fromisoformat(data["created"])
+    except (KeyError, TypeError, ValueError):
+        return "created"
+    settings = data["settings"] if isinstance(data.get("settings"), dict) else {}
+    target = settings["target"] if isinstance(settings.get("target"), dict) else {}
+    rate = _kind_held(data) == _RATE
+    for part, whole in (
+            ("kind", _kind_held(data) in ("hunt", _RATE, _FIXED)),
+            ("settings.search", isinstance(settings.get("search"), dict)),
+            ("later_settings", every(data.get("later_settings", []), dict)),
+            ("later_reached", every(data.get("later_reached", []), dict)),
+            ("arms", every(list(data["arms"].values()), dict)
+             and all(arm.get("cases") is None or every(arm["cases"], str)
+                     for arm in data["arms"].values())),
+            ("cases", not rate or every(data.get("cases"), str)),
+            ("settings.target", not rate or every([target.get("kind"), target.get("entry")], str)),
+            ("distribution", not rate or _distribution._is_whole(data.get("distribution")))):
+        if not whole:
+            return part
+    return None
 
 
 def _kind_held(data: Mapping[str, Any]) -> object:
@@ -1561,6 +1594,8 @@ def _made_hunt(folder: Path, data: Mapping[str, Any]) -> MadeHunt:
     name, prefix = folder.name, f"{folder.name}-"
     try:
         difference = float(data["settings"]["confirm"]["max_difference"])
+        if not 0 < difference < 1:
+            raise ValueError(difference)
         reached = tuple(
             tuple(one for one in tools if isinstance(one, dict))
             for tools in (data.get("reached") or (),

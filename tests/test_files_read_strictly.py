@@ -206,6 +206,50 @@ def here(copied: Project, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Captur
     return run
 
 
+#: A part of `hunt.json`, by the keys that lead to it, and what stands there; `GONE` takes it out.
+GONE = object()
+ODD: dict[str, tuple[tuple[str, ...], object]] = {
+    "no time it was made": (("created",), GONE),
+    "a time that is none": (("created",), "x"),
+    "a kind Break does not write": (("kind",), None),
+    "no search": (("settings", "search"), GONE),
+    "a search that is null": (("settings", "search"), None),
+    "settings that are a list": (("settings",), []),
+    "later settings that are a number": (("later_settings",), 7),
+    "later settings that are no tables": (("later_settings",), [None]),
+    "later reached that is text": (("later_reached",), "x"),
+    "later reached that are no tables": (("later_reached",), ["x"]),
+    "an arm that is null": (("arms", "desk-1-control"), None),
+    "an arm's cases that are text": (("arms", "desk-1-control", "cases"), "x"),
+    "an arm's cases that are tables": (("arms", "desk-1-control", "cases"), [{}]),
+}
+
+
+def _put(path: Path, keys: tuple[str, ...], held: object) -> None:
+    whole = json.loads(path.read_text(encoding="utf-8"))
+    table = whole
+    for key in keys[:-1]:
+        table = table[key]
+    if held is GONE:
+        del table[keys[-1]]
+    else:
+        table[keys[-1]] = held
+    path.write_text(json.dumps(whole), encoding="utf-8")
+
+
+@pytest.mark.parametrize(("keys", "held"), ODD.values(), ids=ODD)
+def test_a_part_of_hunt_json_that_is_not_as_written_is_one_plain_line(
+        copied: Project, here: Callable[..., Ran], keys: tuple[str, ...], held: object) -> None:
+    file = copied.hunt("desk-1") / "hunt.json"
+    _put(file, keys, held)
+    left, ran = files_under(copied.hunts), len(copied.runs())
+    part = "settings.search" if keys[0] == "settings" else keys[0]
+    for words in (*OPENING, ("findings", "--hunt", "desk-1"), ("recheck", "--fixed", "--yes")):
+        said = refused_once(here(*words), 1)
+        assert said == f'error: "{file}" could not be read: its {part} is not as Break writes it', words
+    assert (files_under(copied.hunts), len(copied.runs())) == (left, ran)
+
+
 @pytest.mark.parametrize("words", [(), ("--hunt", "desk-1")], ids=["the latest", "the one named"])
 @pytest.mark.parametrize("command", ["findings", "confirm", "replay", "recheck"])
 def test_a_hunt_json_that_is_not_text_is_named_and_none_of_it_is_shown(
