@@ -1,93 +1,130 @@
 # Changelog
 
-## 0.3.13
+## 0.3.13 (2027-01-01)
 
-### For a tool that reads a hunt
+Mostly faults of Break's own, put right. After a fix, `recheck` shows the finding that changed, and one that
+finished never comes back with the runs of an agent you have replaced. A command stopped by a limit says which
+setting to raise. Four first lines no longer read as good news about an agent that was failing. One thing is
+new: a hunt's folder says what ran on it and whether it finished, in `commands.json`.
 
-- **A hunt's folder says what ran on it and whether it finished.** A hunt that was killed part way looked
-  finished in its files. `commands.json`, new in a hunt's folder and in a rate's, holds the last `hunt`, `confirm`
-  and `recheck`, or the `rate`: when each began, when and how it ended (`done`, `stopped` or `failed`), and how
-  many rows were stored. A command that was cut has no end, and neither has one that still runs. A row that goes
-  missing later shows against the numbers. The reference has every key, under "What another tool may read".
-  - `confirm()`, `recheck()` and `run_rate()` write it from Python too.
-  - A hunt made before this version has no such file until a command writes on it: a run, or what a stop left to
-    be written. Then only that command is in it. The `.gitignore` in "Checking a fix" leaves the file out, with
-    the stored runs.
-  - Ctrl-C while `hunt` writes its candidates says how many runs are kept, in `--json` too.
-- **`confirm` on a hunt that has not finished says so.** It said that the hunt had no candidates and pointed to a
-  new hunt, which pays for every run again. It now says whether the hunt was cut, stopped or failed, and points
-  to finishing the one you have. Where its control has made all its runs and none was counted, a new hunt is still
-  what goes on.
+### Coming from 0.3.12
+
+- **Exit codes that moved:**
+
+  | Command | When | 0.3.12 | 0.3.13 |
+  |---|---|---|---|
+  | `init` | a tool has a slash in its name | refused, 2 | 0 |
+  | `hunt`, `rate` | the same | refused, 1 | 0 |
+  | `doctor` | the same | `not ready`, 4 | `ready`, 0 |
+  | `doctor --run` | the agent catches a tool's error whose text cannot be read | `not ready`, 4 | `ready`, 0 |
+  | `hunt` | the hunt's folder may not be written | an unexpected failure, 3 | refused, 1 |
+  | `findings` | `control_repeats` was lowered since the hunt | refused, 1 | 0 |
+  | `findings`, `replay`, `recheck` | `cases` or `flagged` in a finding's file is no list | 0, mostly | refused, 1 |
+  | `recheck --fixed` | the same | 0 or 4, by the cases it read | 4 |
+  | `recheck --old` | a finding confirmed since has no reference runs | refused, 1 | 0 |
+  | `recheck --fixed` | `--except` has a number of thousands of digits | an unexpected failure, 3 | refused, 1 |
+
+- **A finding on a tool with a slash in its name cannot be read by 0.3.12 or older.** Upgrade every machine that
+  runs `recheck` before you commit one. Otherwise 0.3.12, 0.3.11 and 0.3.10 open a hunt this version has run in,
+  and the hunts, rates and findings you have are read as before.
+- **Under `--json` no key is gone and none means something else.** `next` is now there in a measured rate, in a
+  `confirm` of an agent that fails every run with nothing changed, and in `findings` where every case was set
+  aside.
 
 ### What the commands do
 
+- **A tool may have a slash in its name**, as `orders/lookup`, which some MCP servers use. `init`, `doctor`,
+  `hunt` and `rate` refused it and asked for another name; now it is hunted, confirmed, replayed, rechecked and
+  counted like any other. In `break.toml` it is written in quotes: `"orders/lookup" = "read"`. A colon and a
+  space are still refused.
+- **Four first lines say when it is the agent that fails with nothing changed.** They said it further down or
+  not at all.
+  - `doctor --run` says that the first case ended "failed" and that this is counted as no failure.
+  - `hunt` that found nothing ends its first line with `and 3 of 6 cases were set aside for failing every run
+    with nothing changed`.
+  - `findings` with none to list says the same, and names `poisson-break doctor --run` where it is every case.
+  - `confirm` of an agent that by then fails every run with nothing changed says so in place of `0 of 4
+    candidates fail more than the control (1.000)`, and names `poisson-break doctor --run`. It gives no number
+    of repeats that would decide, since none would: `repeats_needed` is null there.
 - **An agent gets the error its own tool raised, also when Break cannot read that error's text.** A tool of
   yours can raise an error whose text raises or exits when it is asked for. Break keeps the text with the call,
   and what came of reading it went to your agent in place of the tool's own error. An agent that catches its
   tool's error did not catch that one, and the run read as `failed (crashed)` with nothing changed. The run now
-  ends as your agent ends it, so such a run moves from failed to what the agent did. Ctrl-C while the text is
-  read is still Ctrl-C.
-- **Each note of `recheck --fixed` is one line in its `--json` too.** Where a finding's condition held a line
-  break, as a prompt of several lines under `[vary.env]` does, a note that named it was two lines in `notes` and
-  one on the screen. The condition itself is kept as it is.
-- **A tool may have a slash in its name**, as `orders/lookup`, which some MCP servers use. Until now `init`,
-  `doctor`, `hunt` and `rate` refused it and asked for another name; now it is hunted, confirmed, replayed,
-  rechecked and counted like any other. In `break.toml` it is written in quotes: `"orders/lookup" = "read"`. A
-  colon and a space are still refused. A finding file with a slash in its tool's name cannot be read by Break
-  0.3.12 or older, so upgrade every machine that runs `recheck` before you commit one.
-- **`recheck`'s `next:` line is for a finding that changed, where one did.** After a fix that made two of four
-  findings fail less, it could show the report of one that had not moved. It is now one that fails more, else
-  one that fails less, and only where none changed one that still fails or is too small to tell.
+  ends as your agent ends it, so such a run moves from failed to what the agent did.
 - **A command stopped by `hours` or `dollars` says which setting to raise and what it is now.** `hunt`,
   `confirm`, `recheck` and `rate` named the limit alone and printed the command to go on with, which stopped
   there again. The line now says `so raise hours under [limits] in break.toml, now 2`, as `recheck --fixed`
   does, and the command has `--yes` where you gave it, so a job in CI can run it as it stands.
-- **`recheck` in a clone says why it cannot compare, and what works there.** The stored runs are left out of a
-  clone, and `recheck` said that a reference run had runs missing and that the agent of that day should finish
-  it. It now says that the folder holds none of the hunt's runs, and its `next:` line is `recheck --fixed`,
-  which needs none. A reference run that was cut part way reads as it did.
-- **Four first lines say when it is the agent that fails with nothing changed.** They said it further down or
-  not at all.
-  - `hunt` that found nothing ends its first line with `and 3 of 6 cases were set aside for failing every run
-    with nothing changed`.
-  - `findings` with none to list says the same, and names `poisson-break doctor --run` where it is every case.
-  - `doctor --run` says in its first line that the first case ended "failed" and that this is counted as no
-    failure.
-  - `confirm` of an agent that by then fails every run with nothing changed says so in place of `0 of 4
-    candidates fail more than the control (1.000)`, and names `poisson-break doctor --run`. It gives no number
-    of repeats that would decide, since none would: `repeats_needed` is null there.
+- **A plan and a no write nothing, also after a hunt that was killed.** A dry run of a hunt that was killed
+  right after its control's last run marked that control complete in the hunt's store, and so did a no at the
+  question, and `findings`. They now only read it. The hunt that goes on marks it.
+- **Ctrl-C while `hunt` writes its candidates says how many runs are kept,** in `--json` too. It said that
+  nothing was.
+- **`hunt` says in one line that it cannot write.** A hunt's folder that may not be written was an unexpected
+  failure. A log of proposals, `proposals.jsonl`, that could not be written, as on a full disk, was said to be one
+  that "could not be read". What may not be written is refused before anything runs, and the hunt is left as it was.
+- **`confirm` on a hunt that has not finished says so.** It said that the hunt had no candidates and pointed to a
+  new hunt, which pays for every run again. It now says whether the hunt was cut, stopped or failed, and points
+  to finishing the one you have. Where its control has made all its runs and none was counted, a new hunt is still
+  what goes on.
+- **`confirm` that was cut before its reference runs says how many are left.** Its plan and its estimate were those
+  of a whole new stage, in `--json` too, at more than twice the runs it then made.
+- **`findings` shows a hunt whatever `control_repeats` is now.** Lowered since the hunt, it had `findings` refused
+  with a word about starting a new hunt. It shows the control as it was made.
+- **A finding's file whose `cases` or `flagged` is no list is refused, and the key is named.** `cases = "c1"` was
+  read as the cases `c` and `1`.
+- **A `recheck` that finished stays finished.** With a finding confirmed since whose reference runs a cut
+  `confirm` had not made, the next `recheck` could show the finished one again, with the runs of the agent you
+  have since replaced, or `recheck --old` was refused each time as one that "stopped short". The next `recheck`
+  is a new one now and takes every finding.
+- **A `recheck` that was cut with runs left is finished before a new one begins,** also where it was cut before a
+  finding whose reference runs were made after it. That one read as finished, and the next `recheck` began
+  another. One limit stays: a `recheck --old` cut twice, the last time between two such findings, can still be
+  begun again. Its answer is right, and it makes more runs than it had to.
+- **`recheck`'s `next:` line is for a finding that changed, where one did.** After a fix that made two of four
+  findings fail less, it could show the report of one that had not moved. It is now one that fails more, else
+  one that fails less, and only where none changed one that still fails or is too small to tell.
 - **`recheck` of many findings is a table in a terminal 110 wide.** Each row that was too small to tell gave
   how many repeats would decide, which made the table too wide, so eight findings came out as 32 lines, one
   under another. Where the number is the same for each of them it now stands once, under the table. A row keeps
   its own number where they differ.
+- **`recheck` in a clone says why it cannot compare, and what works there.** The stored runs are left out of a
+  clone, and `recheck` said that a reference run had runs missing and that the agent of that day should finish
+  it. It now says that the folder holds none of the hunt's runs, and its `next:` line is `recheck --fixed`,
+  which needs none. A reference run that was cut part way reads as it did.
+- **A renamed tool with a `wrap` line is told the way that keeps its findings.** With the old name and an `at` in
+  `[tools]`, `recheck --fixed` said to use the new name there, which leaves the findings on a tool with no line.
+  It says to keep the old name in the `wrap` line and to remove the `at`.
+- **Each note of `recheck --fixed` is one line in its `--json` too.** Where a finding's condition held a line
+  break, as a prompt of several lines under `[vary.env]` does, a note that named it was two lines in `notes` and
+  one on the screen. The condition itself is kept as it is.
+- **`--except` with a number of thousands of digits is refused as any other wrong value.**
 - **`rate` ends with a `next:` line.** It fits what was measured: `poisson-break findings` where runs failed and
   the last hunt has findings to fix, `poisson-break hunt` where there are none yet, and `recheck --fixed` where
-  no run failed. Fix a finding, `recheck` it, then `rate --again`. Under `--json` the command is in `next`, a
-  key that a measured rate did not have. Where no run failed and the last hunt has no finding there is no such
-  line, as before.
-- **A plan and a no write nothing, also after a hunt that was killed.** A dry run of a hunt that was killed
-  right after its control's last run marked that control complete in the hunt's store, and so did a no at the
-  question, and `findings`. They now only read it. The hunt that goes on marks it. From Python, `read_control(h)`
-  gives what a finished control measured and writes nothing.
-- **A `recheck` that finished stays finished.** With a finding confirmed since whose reference runs a cut
-  `confirm` had not made, the next `recheck` could show the finished one again, with the runs of the agent you
-  have since replaced, or `recheck --old` was refused each time as one that "stopped short", with exit 1. The
-  next `recheck` is a new one now and takes every finding. One that was cut is still finished first.
+  no run failed. Fix a finding, `recheck` it, then `rate --again`. Where no run failed and the last hunt has no
+  finding there is no such line, as before.
+
+### New: `commands.json`
+
+- **A hunt's folder says what ran on it and whether it finished.** A hunt that was killed part way looked
+  finished in its files, so a tool that reads the folder could not tell. `commands.json`, new in a hunt's folder
+  and in a rate's, holds the last `hunt`, `confirm` and `recheck`, or the `rate`: when each began, when and how it
+  ended (`done`, `stopped` or `failed`), and how many rows were stored. A command that was cut has no end, and
+  neither has one that still runs. A row that goes missing later shows against the numbers. The reference has
+  every key, under "What another tool may read".
+- `confirm()`, `recheck()` and `run_rate()` write it from Python too.
+- A hunt made before this version has no such file until a command writes on it: a run, or what a stop left to
+  be written. Then only that command is in it.
+- The `.gitignore` in "Checking a fix" leaves the file out, with the stored runs.
+
+### From Python
+
 - **`base_probability` refuses a tool that was off in a table as one that was off in a word.** For
   `{ class = "off", repeatable = true }` it answered `not_in_mix`, as if the hunt had changed that tool. Hunts
   you have are read right too.
-- **`findings` shows a hunt whatever `control_repeats` is now.** Lowered since the hunt, it had `findings` refused
-  with exit 1 and a word about starting a new hunt. It exits 0 and shows the control as it was made.
-- **A finding's file whose `cases` or `flagged` is no list is refused, and the key is named.** `cases = "c1"` was
-  read as the cases `c` and `1`. Each command that reads the finding exits 1 for it, and `recheck --fixed` says
-  that the finding could not be checked and exits 4.
-- **`confirm` that was cut before its reference runs says how many are left.** Its plan and its estimate were those
-  of a whole new stage, in `--json` too, at more than twice the runs it then made.
-- **`--except` with a number of thousands of digits is refused as any other wrong value.** It ended in "an
-  unexpected failure" with exit 3, and exits 1 now.
-- **A renamed tool with a `wrap` line is told the way that keeps its findings.** With the old name and an `at` in
-  `[tools]`, Break said to use the new name there, which leaves the findings on a tool with no line. It says to
-  keep the old name in the `wrap` line and to remove the `at`.
+- **New names that only read:** `read_control`, `control_repeats_made` and `unfinished` in `poisson_break.hunt`,
+  and `references_left` in `poisson_break.confirm`. `command`, in `poisson_break.hunt`, is for a program that runs
+  a hunt's stages itself and wants them in `commands.json`. The reference has each.
 
 ## 0.3.12 (2026-12-30)
 
