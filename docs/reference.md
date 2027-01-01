@@ -277,7 +277,7 @@ runs ended so before it gives its number. A stopped rate, which gives no number,
 
 `confirm` has them for `failed` alone, over the runs of the stage's control and its candidates, and
 says it in its first line. `doctor --run` and `replay` have them where their one run ended as `failed`,
-and the first line of `replay` says it after `did not fail`; `doctor --run` adds that `recheck --fixed` counts it as a failure. `recheck` has them for `failed` alone, over
+and the first line of each says it, that of `replay` after `did not fail`; `doctor --run` adds that `recheck --fixed` counts it as a failure. `recheck` has them for `failed` alone, over
 the runs it made on the agent as it is now, those of a finding with nothing to compare among them, and
 its first line says how many of those ended so.
 Reference runs, and runs of the agent `--old` names, are not among them. A reference run keeps the
@@ -594,7 +594,8 @@ on from there once `runs` is raised. `hunt` refuses a plan that does not fit bef
 goes on with the `candidates` × 2 × `cases_per_condition` it was planned on; when its search ran
 nothing for want of runs it ends `stopped`, for `runs`, and never `nothing found`.
 
-A case that fails every run with nothing changed is set aside, since no change can make it fail more.
+A case that fails every run with nothing changed is set aside, since no change can make it fail more. The
+first line of a hunt that found nothing, and of `findings` where there is none, says how many were.
 Where that is every case, or nothing can be changed in the others, there is nothing to search. The hunt
 ends `nothing found`, exit 0, and its first line says how many of its runs the agent failed with nothing
 changed and that there was nothing to compare. Its `next:` line is `poisson-break doctor --run`, which
@@ -746,7 +747,9 @@ at the dearest run the hunt has stored, and a stage stops before a run that coul
 the first run of a hunt always runs. `hours` is the stored runs' seconds, summed, so opening a hunt again does not start the
 clock again. A stage that stops short raises `HuntStopped`, which says why (`runs`, `dollars`,
 `no token count`, `hours`, `not counted`, `refused` or `tools`), in which arm, and how many rows
-the arm keeps.
+the arm keeps. At `dollars` and `hours` its line names the setting to raise and what it is now, since the
+same command would stop there again; `hunt`, `confirm`, `recheck` and `rate` print the command that then
+goes on, with `--yes` where you gave it.
 It also stops when more than a tenth of an arm's runs could not be counted, judged after every
 run once ten are stored, and when the agent calls a tool `[tools]` does not class: that run is
 not stored, so that it is made once the tool has a line. The tenth is judged over the runs
@@ -814,6 +817,7 @@ these. Each refusal is a `HuntError` of one line:
 | `check_loads(settings, capabilities)` | nothing, or the refusal of a check of your own or a stand-in that a run could not use |
 | `check_changes(settings, capabilities)` | nothing, or the refusal of settings that let a hunt change nothing |
 | `check_control(h)` | nothing, or `NotAsMade` where the control was made with other repeats than the settings ask for now |
+| `read_control(h)` | what `control(h)` says of a control that is finished, for a plan: it runs nothing and writes nothing |
 | `check_counted(h, arm)` | nothing, or `HuntStopped` where the arm holds runs and none of them was counted |
 | `refuse_a_rate(settings, name)` | nothing, or `HoldsARate`, whose `name` is the rate's, where that folder holds a rate |
 | `control_cost(settings)` | what one control run of the target cost in the hunt made last, as the hunt's name and dollars, or `None` |
@@ -1048,7 +1052,9 @@ is two of Trace's counts divided, and that is all the arithmetic in the module.
 - `confirmed`: Trace says *different*, the candidate's arm failed more, and the adjusted p-value
   is at or under `q`;
 - `too small to tell`: Trace says so, and `repeats_needed` is Trace's count of repeats that
-  would decide, or `None` where it gives none;
+  would decide, or `None` where it gives none, and where the control failed every run: no candidate can
+  fail more than that, however often it is run. `confirm` then opens with how many runs the agent failed
+  with nothing changed, and its `next:` line is `poisson-break doctor --run`;
 - `not confirmed`: anything else, with a `note` where there is something to say: `failed less`
   when the candidate's arm failed less than the control, `not after the correction` when Trace's
   *different* did not hold across the candidates, and `nothing to compare` when no case has an
@@ -1147,11 +1153,13 @@ the line ends by saying how many of the new runs, and an `outcomes` row and `out
 `--json` say it too; on a `Rechecked` they are `ended_failed_now`, and those of the runs it was compared
 with `ended_failed_before`. No phrase and no exit code moves for them. A second table, `landed` with `before`
 and `now`, says [in how many runs of each](#in-how-many-runs-a-change-reached-the-agent) the finding's
-change reached the agent. It prints one `next:` line, Trace's report on the finding that matters
-most, and under `--json` every finding's, in `next`. A `--check` that failed has a `check` line, its last
-before `next:`, that names the findings that failed it. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its findings,
-those left out and its number of runs, and runs and writes nothing; it is refused as `recheck` is
-where a reference arm has runs missing or an earlier recheck was begun the other way.
+change reached the agent. It prints one `next:` line, Trace's report on one finding: one that
+fails more, else one that fails less, else one that did not change; and under `--json` every
+finding's, in `next`. A `--check` that failed has a `check` line, its last before `next:`, that names
+the findings that failed it. `planned_recheck(hunt)` says what `recheck(hunt)` would do now, its
+findings, those left out and its number of runs, and runs and writes nothing; it is refused as
+`recheck` is where a reference arm has runs missing, where the hunt has no stored run to compare with,
+as in a clone, or where an earlier recheck was begun the other way.
 
 **Holding a fix.** `poisson-break recheck --fixed` asks whether each finding's fault breaks the agent as
 it is now. [In CI](recheck.md#in-ci) is how to use it; this is what it does.
@@ -1439,6 +1447,10 @@ how many such runs are not counted as failures, as in
 `failed in 0 of 200 runs, with 24 that ended "failed" not counted as failures: at most 1.9%`. The
 `outcomes` row has the line to set. A rate made by 0.3.9 or before says it too when it is shown
 again, and its file is left as it was.
+
+**What to do next** is on the `next:` line, and in `next` under `--json`: `findings` where runs failed and the
+last hunt has a finding, `hunt` where it has none or there is no hunt, and `recheck --fixed` where no run
+failed. A rate with no failed run beside a hunt that has no finding prints no such line.
 
 **A run that could not be counted** is not left out and not taken for a pass. The low end reads
 every such run as a pass, the high end reads every one as a failure, and no single percentage is

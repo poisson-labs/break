@@ -98,7 +98,10 @@ Reading `break.toml` imports none of your code, so the name is not checked there
 unknown before any run. The `own-fault` example is this fault in a full hunt:
 
 ```sh
+mkdir own-fault
+cd own-fault
 poisson-break init --example own-fault
 poisson-break hunt --yes
 poisson-break confirm --yes
+cd ..
 ```

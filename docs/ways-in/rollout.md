@@ -141,13 +141,13 @@ Break calls your tools for real, many times. So every tool your agent calls has 
 | `"off"` | Break never touches it: no fault is put on it, and its calls pass straight through |
 
 **Which names a tool can have.** A tool's name is part of the name of each fault put on it, so it is
-ASCII letters, digits, `_`, `.` and `-`, and does not start with `.` or `-`: `lookup_order`,
-`orders.lookup` and `mcp__orders__look-up` are taken, `orders/lookup` and `look up` are not. TOML wants
-quotes round a name with a dot in it: `"orders.lookup" = "read"`. `doctor`, `hunt`, `rate` and `init`
-refuse any other name before any run. The name is Break's own for the tool: give it another in `[tools]`,
-and in its `wrap` line where it has one, and leave the name your framework or an MCP server gives it as
-it is. For a tool wrapped in a loop over a server's list, that is
-`wrap(tool.name.replace("/", "_"), call)`. A tool classed `off` can have any name, and so can every tool
+ASCII letters, digits, `_`, `.`, `-` and `/`, and does not start with `.`, `-` or `/`: `lookup_order`,
+`orders.lookup`, `orders/lookup` and `mcp__orders__look-up` are taken, `orders:lookup` and `look up` are
+not. TOML wants quotes round a name with a dot or a slash in it: `"orders/lookup" = "read"`. `doctor`,
+`hunt`, `rate` and `init` refuse any other name before any run. The name is Break's own for the tool:
+give it another in `[tools]`, and in its `wrap` line where it has one, and leave the name your framework
+or an MCP server gives it as it is. For a tool wrapped in a loop over a server's list, that is
+`wrap(tool.name.replace(":", "_"), call)`. A tool classed `off` can have any name, and so can every tool
 where `[vary] tools` is empty.
 
 A `write` tool with neither `repeatable` nor a stand-in is refused before any run. A tool your

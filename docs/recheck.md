@@ -75,8 +75,9 @@ finding fails more than it did, by the settings as they are. So it passes such a
 not listed, and with the word listed it still passes where the reference runs failed as often.
 
 The `next:` line is the `poisson-trace fix-check` command for one finding's whole report: one that
-fails more, else one that still fails, else one too small to tell. Both runs have the finding's number in
-their names, `reference-2` and `recheck-1-2` for finding 2, so for another finding put its number there.
+fails more, else one that fails less, else, where none changed, one that still fails or is too small to
+tell. Both runs have the finding's number in their names, `reference-2` and `recheck-1-2` for finding 2,
+so for another finding put its number there.
 Run it from the same folder: the path after `--store` starts there. When the hunts are kept outside that
 folder the line gives the store's full path. `--json` always does, and has the command of every finding
 under `next`.
@@ -98,7 +99,7 @@ tool.
 | `fails less` | Trace found the two shares different, and the new one lower |
 | `fails more` | Trace found them different, and the new one higher |
 | `no significant difference` | Trace had the runs to see the difference you asked about and did not see one |
-| `too small to tell` | there were too few runs to decide; the row says how many repeats would, where Trace gives a count |
+| `too small to tell` | there were too few runs to decide; the row says how many repeats would, where Trace gives a count, and where it is the same for every such finding a line under the table says it once |
 
 `still fails` comes before the phrase when the finding failed before, fails now no less often, and
 Trace does not say `fails more`: `still fails, too small to tell` of an agent that nobody has fixed.
@@ -107,7 +108,7 @@ one with 0.000 before and a share above that now is a failure that was not there
 `--json` gives the phrase alone.
 
 `recheck` runs a finding as often as `confirm` did. To give findings more repeats, set `repeats`
-under `[confirm]` in `break.toml` to the count the row says, then `hunt` and `confirm` again with
+under `[confirm]` in `break.toml` to the count Break gives, then `hunt` and `confirm` again with
 the agent as it was before the fix, and `recheck` the agent as it is now. A line under the table
 gives this step where Trace gives a count. With very few cases it can give none, and there is then no
 line: add cases to the case file, and make a new hunt.
@@ -268,8 +269,9 @@ last step a `working-directory`. If your agent calls a hosted model, give that s
 
 `recheck` reads a hunt and not only its findings. Beside your agent, `break.toml` and the case file,
 commit two things from the hunt's folder, `break-runs/<hunt>/`: `hunt.json` and the `findings/`
-folder. `--fixed` needs nothing more, and neither does `--old`. This `.gitignore` keeps those two and
-leaves out the rest, which is mostly the stored runs:
+folder. `--fixed` needs nothing more, and neither does `--old`. A plain `recheck` compares with the stored
+runs, so in a clone, which has none, it says so and prints the `--fixed` command. This `.gitignore` keeps
+those two and leaves out the rest, which is mostly the stored runs:
 
 ```gitignore
 break-runs/*/*

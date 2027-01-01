@@ -252,7 +252,8 @@ class Tested:
     arm over the cases Trace compared; ``difference``, ``lo`` and ``hi`` Trace's difference and
     its interval; ``p`` Trace's p-value and ``adjusted_p`` Prove's adjustment of it across the
     stage's candidates. ``repeats_needed`` and ``inputs_needed`` are Trace's counts of what
-    would decide, there when the verdict is ``too small to tell``. ``left_out`` is Trace's count
+    would decide, there when the verdict is ``too small to tell`` and the control did not fail
+    every run. ``left_out`` is Trace's count
     of the cases it left out, by why; ``flagged`` the cases Trace flagged as changed on their
     own; ``no_outcome`` the cases with no run that has an outcome in one of the two arms, read
     from the stored rows. A candidate with ``nothing to compare`` has no numbers. ``landing`` is
@@ -1215,10 +1216,12 @@ def _judge(hunt: Hunt, stage: _Stage, stored: _Stored) -> tuple[Tested, ...]:
             verdict, note = "not confirmed", "not after the correction"
         else:
             verdict = "not confirmed"
-        guidance = doc["guidance"] or {}
+        control_rate = _rate(doc, "old")
+        # none can fail more than a control that failed every run, so no count would decide
+        guidance = doc["guidance"] or {} if control_rate < 1 else {}
         tested.append(Tested(
             number=number, condition=name, arm=run_id, verdict=verdict, note=note,
-            rate=_rate(doc, "new"), control_rate=_rate(doc, "old"),
+            rate=_rate(doc, "new"), control_rate=control_rate,
             difference=float(doc["difference"]["points"]),
             lo=_optional(doc["difference"]["lo"]), hi=_optional(doc["difference"]["hi"]),
             p=float(doc["test"]["p"]), adjusted_p=after,
@@ -1903,6 +1906,13 @@ def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
                   beside_old: bool) -> PlannedRecheck:
     for finding in findings:
         _inside(hunt, finding, finding.reference)
+    # none but what an earlier recheck made, as in a clone
+    if findings and not beside_old and all(
+            run_id.startswith(f"{hunt.name}-recheck-") for run_id in stored.runs()):
+        raise ConfirmError(
+            "this folder holds none of the hunt's runs, which are left out of a clone, so there is "
+            "nothing to compare with: run recheck --fixed, which needs none, or recheck with the "
+            "old agent side by side", reason="unfinished")
     sizes = {finding.number: len(finding.cases) * finding.repeats for finding in findings}
     left_out = tuple(
         (finding, f"none of the {_plural(sizes[finding.number], 'run')} of {finding.reference} "

@@ -492,10 +492,18 @@ def _arguments(args: Mapping[str, Any]) -> Mapping[str, Any]:
 
 def _failure_seen(wrong: BaseException) -> ToolError:
     """What a call raised, as the content of that call keeps it: a tool failure's own kind and
-    line, and for anything else the exception's type name and its text on one line."""
+    line, and for anything else the exception's type name and its text on one line. A text that
+    cannot be read is left empty, so that the agent gets the error its tool raised and no other.
+    Ctrl-C and the run's time limit pass through."""
     if isinstance(wrong, ToolFailure):
         return ToolError(kind=wrong.kind, message=wrong.message)
-    return ToolError(kind=type(wrong).__name__, message=" ".join(str(wrong).split()))
+    try:
+        text = " ".join(str(wrong).split())
+    except (KeyboardInterrupt, RunOutOfTime):
+        raise
+    except BaseException:
+        text = ""
+    return ToolError(kind=type(wrong).__name__, message=text)
 
 
 def _request(case: Mapping[str, Any]) -> str:

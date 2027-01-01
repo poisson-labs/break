@@ -141,7 +141,7 @@ def test_bd20_each_rate_spends_from_its_own_cap_in_dollars(tmp_path: Path) -> No
     kept = len(rows(small))
     assert ran.exit == 3 and 28 <= kept <= 30, ran
     assert said(ran)[0].startswith(f"stopped  {RATE} stopped at {kept} of 50 draws (")
-    assert nexts(ran)[-1] == f"poisson-break rate --hunt {RATE}"
+    assert nexts(ran)[-1] == f"poisson-break rate --hunt {RATE} --yes"
     raised = small.settings.read_text(encoding="utf-8").replace('"dollars" = 0.03', '"dollars" = 0.06')
     small.write(raised)
     measured(small)

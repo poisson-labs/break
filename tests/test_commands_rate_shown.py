@@ -114,7 +114,7 @@ def test_a_note_names_rate_again_only_where_it_would_make_a_rate(tmp_path: Path,
     told = notes(ran)
     assert len(told) == 1 and RATE in told[0], ran
     assert (AGAIN in told[0]) == works, told
-    assert nexts(ran) == []
+    assert nexts(ran) == ["poisson-break hunt"]
     again = rate(p, "--again", "--dry-run")
     assert (again.exit == 0) == works, again
 

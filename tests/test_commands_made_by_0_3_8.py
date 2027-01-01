@@ -116,7 +116,7 @@ def _comparable(text: str, folder: Path) -> Any:
 
 def since(key: str, was: dict[str, Any]) -> None:
     """What 0.3.8 did not print: whether a stand-in ran, which the desk's tools do not have, how often each change landed,
-    which is in every run here, and the notes."""
+    which is in every run here, the notes, and what to do with a rate."""
     def landed(runs: int) -> dict[str, Any]:
         return {"runs": runs, "landed": runs, "not_counted": 0,
                 "changes": [{"change": "tool:lookup_order#1=error", "landed": runs}]}
@@ -133,6 +133,8 @@ def since(key: str, was: dict[str, Any]) -> None:
             finding.update(landing_before=landed(9), landing_now=landed(9))
     if key in ("confirm_again", "recheck_finished"):
         was["notes"] = []
+    if key in ("rate_finished", "rate_shown"):
+        was["next"] = ["poisson-break hunt"]
 
 
 @pytest.mark.parametrize("key", WALK)

@@ -1,6 +1,6 @@
 """A hunt or a rate that is refused for the name of a tool leaves what its folder says of it, byte for byte.
 
-A tool named `orders/lookup` can have no fault put on it, and `hunt` and `rate` refuse the settings that name one before
+A tool named `orders:lookup` can have no fault put on it, and `hunt` and `rate` refuse the settings that name one before
 they open anything. That is no end of the command: a hunt that had ended still reads as ended, one that was cut still
 reads as cut, and a new one is not begun. With the name put right, the one that was cut goes on, and ends.
 """
@@ -16,7 +16,7 @@ from tests.ended_support import BETWEEN, COMMAND, HUNT, RATE, Desk, Starts, answ
 
 __all__ = ["start"]
 
-GOOD, BAD = '"check_policy" = "read"', '"check_policy" = "read"\n"orders/lookup" = "read"'
+GOOD, BAD = '"check_policy" = "read"', '"check_policy" = "read"\n"orders:lookup" = "read"'
 GO_ON = {"hunt": f"hunt --hunt {HUNT}", "rate": f"rate --hunt {RATE}"}
 WORDS = [("hunt", GO_ON["hunt"]), ("hunt", "hunt"), ("rate", GO_ON["rate"]), ("rate", "rate")]
 
@@ -26,7 +26,7 @@ def _refused(made: Desk, words: str) -> None:
     before, runs = made.files(), made.runs
     for more in ("--yes", "--dry-run"):
         line = refused_once(made.did(*words.split(), more), 1)
-        assert '"orders/lookup"' in line and "a tool's name is" in line
+        assert '"orders:lookup"' in line and "a tool's name is" in line
     assert made.files() == before and made.runs == runs
 
 

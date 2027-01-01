@@ -123,7 +123,7 @@ def test_a_rate_says_what_its_runs_cost_under_json_where_prices_are_set(tmp_path
     assert ended["no_token_count"] == 2
     again = json_document(rate(p, "--json"))
     assert (again["dollars"], again["no_token_count"]) == (ended["dollars"], 2)
-    assert list(again)[-2:] == ["dollars", "no_token_count"]
+    assert list(again)[-3:] == ["dollars", "no_token_count", "next"]
 
 
 def test_a_rate_whose_runs_all_gave_a_count_has_no_count_of_those_that_did_not(tmp_path: Path) -> None:

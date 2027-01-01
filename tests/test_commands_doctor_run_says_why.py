@@ -231,7 +231,8 @@ def test_an_agent_that_fails_its_first_case_another_way_is_ready_and_said_to_hav
 def test_a_run_ended_failed_that_nothing_counts_is_named_with_the_line_to_set(tmp_path: Path) -> None:
     proj = desk(tmp_path, ends="failed")
     ran = once(proj)
-    assert verdict(ran) == ("ready", LOADS)
+    assert verdict(ran) == ("ready", f'{LOADS}, and its first case, k1, ended "failed" with nothing changed, which is '
+                            "counted as no failure")
     assert rows(ran, "ready")["outcomes"] == (
         '1 of 1 run ended "failed", which is counted as no failure; if it is one, set '
         'outcomes = ["unresolved", "failed"] under [fails] in break.toml and then hunt')

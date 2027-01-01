@@ -124,10 +124,10 @@ _JOIN = " + "
 _NEXT_CHANGE = re.compile(r" \+ (?=(?:" + "|".join(SURFACES) + r"):)")
 
 # A fault's name is a word: letters, digits and underscores, so it can sit after `=` and before
-# `#` in a condition name. A tool's name is as frameworks write them: letters, digits, `_`, `.`
-# and `-`, and none of the characters the grammar uses.
+# `#` in a condition name. A tool's name is as frameworks write them: letters, digits, `_`, `.`,
+# `-` and `/`, and none of the characters the grammar uses.
 _WORD = re.compile(r"[A-Za-z0-9_]+")
-_TOOL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+_TOOL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
 _WHOLE = re.compile(r"[0-9]+")
 _RANGE = re.compile(r"([0-9]+)-([0-9]+)")
 _RATE = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
@@ -498,7 +498,7 @@ def _parse_tool(rest: str, piece: str) -> Change:
     if not _TOOL_NAME.fullmatch(tool):
         raise ChangeError(
             f'"{piece}" names the tool {_shown(tool)}; a tool\'s name is letters, digits, "_", '
-            '"." and "-"')
+            '".", "-" and "/"')
     call = _position(sigil, position, piece, rates=True)
     _known("tool", fault, piece, "a tool fault")
     return Change(surface="tool", tool=tool, fault=fault, call=call)

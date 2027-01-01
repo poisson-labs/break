@@ -65,6 +65,7 @@ measured  Under the mix "a week in November" (de5074816c54), on 6 cases, the age
   drawn a change     16 runs, 11 failed; the change landed in 13, and 11 of those failed
   failures           failed 11
   The range is Prove's Wilson interval. It holds for this mix and this case file, with each run starting clean.
+next: poisson-break hunt
 ```
 
 Before it runs, Break shows the plan and asks. `--yes` answers for you, and `--dry-run` stops at
@@ -86,6 +87,12 @@ the plan. Then the result:
 
 Here every failure came with a change, and with nothing wrong the desk never failed.
 
+The `next:` line is the way to a lower number. With no finding yet it is `poisson-break hunt`, which looks for
+the conditions the agent fails under. Once `confirm` has written findings it is `poisson-break findings`. Fix
+one, `recheck` it, then measure again with `poisson-break rate --again`. Where no run failed it is
+`recheck --fixed`, which checks that the findings stay fixed. There is no such line where no run failed and the
+last hunt has no finding either.
+
 ## When there is no single number
 
 | The first line says | What it means |
@@ -98,7 +105,8 @@ Here every failure came with a change, and with nothing wrong the desk never fai
 
 ## Stop, finish, ask again
 
-Ctrl-C, a cap or a closed terminal loses no finished run. A rate that stopped gives no number yet.
+Ctrl-C, a cap or a closed terminal loses no finished run. A rate that stopped gives no number yet. At a
+cap its line names the setting to raise first, `hours` or `dollars` under `[limits]`, and what it is now.
 The same command goes on with the runs that are missing and ends with the result it would have had:
 
 ```sh
@@ -111,6 +119,7 @@ measured  Under the mix "a week in November" (de5074816c54), on 6 cases, the age
   drawn a change     16 runs, 11 failed; the change landed in 13, and 11 of those failed
   failures           failed 11
   The range is Prove's Wilson interval. It holds for this mix and this case file, with each run starting clean.
+next: poisson-break hunt
 ```
 
 This one had finished, so nothing ran and the same result is printed. To measure again, after a
@@ -136,6 +145,7 @@ measured  Under the mix "a week in November" (de5074816c54), on 6 cases, the age
   drawn a change     15 runs, 8 failed; the change landed in 15, and 8 of those failed
   failures           failed 8
   The range is Prove's Wilson interval. It holds for this mix and this case file, with each run starting clean.
+next: poisson-break hunt
 ```
 
 The new rate draws its own runs, so its number differs a little even though nothing changed. The

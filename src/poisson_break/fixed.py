@@ -65,7 +65,7 @@ from poisson_break.hunt import (
     run_arm,
     tools_called,
 )
-from poisson_break.look import fmt_count
+from poisson_break.look import fmt_count, one_line
 
 __all__ = [
     "BREAKS",
@@ -583,7 +583,7 @@ def _beside(findings: Sequence[Checked], clean: _Runs) -> list[str]:
         notes.append(f"the agent failed {fmt_count(clean.failed)} of {fmt_count(len(clean))} runs "
                      "with no fault")
     for one in findings:
-        named = f"finding {one.number} ({one.condition})"
+        named = f"finding {one.number} ({one_line(one.condition)})"
         if one.unlanded:
             notes.append(f"{named}: the fault landed in no run, so these runs do not show what "
                          "your agent does when it lands")

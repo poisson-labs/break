@@ -1,6 +1,6 @@
 """A tool no fault can be put on is named, and never ends in a plain `nothing found`.
 
-A fault's name holds its tool's, in ASCII letters, digits, `_`, `.` and `-` with neither of the last two first. The desk
+A fault's name holds its tool's, in ASCII letters, digits, `_`, `.`, `-` and `/` with none of the last three first. The desk
 here fails whenever its one look-up fails, so a hunt that put a fault on the tool finds it, and one that finds nothing
 tried none. Held here:
 
@@ -30,13 +30,13 @@ import pytest
 from tests.commands_dialogue import Asked, converse
 from tests.commands_support import SOUND, Project, child_env, files_under, project, settings_text
 
-BAD = {"a slash": "orders/lookup", "a space": "orders lookup", "a colon": "orders:lookup", "a hash": "orders#lookup",
+BAD = {"a slash first": "/lookup", "a space": "orders lookup", "a colon": "orders:lookup", "a hash": "orders#lookup",
        "an accent": "commande_é", "a line break": "orders\nlookup", "an equals": "orders=lookup",
        "a tilde": "orders~lookup", "a dot first": ".lookup", "a dash first": "-lookup",
-       "a line break last": "lookup\n", "200 characters and a slash": "l" * 199 + "/"}
-GOOD = {"plain": "lookup_order", "a dot": "orders.lookup", "a server's": "mcp__x__orders-lookup",
+       "a line break last": "lookup\n", "200 characters and a colon": "l" * 199 + ":"}
+GOOD = {"plain": "lookup_order", "a dot": "orders.lookup", "a slash": "orders/lookup", "a server's": "mcp__x__orders-lookup",
         "an underscore first": "_lookup", "a digit first": "2lookup", "200 characters": "l" * 200}
-RULE = ('a tool\'s name is ASCII letters, digits, "_", "." and "-", and does not start with "." or "-"')
+RULE = ('a tool\'s name is ASCII letters, digits, "_", ".", "-" and "/", and does not start with ".", "-" or "/"')
 CHOOSES = (("doctor",), ("hunt", "--dry-run"), ("hunt", "--yes"), ("rate", "--dry-run"), ("rate", "--yes"))
 _number = itertools.count(1)
 
@@ -140,23 +140,23 @@ def test_a_name_that_is_taken_is_hunted(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_every_such_tool_is_named_at_once_and_no_other(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    p = desk(tmp_path, {"lookup_order": "read", "mail/send": "read", "look up": "read", "x/y": "off"})
+    p = desk(tmp_path, {"lookup_order": "read", "mail:send": "read", "look up": "read", "x:y": "off"})
     _, out, _ = said(p, monkeypatch, "doctor")
-    held_to_the_line(out, "mail/send", "look up")
-    assert '"lookup_order"' not in out and '"x/y"' not in out
+    held_to_the_line(out, "mail:send", "look up")
+    assert '"lookup_order"' not in out and '"x:y"' not in out
 
 
 def test_a_tool_wrapped_at_load_is_refused_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     p = desk(tmp_path, {"plain": "read"})
     module = tomllib.loads(p.settings.read_text(encoding="utf-8"))["target"]["entry"].partition(":")[0]
-    p.write(settings_text(entry=f"{module}:agent", tools={"plain": "read", "at/load": {
+    p.write(settings_text(entry=f"{module}:agent", tools={"plain": "read", "at:load": {
         "class": "read", "at": f"{module}:_tool"}}))
     _, out, _ = said(p, monkeypatch, "doctor")
-    held_to_the_line(out, "at/load")
+    held_to_the_line(out, "at:load")
 
 
-@pytest.mark.parametrize("over", [{"tools": {"orders/lookup": "off"}},
-                                  {"tools": {"orders/lookup": "read"}, "none_on": True}],
+@pytest.mark.parametrize("over", [{"tools": {"orders:lookup": "off"}},
+                                  {"tools": {"orders:lookup": "read"}, "none_on": True}],
                          ids=["the tool is off", "no tool fault is on"])
 def test_a_tool_no_fault_is_asked_for_has_any_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                                    over: dict[str, Any]) -> None:
@@ -172,9 +172,9 @@ def test_a_way_in_of_ones_own_is_named_in_place_of_the_wrap_line(tmp_path: Path)
     from tests.hunt_support import desk as own_way_in
     from tests.hunt_support import open_new
 
-    target = own_way_in(listed=("orders/lookup",))
-    with pytest.raises(HuntError, match=r'"orders/lookup".*\[tools\] in break\.toml and in the desk way in'):
-        open_new(tmp_path / "hunts", target=target, tools={"orders/lookup": "read"})
+    target = own_way_in(listed=("orders:lookup",))
+    with pytest.raises(HuntError, match=r'"orders:lookup".*\[tools\] in break\.toml and in the desk way in'):
+        open_new(tmp_path / "hunts", target=target, tools={"orders:lookup": "read"})
     assert target.runs == 0 and not (tmp_path / "hunts").exists()
 
 
@@ -216,12 +216,12 @@ def test_init_refuses_a_name_typed_before_it_asks_about_the_tool(tmp_path: Path)
 
     def answer(asked: Asked) -> str:
         assert asked.question.startswith("No tool was found"), asked.question
-        return "lookup_order, orders/lookup"
+        return "lookup_order, orders:lookup"
 
     ran, asked = converse(p, ["init", "--entry", entry, "--cases", "cases.jsonl"], answer,
                           PYTHONPATH=f"{p.folder}:" + child_env(p)["PYTHONPATH"])
     assert ran.exit == 1 and len(asked) == 1, (ran, asked)
-    held_to_the_line(ran.err.replace("\r", "").rpartition("error: ")[2], "orders/lookup")
+    held_to_the_line(ran.err.replace("\r", "").rpartition("error: ")[2], "orders:lookup")
     assert not p.settings.exists()
 
 
@@ -242,14 +242,14 @@ def as_made_before(p: Project, was: str, name: str, *also: str) -> None:
 def test_a_hunt_made_before_says_the_line_and_keeps_its_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     p = desk(tmp_path, {"lookup_order": "read"})
     document(p, monkeypatch, "hunt", "--yes", "--name", "h")
-    as_made_before(p, "lookup_order", "orders/lookup", "h/hunt.json")
+    as_made_before(p, "lookup_order", "orders:lookup", "h/hunt.json")
     module = tomllib.loads(p.settings.read_text(encoding="utf-8"))["target"]["entry"].partition(":")[0]
-    agent(p, module, {"orders/lookup": "read"})
+    agent(p, module, {"orders:lookup": "read"})
     before, runs = files_under(p.hunts), len(p.runs())
     for words in (("--dry-run",), ("--yes",)):
         code, out, err = said(p, monkeypatch, "hunt", "--hunt", "h", *words)
         assert code == 1 and out == "", (out, err)
-        held_to_the_line(err, "orders/lookup")
+        held_to_the_line(err, "orders:lookup")
     assert files_under(p.hunts) == before and len(p.runs()) == runs
 
 
@@ -277,18 +277,18 @@ def test_a_rate_left_unfinished_says_the_line_and_keeps_its_files(tmp_path: Path
     whole = json.loads(hunt_json.read_text(encoding="utf-8"))
     hunt_json.write_text(json.dumps({**whole, "distribution": mix}), encoding="utf-8")
     file.write_text(json.dumps({**held, "distribution": mix["id"]}), encoding="utf-8")
-    as_made_before(p, "second", "mail/send", f"{made.name}/hunt.json")
+    as_made_before(p, "second", "mail:send", f"{made.name}/hunt.json")
     before = files_under(p.hunts)
     code, out, err = said(p, monkeypatch, "rate", "--yes")
     assert code == 1 and out == "", (out, err)
-    held_to_the_line(err, "mail/send")
+    held_to_the_line(err, "mail:send")
     assert files_under(p.hunts) == before and p.runs() == []
 
 
 def test_the_findings_on_its_other_tools_work_as_they_did(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import poisson_break.hunt as hunt
 
-    p = desk(tmp_path, {"lookup_order": "read", "mail/send": "read"}, confirm={"candidates": 1})
+    p = desk(tmp_path, {"lookup_order": "read", "mail:send": "read"}, confirm={"candidates": 1})
     with monkeypatch.context() as earlier:  # a hunt as an earlier Break made it
         earlier.setattr(hunt, "check_tool_names", lambda *_, **__: None)
         assert document(p, earlier, "hunt", "--yes")["verdict"] == "found"
