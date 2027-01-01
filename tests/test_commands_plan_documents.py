@@ -15,11 +15,25 @@ import pytest
 
 from tests.commands_support import CODES, Project, cli, json_document
 from tests.conftest import REPO
-from tests.fixed_support import BROKEN, agent, hunt, hunted, put, swap, tool_file, written
+from tests.fixed_support import BROKEN, agent, hunt, hunted, put, tool_file, written
 from tests.test_commands_none_counted import _dead_reference, _printed
 
 REFERENCE = (REPO / "docs" / "reference.md").read_text(encoding="utf-8")
 SHARED = {"schema", "verdict", "sentence", "estimate", "source", "dollars"}
+STOPS = """\
+import os
+import signal
+
+import tools
+
+ASKED = []
+
+
+def stop_in_the_second_run():
+    ASKED.append(1)
+    if len(ASKED) == 2:
+        os.kill(os.getpid(), signal.SIGINT)
+"""
 MIX = 'schema = "poisson_break.distribution/1"\nname = "m"\n\n[weights]\n"no change" = 50.0\n"tool:lookup_order#1=error" = 50.0\n'
 
 
@@ -41,11 +55,10 @@ def plans(tmp_path_factory: pytest.TempPathFactory) -> dict[str, set[str]]:
     docs = [plan(proj, "hunt"), plan(proj, "hunt", "--hunt", "desk-1"), plan(searched, "confirm"), plan(proj, "recheck"),
             plan(proj, "recheck", "--fixed")]
 
-    # a recheck that stopped on its way is gone on with
-    put(proj, "desk.py", agent(look="__import__('time').sleep(0.3) or getattr(tools, tool)(order)"))
+    # a recheck that stopped on its way is gone on with: Ctrl-C in its second run, however long a run takes
+    put(proj, "desk.py", agent(load=STOPS, look="stop_in_the_second_run() or getattr(tools, tool)(order)"))
     before = proj.settings.read_text(encoding="utf-8")
-    swap(proj, "break.toml", '"hours" = 2', '"hours" = 0.0001')
-    assert cli(proj, "recheck", "--yes").exit == CODES["stopped"]
+    assert cli(proj, "recheck", "--yes").exit == CODES["interrupted"]
     proj.settings.write_text(before + '\n[rate]\nmix = "mix.toml"\ndraws = 50\n', encoding="utf-8")
     docs += [plan(proj, "recheck"), plan(proj, "rate")]
     docs.append(asked_again(folder / "small"))
