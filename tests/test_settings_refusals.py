@@ -559,6 +559,16 @@ def test_one_as_far_below_nought_is_refused_as_below_its_least(table: str, key: 
     assert said.endswith(f", not a whole number of {least} or more"), said
 
 
+@pytest.mark.parametrize("value", [LARGEST + 1, 2**64, 10**100], ids=["one above", "2^64", "a hundred digits"])
+def test_a_setting_of_one_s_own_is_held_to_the_same_largest(value: int) -> None:
+    line = f'stock = ["full", {value}]'
+    said = str(refused_at(doc(vary__env=line), "vary.env.stock", line))
+    assert said.endswith(f" is above the largest whole number Break takes, {LARGEST}"), said
+    assert str(value) not in said
+    held = settings().loads(doc(vary__env=f'stock = ["full", {LARGEST}, -7]'))
+    assert held.vary.env[0].values == ("full", LARGEST, -7)
+
+
 # ---------------------------------------------------------------------------
 # anything else malformed
 # ---------------------------------------------------------------------------
