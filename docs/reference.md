@@ -1278,7 +1278,9 @@ names and the fault was put on it, or the request or the setting it names was ch
 change of its condition did. A hunt that is already on disk is counted from its stored runs, with no new run.
 
 A fault can land and leave the reply as it was: `malformed` does nothing to plain text, and `cut_off` nothing
-to a reply that is short enough already. The agent then got its tool's real answer, and the run counts as
+to a reply that is short enough already. Neither of them, nor `planted_instruction`, does anything to a mapping or
+a list that cannot be written out as JSON: one that holds itself, is nested too deep, or has over a million parts.
+The agent then got its tool's real answer, and the run counts as
 landed.
 
 `in 0 of 60 runs` means that no run met the fault, so nothing was tested there. The agent may not have made

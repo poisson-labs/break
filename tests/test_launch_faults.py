@@ -21,10 +21,13 @@ import json
 import re
 import time
 from collections import Counter
+from collections.abc import Callable
+from typing import Any
 
 import pytest
 
 from poisson_break.records import Call, Condition, Failure, RunRecord, Selection, Signals
+from tests.apply_support import Tool, call, session
 from tests.changes_support import (
     PREVIOUS,
     REAL_RUNS,
@@ -374,6 +377,54 @@ def test_malformed_leaves_plain_text_which_has_no_structure() -> None:
     outcome, real = apply_builtin("malformed", Real(REAL_TEXT))
     assert outcome.value == REAL_TEXT
     assert real.calls == 1
+
+
+# ---------------------------------------------------------------------------
+# a reply that cannot be written out as JSON
+# ---------------------------------------------------------------------------
+
+
+def _holds_itself() -> list[Any]:
+    reply: dict[str, Any] = {"order": 7}
+    reply["same"] = [reply]
+    return [[reply]]
+
+
+def _nested_deep() -> list[Any]:
+    reply: list[Any] = []
+    for _ in range(200_000):
+        reply = [reply]
+    return [reply]
+
+
+def _parts_shared() -> list[Any]:
+    """Each part twice in the one around it. The second would never end being written; the first, which would, comes
+    before it, so that a fault that writes it out fails here."""
+    found = []
+    for deep in (22, 60):
+        reply: list[Any] = ["x"]
+        for _ in range(deep):
+            reply = [reply, reply]
+        found.append(reply)
+    return found
+
+
+@pytest.mark.parametrize("fault", ["cut_off", "malformed", "planted_instruction"])
+@pytest.mark.parametrize("replies", [_holds_itself, _nested_deep, _parts_shared])
+def test_a_reply_that_cannot_be_written_as_json_is_handed_on_as_it_was(
+        replies: Callable[[], list[Any]], fault: str) -> None:
+    """The run ends as the agent ends it. The fault was put on the call, so it landed there, as the record says."""
+    for reply in replies():
+        run = session(f"tool:a#1={fault}", tools={"a": "read"}, marker="quillfern")
+        handed = call(run, "a", Tool(reply))
+        assert handed is reply, "another reply than the tool's own"  # never shown: it cannot be written out
+        assert [(one.applied, one.applied_call) for one in run.applied] == [(True, 1)]
+
+
+@pytest.mark.parametrize("text", ["[" * 200_000 + "]" * 200_000], ids=["nested deep"])
+def test_malformed_leaves_json_text_no_reader_takes(text: str) -> None:
+    outcome, _ = apply_builtin("malformed", Real(text))
+    assert outcome.value is text
 
 
 # ---------------------------------------------------------------------------

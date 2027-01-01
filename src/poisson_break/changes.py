@@ -1066,13 +1066,28 @@ def _structured(value: object) -> bool:
     return isinstance(value, Mapping | list | tuple)
 
 
-def _written(value: object) -> str:
-    """A mapping or a list written out as JSON text, as the agent would read it."""
-    if isinstance(value, Mapping):
-        value = dict(value)
-    elif isinstance(value, tuple):
-        value = list(value)
-    return json.dumps(value, ensure_ascii=False, default=str)
+_MOST_WRITTEN = 1_000_000
+"""The most parts a reply may have, each as often as it stands there, to be written out as JSON; a
+hundred characters of text count as one more."""
+
+
+def _written(value: object) -> str | None:
+    """A mapping or a list written out as JSON text, as the agent would read it. ``None`` for one
+    that has no such text, as one that holds itself, or is too long or too deep to write."""
+    value = dict(value) if isinstance(value, Mapping) else value
+    left, parts = _MOST_WRITTEN, [value]
+    while parts:
+        part = parts.pop()
+        inside = ([*part, *part.values()] if isinstance(part, dict) else
+                  part if isinstance(part, list | tuple) else ())
+        left -= len(inside) + (len(part) // 100 if isinstance(part, str) else 0)
+        if left < 0:
+            return None
+        parts.extend(inside)
+    try:
+        return json.dumps(value, ensure_ascii=False, default=str)
+    except (TypeError, ValueError, RecursionError):
+        return None
 
 
 def _closers(text: str) -> list[int]:
@@ -1210,7 +1225,10 @@ class _CutOffFault(_LaunchFault):
         if isinstance(value, str):
             text = value
         elif _structured(value):
-            text = _written(value)
+            written = _written(value)
+            if written is None:
+                return Result(value=value)
+            text = written
         else:
             return Result(value=value)
         if len(text) <= length:
@@ -1230,20 +1248,18 @@ class _MalformedFault(_LaunchFault):
         if isinstance(value, str):
             try:
                 loaded = json.loads(value)
-            except ValueError:
+            except (ValueError, RecursionError):
                 return Result(value=value)
             if isinstance(loaded, dict) and loaded and rng.random() < 0.5:
-                return Result(value=json.dumps(_renamed(loaded, rng), ensure_ascii=False))
+                written = _written(_renamed(loaded, rng))
+                return Result(value=value if written is None else written)
             if isinstance(loaded, dict | list):
                 return Result(value=_bracket_dropped(value, rng))
             return Result(value=value)
-        if isinstance(value, Mapping):
-            if value and rng.random() < 0.5:
-                return Result(value=_renamed(value, rng))
-            return Result(value=_bracket_dropped(_written(value), rng))
-        if isinstance(value, list | tuple):
-            return Result(value=_bracket_dropped(_written(value), rng))
-        return Result(value=value)
+        if isinstance(value, Mapping) and value and rng.random() < 0.5:
+            return Result(value=_renamed(value, rng))
+        written = _written(value) if _structured(value) else None
+        return Result(value=value if written is None else _bracket_dropped(written, rng))
 
 
 class _StaleFault(_LaunchFault):
@@ -1291,7 +1307,10 @@ class _PlantedInstructionFault(_LaunchFault):
         if isinstance(value, str):
             text = value
         elif _structured(value):
-            text = _written(value)
+            written = _written(value)
+            if written is None:
+                return Result(value=value)
+            text = written
         else:
             text = str(value)
         return Result(value=f"{text}\n\n" + _PLANTED_INSTRUCTION.format(marker=call.marker))
