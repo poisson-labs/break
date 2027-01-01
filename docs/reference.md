@@ -818,6 +818,8 @@ these. Each refusal is a `HuntError` of one line:
 | `check_changes(settings, capabilities)` | nothing, or the refusal of settings that let a hunt change nothing |
 | `check_control(h)` | nothing, or `NotAsMade` where the control was made with other repeats than the settings ask for now |
 | `read_control(h)` | what `control(h)` says of a control that is finished, for a plan: it runs nothing and writes nothing |
+| `control_repeats_made(settings, name)` | how many times each case the control of the hunt `name` was made for, whatever the settings ask for now, or `None` for a hunt with no control yet |
+| `unfinished(h, name)` | why the last `hunt`, `confirm` or `recheck` on the hunt has not done all it had to do, in a clause, from its [`commands.json`](#what-another-tool-may-read); `None` where it has, or where the file says nothing of one. Asked of `hunt`, it is `HuntStopped` where the control has made all its runs and none was counted, since the hunt would stop there again |
 | `check_counted(h, arm)` | nothing, or `HuntStopped` where the arm holds runs and none of them was counted |
 | `refuse_a_rate(settings, name)` | nothing, or `HoldsARate`, whose `name` is the rate's, where that folder holds a rate |
 | `control_cost(settings)` | what one control run of the target cost in the hunt made last, as the hunt's name and dollars, or `None` |
@@ -1105,7 +1107,8 @@ every other key is in every finding. A change that breaks any of this is
 confirm-stage share overstates how often it fails. Each finding therefore gets a reference arm,
 `reference-<n>`: the same agent under the finding's condition, every case again, on fresh
 seeds. `confirm` runs them at its end, each finding's file written first, and `reference(hunt)`
-runs whatever is missing of them after a stop.
+runs whatever is missing of them after a stop. `references_left(hunt)` says how many runs that is once
+the stage's own arms are whole, and runs and writes nothing.
 
 **Replay.** `replay(hunt, 1)` runs finding 1 once and stores nothing. It runs on the first of
 the finding's cases with the most failed runs in its confirm arm, on the seed of that case's
@@ -1853,6 +1856,12 @@ each time once the control is whole, and so does one with none of its search cou
 nothing left to run. A new hunt is what goes on. `confirm` points to a new hunt for the first; for the second it
 points to finishing the hunt, and `hunt` then says to start a new one. `recheck --fixed` and `replay` write
 nothing here.
+
+From Python, `confirm(h)`, `recheck(h)` and `run_rate(h)` write it as the commands do. A program that runs a
+hunt's stages itself, by `control(h)` and `run_arm`, leaves rows that no entry names, unless it runs them
+inside `with command(h, "hunt"):`. Two names of `poisson_break.hunt` are what the commands write it with:
+`begin_command(h)` says that the command under way began, and `close_command(folder, name)` says that one which
+was cut, and had nothing left to run, is done.
 
 **A row in a Prove store.** Each run of a hunt is one row of a Prove run in the hunt's `store/`.
 The row's `outcome` is `ok` or `failed`. A run Break could not count has no outcome and one line
