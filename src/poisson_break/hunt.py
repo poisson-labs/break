@@ -1006,8 +1006,9 @@ def _read_file(folder: Path) -> dict[str, Any]:
     except FileNotFoundError:
         raise HuntError(f'there is no hunt at "{folder}": it holds no {_HUNT_FILE}') from None
     except (OSError, ValueError, RecursionError) as wrong:
-        raise HuntError(f'the hunt at "{folder}" could not be read '
-                        f"({_one_line(wrong)})") from None
+        why = ("it is not text in UTF-8" if isinstance(wrong, UnicodeDecodeError)
+               else _one_line(wrong))
+        raise HuntError(f'"{path}" could not be read ({why})') from None
     if not isinstance(data, dict) or data.get("schema") != HUNT_SCHEMA:
         raise HuntError(f'"{path}" is not a hunt this Break reads: its schema is not '
                         f"{HUNT_SCHEMA}")

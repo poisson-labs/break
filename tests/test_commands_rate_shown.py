@@ -205,6 +205,13 @@ def test_an_ended_rate_whose_result_is_not_whole_is_refused_in_one_line(
     assert files_under(p.hunts) == left
 
 
+def test_a_rate_whose_hunt_json_is_not_text_is_named_and_none_of_it_is_shown(tmp_path: Path) -> None:
+    p, _ = ended(tmp_path)
+    (p.hunt(RATE) / "hunt.json").write_bytes(b"\xff\xfe{}")
+    assert refused_once(rate(p, "--hunt", RATE), 1) == (
+        f'error: "{p.hunt(RATE) / "hunt.json"}" could not be read (it is not text in UTF-8)')
+
+
 @pytest.mark.parametrize("result", ["x", {}, 0, []], ids=["text", "an empty table", "a number", "a list"])
 def test_a_rate_not_finished_holds_no_result(tmp_path: Path, result: Any) -> None:
     p = project(tmp_path)

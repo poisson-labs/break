@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, erro
 from tests.distribution_support import mix_text, read, wide
 from tests.rate_support import RATE, measured
 from tests.rate_support import project as rate_project
+from tests.look_support import Ran
 from tests.search_support import search
 
 DIGITS = "7" * (sys.get_int_max_str_digits() + 700)
@@ -123,12 +125,10 @@ def test_a_hunt_with_such_a_log_is_refused_once_and_runs_nothing(tmp_path: Path)
         (one,) = errors(said)
         assert f"line {line} of proposals.jsonl is not text in UTF-8" in one and "secret" not in said.out + said.err, said
         assert "unexpected" not in said.err, said
+        assert nexts(said) == [] and "plan" not in said.out + said.err, said
     assert (files_under(folder), len(p.runs())) == (before, ran)
 
-        assert nexts(said) == [] and "plan" not in said.out + said.err, said
 
-@pytest.fixture
-def with_candidates(tmp_path: Path) -> Project:
 def test_a_log_whose_last_line_was_cut_short_is_planned_as_ever(tmp_path: Path) -> None:
     """A write that was cut leaves half a line, in the middle of a character too: going on takes it off."""
     p = project(tmp_path, WEAK_TO_ERROR)
@@ -143,6 +143,8 @@ def test_a_log_whose_last_line_was_cut_short_is_planned_as_ever(tmp_path: Path) 
     assert log.read_bytes() == whole
 
 
+@pytest.fixture
+def with_candidates(tmp_path: Path) -> Project:
     p = project(tmp_path, WEAK_TO_ERROR)
     prepared(p, ["tool:lookup_order#1=error"])
     return p
@@ -185,6 +187,34 @@ def copied(made: Project, tmp_path: Path) -> Project:
 
 OPENING = [("findings",), ("findings", "1"), ("hunt", "--hunt", "desk-1", "--yes"), ("hunt", "--hunt", "desk-1", "--dry-run"),
            ("confirm", "--yes"), ("confirm", "--dry-run"), ("replay", "1"), ("recheck", "--yes")]
+
+
+@pytest.fixture
+def here(copied: Project, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Callable[..., Ran]:
+    """A command in the copied project, run in this process."""
+    from poisson_break import cli as commands
+
+    monkeypatch.setenv("HOME", str(copied.home))
+    monkeypatch.setenv("BREAK_TEST_RUNS_LOG", str(copied.runs_log))
+    monkeypatch.chdir(copied.folder)
+
+    def run(*words: str) -> Ran:
+        code = commands.main([*words])
+        said = capsys.readouterr()
+        return Ran(exit=code, out=said.out, err=said.err)
+
+    return run
+
+
+@pytest.mark.parametrize("words", [(), ("--hunt", "desk-1")], ids=["the latest", "the one named"])
+@pytest.mark.parametrize("command", ["findings", "confirm", "replay", "recheck"])
+def test_a_hunt_json_that_is_not_text_is_named_and_none_of_it_is_shown(
+        copied: Project, here: Callable[..., Ran], command: str, words: tuple[str, ...]) -> None:
+    file = copied.hunt("desk-1") / "hunt.json"
+    file.write_bytes(b"\xff\xfe{}")
+    said = here(command, *(("1",) if command == "replay" else ()), *words)
+    assert refused_once(said, 1) == f'error: "{file}" could not be read (it is not text in UTF-8)'
+    assert "poisson-break hunt" not in nexts(said), said
 
 
 def _moved_out(p: Project, tmp_path: Path, part: str) -> None:

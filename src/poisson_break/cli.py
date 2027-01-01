@@ -655,13 +655,14 @@ def _target(call: _Call, settings: Settings) -> Any:
 def _which(call: _Call, settings: Settings) -> str:
     """The hunt a reading or confirming verb works on: the one named with ``--hunt``, else the
     latest; with no hunt yet, a refusal naming ``hunt``."""
-    from poisson_break.hunt import latest_hunt
+    from poisson_break.hunt import latest_hunt, made_hunts
 
     if call.args.hunt is not None:
         return str(call.args.hunt)
     latest = latest_hunt(settings)
     if latest is None:
         _refuse_findings_alone(settings)
+        made_hunts(settings)  # refuses one that is there and cannot be read
         raise look.Refused("there is no hunt yet", nexts=(_ours(call.prog, "hunt"),))
     return latest
 
@@ -1118,9 +1119,9 @@ def _hunt(call: _Call) -> int:
         try:
             check_control(hunt)
             kept = _candidates_kept(hunt)
-            # a hunt that has its candidates searches no more, whatever its strategy is now
             if kept is None:
                 _check_log(hunt, settings)
+            # a hunt that has its candidates searches no more, whatever its strategy is now
             strategy = None if kept is not None else load_strategy(settings.search.strategy)
             left = max(plan.runs - hunt.budget().runs_spent, 0) if kept is None else 0
             rows.append(look.Row("left", f"{_n(left, 'run')} of {look.fmt_count(plan.runs)}"
@@ -1228,7 +1229,6 @@ def _has_confirm_stage(hunt: Any) -> bool:
     return bool(read_stages(hunt))
 
 
-def _candidates_kept(hunt: Any) -> tuple[Condition, ...] | None:
 def _check_log(hunt: Any, settings: Settings) -> None:
     """Refuse a hunt that has not ended and whose log of proposals cannot be read, before its plan.
     No command is named, since none mends the file."""
@@ -1241,6 +1241,7 @@ def _check_log(hunt: Any, settings: Settings) -> None:
         raise look.Refused(_one_line(wrong)) from None
 
 
+def _candidates_kept(hunt: Any) -> tuple[Condition, ...] | None:
     """The candidates of a hunt that ended with some, best first, as its ``candidates.json`` holds
     them; ``None`` for a hunt that has written none, or none that can be read. With a confirm
     stage on disk, which was designed on them, a file that cannot be read is refused: it cannot
