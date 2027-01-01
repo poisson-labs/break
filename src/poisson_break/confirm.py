@@ -121,6 +121,7 @@ __all__ = [
     "Design",
     "confirm",
     "finished_stage",
+    "references_left",
     "Confirmation",
     "read_stages",
     "Stage",
@@ -1452,6 +1453,24 @@ def finished_stage(hunt: Hunt) -> Confirmation | None:
                         tested=tested, findings=tuple(by_arm[arm] for arm in confirmed))
 
 
+def references_left(hunt: Hunt) -> int:
+    """How many runs ``confirm`` has left to make once the arms of its latest stage hold every run:
+    what is missing of the reference arm of every finding written, and a whole arm for each
+    candidate the stage confirms with no finding file yet. 0 for a hunt with no stage. Runs nothing
+    and writes nothing. Trace is asked, and it is refused and stopped, as ``finished_stage`` is."""
+    hunt = _of(hunt)
+    stages = _read_stages(hunt)
+    if not stages:
+        return 0
+    stage, stored, written = stages[-1], _Stored(hunt), _written(hunt)
+    check_trace(hunt)
+    arms = {finding.arm for finding in written}
+    new = [one for one in _answer(hunt, stage, stored)
+           if one.verdict == "confirmed" and one.arm not in arms]
+    return len(new) * stage.cells + sum(
+        max(len(one.cases) * one.repeats - stored.count(one.reference), 0) for one in written)
+
+
 # ---------------------------------------------------------------------------
 # a finding's file
 # ---------------------------------------------------------------------------
@@ -1557,6 +1576,7 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
     except (OSError, ValueError):
         raise ConfirmError(f'finding {number} of the hunt "{hunt.name}" could not be read from '
                            f"{path.name}", reason="unknown finding") from None
+    why = ""
     try:
         held = tomllib.loads(text)
         if held.pop("schema") != FINDING_SCHEMA:
@@ -1575,10 +1595,12 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
                 if not isinstance(values[name], str):
                     raise ValueError(name)
             elif name in _LISTS:
-                values[name] = tuple(held.pop(name))
-                if not all(isinstance(item, str) for item in values[name]) \
-                        or (name == "cases" and not values[name]):
+                given = held.pop(name)
+                if not isinstance(given, list) or not all(isinstance(item, str) for item in given) \
+                        or (name == "cases" and not given):
+                    why = f" ({name} is not a list of case ids)" if given != [] else ""
                     raise ValueError(name)
+                values[name] = tuple(given)
             else:
                 values[name] = _read_only({word: _whole(name, count, 0)
                                            for word, count in held.pop(name).items()})
@@ -1590,7 +1612,7 @@ def _read_finding_file(hunt: Hunt, number: int) -> Finding:
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         # tomllib's own error and the catalogue's are both ValueErrors.
         raise ConfirmError(f'finding {number} of the hunt "{hunt.name}" could not be read from '
-                           f"{path.name}", reason="unknown finding") from None
+                           f"{path.name}{why}", reason="unknown finding") from None
     _own(hunt, finding)
     return replace(finding, replay=_replay_command(hunt, number),
                    trace=_trace_command(hunt, finding))
@@ -1918,16 +1940,25 @@ def _plan_recheck(hunt: Hunt, stored: _Stored, findings: Sequence[Finding],
     last = plan(number, any(word.endswith("-old") for word in words), True)
     # The findings a stored recheck was begun for: those whose reference arm was made before
     # its first arm was, and those it holds a side of. A confirm that had been cut before its
-    # references makes one later: until the recheck is done, a finding whose confirm arm was made
-    # before it is its own too. Any other finding confirmed since is not part of it, so a recheck
-    # that was finished stays finished when a later confirm stage adds one.
-    began = min((when for when in (stored.made(f"{hunt.name}-{word}") for word in words)
-                 if when is not None), default=None)
-    its_arms = [(word, sizes[one.number]) for one in last.findings
-                if began is not None and ((stored.made(one.reference) or began) <= began
-                                          or not set(last.sides(one)).isdisjoint(words)
-                                          or ((stored.made(one.arm) or began) <= began
-                                              and unfinished(hunt, "recheck") is not None))
+    # references makes one later, or not yet: until a recheck beside the old agent is done, a
+    # finding whose confirm arm was made before it is its own too. One without the old agent is
+    # begun only once every reference is whole. Any other finding confirmed since is not part of
+    # it, so a recheck that was finished stays finished when a later confirm adds one.
+    times = [when for when in (stored.made(f"{hunt.name}-{word}") for word in words)
+             if when is not None]
+    began = min(times, default=None)
+    cut = (last.beside_old and began is not None
+           and unfinished(hunt, "recheck", made=max(times)) is not None)
+
+    def its_own(one: Finding) -> bool:
+        if began is None:
+            return False
+        referred = stored.made(one.reference)
+        return (referred is not None and referred <= began
+                or not set(last.sides(one)).isdisjoint(words)
+                or cut and (stored.made(one.arm) or began) <= began)
+
+    its_arms = [(word, sizes[one.number]) for one in last.findings if its_own(one)
                 for word in last.sides(one)]
     full = [word for word, cells in its_arms if stored.holds(f"{hunt.name}-{word}", cells)]
     # A recheck that stopped at an arm with none of its runs counted is over: that arm is full.
