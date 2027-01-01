@@ -161,10 +161,13 @@ customer back. Its `break.toml` names a stand-in for that tool, so the real func
 runs.
 
 ```sh
+mkdir stand-in
+cd stand-in
 poisson-break init --example stand-in
 poisson-break hunt --yes
 poisson-break confirm --yes
 poisson-break replay 1
+cd ..
 ```
 
 The hunt ends with one candidate:
@@ -223,14 +226,18 @@ for [LangSmith](../export/langsmith.md), [Langfuse](../export/langfuse.md) and
 
 ## Check it before you hunt
 
+In the folder of the `stand-in` example above:
+
 ```sh
+cd stand-in
 poisson-break doctor
+cd ..
 ```
 
 `doctor` reads the settings and the cases, imports the agent, lists its tools and names the
 first problem it finds. `doctor --run` also runs the first case once with no change, after
 asking, and stores nothing: an agent that crashes in that run is `not ready`, with what it raised and
-where. In the example's folder `doctor` prints:
+where. In the example's folder it prints:
 
 ```text
 note: Break calls your tools for real: run it against a test environment, never against anything that matters
