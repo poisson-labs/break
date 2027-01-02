@@ -139,6 +139,7 @@ from poisson_break.changes import check_capabilities as _check_capabilities
 from poisson_break.changes import check_registered as _check_registered
 from poisson_break.changes import name as _name_of
 from poisson_break.checks import _check as _load_check
+from poisson_break.checks import _fails as _read_fails
 from poisson_break.checks import _word, judge, signals, watch
 from poisson_break.distribution import MixError
 from poisson_break.interfaces import TARGET_INTERFACE_VERSION, Capabilities, Target
@@ -1736,8 +1737,14 @@ def failing(settings: Settings, name: str) -> Failing:
     run: a change that takes a fix out can take its word out too. It fails where the agent itself
     ends it as ``failed``, listed or not. The numbers of ``[fails]`` and the user's own check are
     the settings' own, for an agent grows; only where ``over_budget`` left and took both its numbers
-    with it are they the hunt's last."""
-    return _failing(settings, name, _there(settings, name)[1])
+    with it are they the hunt's last. A check or a signal of the hunt's that Break does not know is
+    a ``HuntError``: no run could be judged by it."""
+    counts = _failing(settings, name, _there(settings, name)[1])
+    try:
+        _read_fails(_fails_table(replace(settings, fails=counts.fails)))
+    except InstrumentError as wrong:
+        raise HuntError(str(wrong)) from None
+    return counts
 
 
 def open_held(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]],

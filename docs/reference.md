@@ -1197,6 +1197,7 @@ it is now. [In CI](recheck.md#in-ci) is how to use it; this is what it does.
   `hunt.json` holds, and `failed` whether listed or not. That file holds what `[fails]` listed when the
   hunt was made and each time `hunt`, `confirm` or `recheck` without `--fixed` added runs to it. A word
   that came and went between two builds is in neither. The numbers in `[fails]` are today's.
+  A check or a signal in that file that Break does not know is refused before the plan.
   Where `over_budget` was taken out together with its two numbers, the hunt's last numbers hold. A word that
   left `[fails]` and still counts is named in a note when the check fails.
 - **It needs one hunt.** With no `--hunt` it takes the only hunt that has findings, and refuses where there

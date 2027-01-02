@@ -323,6 +323,18 @@ def test_the_folder_of_recheck_fixed_that_may_not_be_written_is_one_plain_line(
                             "(Permission denied)"], said
 
 
+@pytest.mark.parametrize(("key", "known"), [("checks", "crashed, hung, "), ("also", "gave_up, ")])
+@pytest.mark.parametrize("answer", ["--yes", "--dry-run"])
+def test_a_check_of_the_hunt_s_that_break_does_not_know_is_refused_before_the_plan(
+        copied: Project, here: Callable[..., Ran], key: str, known: str, answer: str) -> None:
+    _put(copied.hunt("desk-1") / "hunt.json", ("settings", "fails", key), ["vanished"])
+    left, ran = files_under(copied.hunts), len(copied.runs())
+    said = here("recheck", "--fixed", answer)
+    assert refused_once(said, 1).startswith(
+        f"error: the settings' {key} names \"vanished\", which is not one of {known}") and nexts(said) == [], said
+    assert (files_under(copied.hunts), len(copied.runs())) == (left, ran)
+
+
 def _beside(p: Project, name: str, held: bytes, made: str = "desk-1") -> Path:
     """Another hunt's folder, as a copy of the made one whose `hunt.json` holds these bytes."""
     shutil.copytree(p.hunt(made), p.hunt(name), symlinks=True)
