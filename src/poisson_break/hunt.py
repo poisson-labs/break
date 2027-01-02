@@ -168,6 +168,7 @@ __all__ = [
     "check_fixed",
     "begin_fixed",
     "latest_hunt",
+    "passed_over",
     "run_arm",
     "run_search",
     "control",
@@ -1006,14 +1007,48 @@ def _read_file(folder: Path) -> dict[str, Any]:
     except FileNotFoundError:
         raise HuntError(f'there is no hunt at "{folder}": it holds no {_HUNT_FILE}') from None
     except (OSError, ValueError, RecursionError) as wrong:
-        raise HuntError(f'the hunt at "{folder}" could not be read '
-                        f"({_one_line(wrong)})") from None
+        why = ("it is not text in UTF-8" if isinstance(wrong, UnicodeDecodeError)
+               else _one_line(wrong))
+        raise HuntError(f'"{path}" could not be read ({why})') from None
     if not isinstance(data, dict) or data.get("schema") != HUNT_SCHEMA:
         raise HuntError(f'"{path}" is not a hunt this Break reads: its schema is not '
                         f"{HUNT_SCHEMA}")
     if not isinstance(data.get("arms"), dict) or not isinstance(data.get("stages"), list):
         raise HuntError(f'"{path}" does not say which runs are which arms')
+    odd = _odd_part(data)
+    if odd is not None:
+        raise HuntError(f'"{path}" could not be read: its {odd} is not as Break writes it')
     return data
+
+
+def _odd_part(data: Mapping[str, Any]) -> str | None:
+    """The first part of a hunt's file that is missing or of another kind than Break writes, of
+    those a command reads and has no words of its own for; ``None`` where there is none. A part
+    that an older Break did not write may be missing."""
+    def every(held: object, kind: type) -> bool:
+        return isinstance(held, list) and all(isinstance(one, kind) for one in held)
+
+    try:
+        datetime.datetime.fromisoformat(data["created"])
+    except (KeyError, TypeError, ValueError):
+        return "created"
+    settings = data["settings"] if isinstance(data.get("settings"), dict) else {}
+    target = settings["target"] if isinstance(settings.get("target"), dict) else {}
+    rate = _kind_held(data) == _RATE
+    for part, whole in (
+            ("kind", _kind_held(data) in ("hunt", _RATE, _FIXED)),
+            ("settings.search", isinstance(settings.get("search"), dict)),
+            ("later_settings", every(data.get("later_settings", []), dict)),
+            ("later_reached", every(data.get("later_reached", []), dict)),
+            ("arms", every(list(data["arms"].values()), dict)
+             and all(arm.get("cases") is None or every(arm["cases"], str)
+                     for arm in data["arms"].values())),
+            ("cases", not rate or every(data.get("cases"), str)),
+            ("settings.target", not rate or every([target.get("kind"), target.get("entry")], str)),
+            ("distribution", not rate or _distribution._is_whole(data.get("distribution")))):
+        if not whole:
+            return part
+    return None
 
 
 def _kind_held(data: Mapping[str, Any]) -> object:
@@ -1058,6 +1093,27 @@ def latest_hunt(settings: Settings) -> str | None:
         raise TypeError(f"hunts are looked for by settings, not {type(settings).__name__}")
     found = _hunts(_output_folder(settings), "hunt")
     return found[-1][1] if found else None
+
+
+def passed_over(settings: Settings, latest: str) -> str | None:
+    """Why a hunt that may be newer than ``latest``, the one :func:`latest_hunt` names, could not be
+    read, or ``None`` where there is none. When it was made is in the file nobody can read, so its
+    number says it: one of the same target with a lower number is older. A rate is no hunt."""
+    def numbered(name: str) -> tuple[bool, int]:
+        word, _, number = name.rpartition("-")
+        ours = word == latest.rpartition("-")[0] and number.isascii() and number.isdigit()
+        return ours, int(number) if ours else 0
+
+    for folder in sorted(_output_folder(settings).iterdir(), reverse=True,
+                         key=lambda one: (numbered(one.name), one.name)):
+        if ((folder / _HUNT_FILE).exists() and not (folder / _RATE_FILE).exists()
+                and _made(folder) is None
+                and not (True, 0) <= numbered(folder.name) < numbered(latest)):
+            try:
+                _read_file(folder)
+            except HuntError as wrong:
+                return str(wrong)
+    return None
 
 
 # --- the commit a hunt ran on --------------------------------------------------------------
@@ -1560,6 +1616,8 @@ def _made_hunt(folder: Path, data: Mapping[str, Any]) -> MadeHunt:
     name, prefix = folder.name, f"{folder.name}-"
     try:
         difference = float(data["settings"]["confirm"]["max_difference"])
+        if not 0 < difference < 1:
+            raise ValueError(difference)
         reached = tuple(
             tuple(one for one in tools if isinstance(one, dict))
             for tools in (data.get("reached") or (),
@@ -3441,8 +3499,13 @@ def _ended_failed(rows: Iterable[_Kept]) -> tuple[tuple[str, int], ...]:
 
 def latest_rate(settings: Settings) -> str | None:
     """The name of the rate made last in the settings' output folder, of any target, or ``None``
-    when it holds none."""
-    found = _hunts(_output_folder(settings), _RATE)
+    when it holds none. Where there are rates and none can be read, what is wrong with the first is
+    a ``HuntError``: a new one would pay for its runs again."""
+    root = _output_folder(settings)
+    found = _hunts(root, _RATE)
+    for path in () if found else sorted(root.glob(f"*/{_RATE_FILE}")):
+        if (path.parent / _HUNT_FILE).exists():
+            _read_file(path.parent)
     return found[-1][1] if found else None
 
 

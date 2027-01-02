@@ -12,17 +12,19 @@ import shutil
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from tests.commands_hunts import finished
-from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, prepared, project, refused_once,
-                                    settings_text)
+from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, nexts, notes, prepared, project,
+                                    refused_once, settings_text)
 from tests.distribution_support import mix_text, read, wide
 from tests.rate_support import RATE, measured
 from tests.rate_support import project as rate_project
+from tests.look_support import Ran
 from tests.search_support import search
 
 DIGITS = "7" * (sys.get_int_max_str_digits() + 700)
@@ -117,13 +119,28 @@ def test_a_hunt_with_such_a_log_is_refused_once_and_runs_nothing(tmp_path: Path)
     log.write_bytes(log.read_bytes() + b"secret \xff\n")
     line = log.read_bytes().count(b"\n")
     before = files_under(folder)
-    for words in (("--yes",), ("--yes", "--json")):
+    for words in (("--yes",), ("--yes", "--json"), ("--dry-run",), ("--dry-run", "--json")):
         said = cli(p, "hunt", "--hunt", "desk-1", *words)
         assert said.exit == 1, said
         (one,) = errors(said)
         assert f"line {line} of proposals.jsonl is not text in UTF-8" in one and "secret" not in said.out + said.err, said
         assert "unexpected" not in said.err, said
+        assert nexts(said) == [] and "plan" not in said.out + said.err, said
     assert (files_under(folder), len(p.runs())) == (before, ran)
+
+
+def test_a_log_whose_last_line_was_cut_short_is_planned_as_ever(tmp_path: Path) -> None:
+    """A write that was cut leaves half a line, in the middle of a character too: going on takes it off."""
+    p = project(tmp_path, WEAK_TO_ERROR)
+    assert cli(p, "hunt", "--yes").exit == 0
+    folder = p.hunt("desk-1")
+    (folder / "candidates.json").unlink()
+    log = folder / "proposals.jsonl"
+    whole = log.read_bytes()
+    log.write_bytes(whole + b'{"strategy": "caf\xc3')
+    assert cli(p, "hunt", "--hunt", "desk-1", "--dry-run").exit == 0
+    assert cli(p, "hunt", "--hunt", "desk-1", "--yes").exit == 0
+    assert log.read_bytes() == whole
 
 
 @pytest.fixture
@@ -170,6 +187,121 @@ def copied(made: Project, tmp_path: Path) -> Project:
 
 OPENING = [("findings",), ("findings", "1"), ("hunt", "--hunt", "desk-1", "--yes"), ("hunt", "--hunt", "desk-1", "--dry-run"),
            ("confirm", "--yes"), ("confirm", "--dry-run"), ("replay", "1"), ("recheck", "--yes")]
+
+
+@pytest.fixture
+def here(copied: Project, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Callable[..., Ran]:
+    """A command in the copied project, run in this process."""
+    from poisson_break import cli as commands
+
+    monkeypatch.setenv("HOME", str(copied.home))
+    monkeypatch.setenv("BREAK_TEST_RUNS_LOG", str(copied.runs_log))
+    monkeypatch.chdir(copied.folder)
+
+    def run(*words: str) -> Ran:
+        code = commands.main([*words])
+        said = capsys.readouterr()
+        return Ran(exit=code, out=said.out, err=said.err)
+
+    return run
+
+
+#: A part of `hunt.json`, by the keys that lead to it, and what stands there; `GONE` takes it out.
+GONE = object()
+ODD: dict[str, tuple[tuple[str, ...], object]] = {
+    "no time it was made": (("created",), GONE),
+    "a time that is none": (("created",), "x"),
+    "a kind Break does not write": (("kind",), None),
+    "no search": (("settings", "search"), GONE),
+    "a search that is null": (("settings", "search"), None),
+    "settings that are a list": (("settings",), []),
+    "later settings that are a number": (("later_settings",), 7),
+    "later settings that are no tables": (("later_settings",), [None]),
+    "later reached that is text": (("later_reached",), "x"),
+    "later reached that are no tables": (("later_reached",), ["x"]),
+    "an arm that is null": (("arms", "desk-1-control"), None),
+    "an arm's cases that are text": (("arms", "desk-1-control", "cases"), "x"),
+    "an arm's cases that are tables": (("arms", "desk-1-control", "cases"), [{}]),
+}
+
+
+def _put(path: Path, keys: tuple[str, ...], held: object) -> None:
+    whole = json.loads(path.read_text(encoding="utf-8"))
+    table = whole
+    for key in keys[:-1]:
+        table = table[key]
+    if held is GONE:
+        del table[keys[-1]]
+    else:
+        table[keys[-1]] = held
+    path.write_text(json.dumps(whole), encoding="utf-8")
+
+
+@pytest.mark.parametrize(("keys", "held"), ODD.values(), ids=ODD)
+def test_a_part_of_hunt_json_that_is_not_as_written_is_one_plain_line(
+        copied: Project, here: Callable[..., Ran], keys: tuple[str, ...], held: object) -> None:
+    file = copied.hunt("desk-1") / "hunt.json"
+    _put(file, keys, held)
+    left, ran = files_under(copied.hunts), len(copied.runs())
+    part = "settings.search" if keys[0] == "settings" else keys[0]
+    for words in (*OPENING, ("findings", "--hunt", "desk-1"), ("recheck", "--fixed", "--yes")):
+        said = refused_once(here(*words), 1)
+        assert said == f'error: "{file}" could not be read: its {part} is not as Break writes it', words
+    assert (files_under(copied.hunts), len(copied.runs())) == (left, ran)
+
+
+@pytest.mark.parametrize("words", [(), ("--hunt", "desk-1")], ids=["the latest", "the one named"])
+@pytest.mark.parametrize("command", ["findings", "confirm", "replay", "recheck"])
+def test_a_hunt_json_that_is_not_text_is_named_and_none_of_it_is_shown(
+        copied: Project, here: Callable[..., Ran], command: str, words: tuple[str, ...]) -> None:
+    file = copied.hunt("desk-1") / "hunt.json"
+    file.write_bytes(b"\xff\xfe{}")
+    said = here(command, *(("1",) if command == "replay" else ()), *words)
+    assert refused_once(said, 1) == f'error: "{file}" could not be read (it is not text in UTF-8)'
+    assert "poisson-break hunt" not in nexts(said), said
+
+
+def _beside(p: Project, name: str, held: bytes) -> Path:
+    """Another hunt's folder, as a copy of the made one whose `hunt.json` holds these bytes."""
+    shutil.copytree(p.hunt("desk-1"), p.hunt(name), symlinks=True)
+    file = p.hunt(name) / "hunt.json"
+    file.write_bytes(held)
+    return file
+
+
+@pytest.mark.parametrize("words", [("findings",), ("findings", "--json"), ("findings", "1"), ("confirm", "--dry-run"),
+                                   ("replay", "1"), ("recheck", "--dry-run")], ids=" ".join)
+def test_a_newer_hunt_that_cannot_be_read_is_named_in_one_note(
+        copied: Project, here: Callable[..., Ran], words: tuple[str, ...]) -> None:
+    before = here(*words)
+    _beside(copied, "desk-2", b"{")
+    file = _beside(copied, "desk-10", b"\xff\xfe{}")
+    said = here(*words)
+    note = (f'note: "{file}" could not be read (it is not text in UTF-8), so this is desk-1, the latest hunt that '
+            "can be read")
+    assert (said.exit, said.out) == (before.exit, before.out)
+    assert [line for line in notes(said) if line not in notes(before)] == [note], said
+    assert here(*words, "--hunt", "desk-1").err == before.err
+
+
+@pytest.mark.parametrize(("name", "held", "named"), [
+    ("desk-0", b"{", False), ("other-1", b"{", True), ("kept", b"{", True), ("desk-2", b'{"schema": "another"}', True),
+    ("desk-rate-1", b"{", False)], ids=["an older one", "another target's", "one with no number", "another schema", "a rate"])
+def test_a_hunt_that_cannot_be_read_is_named_only_where_it_may_be_the_newer(
+        copied: Project, here: Callable[..., Ran], name: str, held: bytes, named: bool) -> None:
+    file = _beside(copied, name, held)
+    if "rate" in name:
+        (file.parent / "rate.json").write_text("{}", encoding="utf-8")
+    said = here("findings")
+    assert said.exit == 0 and [str(file) in line for line in notes(said)] == [True] * named, said
+
+
+def test_a_hunt_that_is_older_by_its_own_date_is_not_named(copied: Project, here: Callable[..., Ran]) -> None:
+    held = json.loads((copied.hunt("desk-1") / "hunt.json").read_text(encoding="utf-8"))
+    del held["settings"]
+    _beside(copied, "kept", json.dumps({**held, "created": "2020-01-01T00:00:00+00:00"}).encode())
+    said = here("findings")
+    assert said.exit == 0 and notes(said) == [], said
 
 
 def _moved_out(p: Project, tmp_path: Path, part: str) -> None:

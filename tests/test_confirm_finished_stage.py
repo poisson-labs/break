@@ -17,6 +17,7 @@ already run.
 from __future__ import annotations
 
 import dataclasses
+import json
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +87,17 @@ def test_a_finished_stage_gives_confirm_s_answer_and_runs_and_writes_nothing(tmp
     assert isinstance(again, confirm_module().Confirmation)
     assert again == done
     assert ran == []
+    assert _files(h) == before
+
+
+def test_a_finished_stage_leaves_a_control_that_is_not_marked_complete_as_it_is(tmp_path: Path, trace: Path) -> None:
+    """`confirm --dry-run` asks it, and a dry run changes no file: every run of the control is there, whatever its mark."""
+    h = ready(tmp_path / "hunts", PLANTED)
+    done = confirm_module().confirm(h)
+    about = Path(h.store) / f"{h.name}-control" / "manifest.json"
+    about.write_text(json.dumps({**json.loads(about.read_text(encoding="utf-8")), "status": "partial"}), encoding="utf-8")
+    before = _files(h)
+    assert confirm_module().finished_stage(h) == done
     assert _files(h) == before
 
 

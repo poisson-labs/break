@@ -1009,7 +1009,8 @@ _TOO_BIG = "it holds a number too long to read, or lists nested too deep"
 
 
 def read_log(path: str | os.PathLike[str], *,
-             env: Mapping[str, Sequence[object]] | None = None) -> tuple[LogEntry, ...]:
+             env: Mapping[str, Sequence[object]] | None = None,
+             cut_short: bool = False) -> tuple[LogEntry, ...]:
     """The proposals a log file holds, in order, as the entries the stage logged. A file that is
     not there yet holds none. A line that is not an entry is refused, named by its number: one
     that lacks a key or holds a wrong value. A key the reader does not know is passed over. A
@@ -1018,10 +1019,12 @@ def read_log(path: str | os.PathLike[str], *,
 
     A condition is read from its name by its form. ``env`` is the settings' ``[vary.env]`` table,
     each setting with its values: it is needed only where a setting's own name holds ``=``,
-    which the name alone cannot tell from the start of its value."""
+    which the name alone cannot tell from the start of its value. With ``cut_short`` a last line
+    with no line end is passed over: a write that was cut, which the stage takes off the file."""
     where = Path(path)
     try:
-        text = plain_file(where).read_text(encoding="utf-8")
+        written = plain_file(where).read_bytes()
+        text = (written[:written.rfind(b"\n") + 1] if cut_short else written).decode("utf-8")
     except FileNotFoundError:
         return ()
     except OSError as wrong:

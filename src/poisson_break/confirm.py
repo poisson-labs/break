@@ -106,6 +106,7 @@ from poisson_break.hunt import (
     first_seed,
     open_held,
     open_hunt,
+    read_control,
     run_arm,
     unfinished,
 )
@@ -1449,7 +1450,7 @@ def finished_stage(hunt: Hunt) -> Confirmation | None:
     if not all(arm in by_arm for arm in confirmed):
         return None
     return Confirmation(stage=stage.number,
-                        design=_counts(hunt.settings, stage, control(hunt).dollars_per_run),
+                        design=_counts(hunt.settings, stage, read_control(hunt).dollars_per_run),
                         tested=tested, findings=tuple(by_arm[arm] for arm in confirmed))
 
 
