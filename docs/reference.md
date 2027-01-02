@@ -1489,7 +1489,8 @@ came to with the same exit code, runs nothing, and needs neither your agent's co
 be as they were. A note says where `break.toml` now gives another mix or another number of draws,
 and names `rate --again` only where that would make a rate. Where the agent does not load, Break
 cannot tell whether the mix moved and says nothing of it. A `rate.json` whose `result` is not whole
-is refused in one line, and `--again` leaves it as it is. So is the `hunt.json` of a rate, where no rate
+is refused in one line, and `--again` leaves it as it is. So is one of a rate not finished whose `number`
+or `draws` is not what the rate was made with. So is the `hunt.json` of a rate, where no rate
 there can be read.
 
 **`--again` makes a new rate** under the settings as they are now, on draws of its own. It is refused

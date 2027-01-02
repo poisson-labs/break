@@ -491,6 +491,21 @@ def test_a_newer_rate_that_cannot_be_read_is_named_in_one_note(rate_copied: Proj
     assert said.exit == 0 and f"note: {note}" in notes(said), said
 
 
+@pytest.mark.parametrize(("changed", "why"), [
+    ({"draws": 60}, "its rate.json says 60 draws, and it was made for 50"),
+    ({"draws": 49}, "its rate.json says 49 draws, and it was made for 50"),
+    ({"number": 4}, "its rate.json says it is number 4, and its name does not")], ids=["more", "fewer", "the number"])
+def test_a_rate_s_number_changed_by_hand_is_refused_before_the_plan(
+        rate_copied: Project, changed: dict[str, int], why: str) -> None:
+    _unfinished(rate_copied, **changed)
+    left, ran = files_under(rate_copied.hunts), len(rate_copied.runs())
+    for words in (("--yes",), ("--dry-run",), ("--hunt", RATE, "--yes")):
+        said = cli(rate_copied, "rate", *words)
+        assert refused_once(said, 1) == f"error: {RATE} cannot go on: {why}", words
+        assert nexts(said) == ["poisson-break rate --again"]
+    assert (files_under(rate_copied.hunts), len(rate_copied.runs())) == (left, ran)
+
+
 @pytest.mark.parametrize("part", ["", f"{RATE}-rate"], ids=["whole", "a part"])
 def test_a_rate_s_store_is_checked_when_the_rate_is_opened(rate_copied: Project, tmp_path: Path, part: str) -> None:
     inside = rate_copied.hunt(RATE) / "store" / part

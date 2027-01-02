@@ -3718,6 +3718,11 @@ def cannot_go_on(rate: Rate, settings: Settings, *, target: Target,
     if settings.search.seed != rate.seed:
         return f"search.seed is now {settings.search.seed}, and it was made with {rate.seed}"
     data = _read_file(rate.folder)
+    if rate.name.rpartition("-")[2] != str(rate.number):
+        return f"its {_RATE_FILE} says it is number {rate.number}, and its name does not"
+    made = data["arms"].get(f"{rate.name}-{_RATE}", {}).get("draws", rate.draws)
+    if made != rate.draws:
+        return f"its {_RATE_FILE} says {rate.draws} draws, and it was made for {made}"
     changed = _cases_changed(data["cases"], _case_ids(tuple(cases)))
     if changed:
         return f"it was made with other cases than these: {changed}"
