@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from tests.commands_hunts import finished
-from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, nexts, notes, prepared, project,
+from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, json_document, nexts, notes, prepared, project,
                                     refused_once, settings_text)
 from tests.distribution_support import mix_text, read, wide
 from tests.rate_support import RATE, measured
@@ -261,9 +261,9 @@ def test_a_hunt_json_that_is_not_text_is_named_and_none_of_it_is_shown(
     assert "poisson-break hunt" not in nexts(said), said
 
 
-def _beside(p: Project, name: str, held: bytes) -> Path:
+def _beside(p: Project, name: str, held: bytes, made: str = "desk-1") -> Path:
     """Another hunt's folder, as a copy of the made one whose `hunt.json` holds these bytes."""
-    shutil.copytree(p.hunt("desk-1"), p.hunt(name), symlinks=True)
+    shutil.copytree(p.hunt(made), p.hunt(name), symlinks=True)
     file = p.hunt(name) / "hunt.json"
     file.write_bytes(held)
     return file
@@ -401,6 +401,32 @@ def rate_copied(rated: Project, tmp_path: Path) -> Project:
 
 
 RATE_OPENING = [("rate",), ("rate", "--json"), ("rate", "--hunt", RATE)]
+
+
+def _unfinished(p: Project, **changed: int) -> Path:
+    """The rate as one cut between its last run and its result, with these numbers put in its file by hand."""
+    path = p.hunt(RATE) / "rate.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "state": "unfinished", "result": None,
+                                **changed}), encoding="utf-8")
+    return path
+
+
+def test_a_newer_rate_that_cannot_be_read_is_named_in_one_note(rate_copied: Project) -> None:
+    """Where the older one is shown and where it is finished, and in the document; never where a new one is asked for."""
+    shown, document = cli(rate_copied, "rate"), json_document(cli(rate_copied, "rate", "--json"))
+    _beside(rate_copied, "other-7", b"{", RATE).with_name("rate.json").unlink()  # a hunt: nothing to a rate
+    _beside(rate_copied, RATE[:-1] + "0", b"{", RATE)  # an older one
+    assert cli(rate_copied, "rate").err == shown.err
+    file = _beside(rate_copied, RATE[:-1] + "2", b"\xff", RATE)
+    note = f'"{file}" could not be read (it is not text in UTF-8), so this is {RATE}, the latest rate that can be read'
+    said = cli(rate_copied, "rate")
+    assert (said.exit, said.out, notes(said)) == (shown.exit, shown.out, [f"note: {note}", *notes(shown)]), said
+    assert json_document(cli(rate_copied, "rate", "--json")) == {**document, "notes": [note, *document["notes"]]}
+    for words in (("--hunt", RATE), ("--again", "--dry-run")):
+        assert note not in cli(rate_copied, "rate", *words).err, words
+    _unfinished(rate_copied)
+    said = cli(rate_copied, "rate", "--yes")
+    assert said.exit == 0 and f"note: {note}" in notes(said), said
 
 
 @pytest.mark.parametrize("part", ["", f"{RATE}-rate"], ids=["whole", "a part"])

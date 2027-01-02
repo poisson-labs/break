@@ -3172,6 +3172,7 @@ def _measure(call: _Call) -> int:
         latest_rate,
         new_rate,
         open_rate,
+        passed_over,
         rate_stopped,
         read_rate,
         run_rate,
@@ -3194,6 +3195,9 @@ def _measure(call: _Call) -> int:
     try:
         if name is None:
             name = latest_rate(settings)
+            over = passed_over(settings, name) if name is not None and not args.again else None
+            if over is not None:
+                tell(f"{over}, so this is {name}, the latest rate that can be read")
         if name is not None:
             rate = read_rate(settings, name)
     except HuntError as wrong:

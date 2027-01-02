@@ -72,7 +72,7 @@ then the command that goes on with it.
 (`refund-agent-1`); `findings`, `replay`, `confirm` and `recheck` take the latest hunt, and
 `--hunt NAME` another. Where a hunt that may be newer has a `hunt.json` that cannot be read, a note names
 that file and the hunt taken instead. `recheck --fixed` takes the only hunt that has findings.
-`rate` takes the latest rate, numbered on its own (`refund-agent-rate-1`),
+`rate` takes the latest rate, numbered on its own (`refund-agent-rate-1`), with the same note,
 and the other commands pass over it. A finding is a number within its hunt. Nothing any verb prints asks you
 to paste a hash.
 
@@ -833,7 +833,7 @@ these. Each refusal is a `HuntError` of one line:
 | `unfinished(h, name)` | why the last `hunt`, `confirm` or `recheck` on the hunt has not done all it had to do, in a clause, from its [`commands.json`](#what-another-tool-may-read); `None` where it has, or where the file says nothing of one. Asked of `hunt`, it is `HuntStopped` where the control has made all its runs and none was counted, since the hunt would stop there again |
 | `check_counted(h, arm)` | nothing, or `HuntStopped` where the arm holds runs and none of them was counted |
 | `refuse_a_rate(settings, name)` | nothing, or `HoldsARate`, whose `name` is the rate's, where that folder holds a rate |
-| `passed_over(settings, latest)` | why a hunt that may be newer than `latest`, the one `latest_hunt` names, could not be read, or `None` where there is none |
+| `passed_over(settings, latest)` | why a hunt that may be newer than `latest`, the one `latest_hunt` names, could not be read, or `None` where there is none; of the rates alone, where `latest` is the one `latest_rate` names |
 | `control_cost(settings)` | what one control run of the target cost in the hunt made last, as the hunt's name and dollars, or `None` |
 
 **Your agent, as a plain Prove target.** `RolloutTarget(fn, tools=[...])` drives a function

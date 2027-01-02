@@ -1120,15 +1120,19 @@ def latest_hunt(settings: Settings) -> str | None:
 def passed_over(settings: Settings, latest: str) -> str | None:
     """Why a hunt that may be newer than ``latest``, the one :func:`latest_hunt` names, could not be
     read, or ``None`` where there is none. When it was made is in the file nobody can read, so its
-    number says it: one of the same target with a lower number is older. A rate is no hunt."""
+    number says it: one of the same target with a lower number is older. A rate is no hunt, and
+    where ``latest`` is the rate :func:`latest_rate` names, this is asked of the rates alone."""
+    root = _output_folder(settings)
+    rate = (root / latest / _RATE_FILE).exists()
+
     def numbered(name: str) -> tuple[bool, int]:
         word, _, number = name.rpartition("-")
         ours = word == latest.rpartition("-")[0] and number.isascii() and number.isdigit()
         return ours, int(number) if ours else 0
 
-    for folder in sorted(_output_folder(settings).iterdir(), reverse=True,
+    for folder in sorted(root.iterdir(), reverse=True,
                          key=lambda one: (numbered(one.name), one.name)):
-        if ((folder / _HUNT_FILE).exists() and not (folder / _RATE_FILE).exists()
+        if ((folder / _HUNT_FILE).exists() and (folder / _RATE_FILE).exists() == rate
                 and _made(folder) is None
                 and not (True, 0) <= numbered(folder.name) < numbered(latest)):
             try:
