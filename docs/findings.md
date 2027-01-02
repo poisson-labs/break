@@ -6,6 +6,8 @@ desk example, which runs with no key and no network, so you can produce every li
 yourself.
 
 ```sh
+mkdir desk-findings
+cd desk-findings
 poisson-break init --example desk
 poisson-break hunt --yes
 poisson-break confirm --yes

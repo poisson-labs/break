@@ -20,7 +20,7 @@ from tests.release_docs import blocks, commands_of, python_program
 
 PAGES = {"extending/check.md": "own-check", "extending/fault.md": "own-fault", "ways-in/rollout.md": "stand-in"}
 #: A page that is about its one example from its first command to its last, and stays in the folder it makes.
-STAYS = {"rate.md": "desk-rate", "recheck.md": "desk-recheck"}
+STAYS = {"findings.md": "desk-findings", "rate.md": "desk-rate", "recheck.md": "desk-recheck"}
 
 
 def _example_of(page: str) -> str:
