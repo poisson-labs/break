@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from tests.commands_hunts import finished
-from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, nexts, notes, prepared, project,
+from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, json_document, nexts, notes, prepared, project,
                                     refused_once, settings_text)
 from tests.distribution_support import mix_text, read, wide
 from tests.rate_support import RATE, measured
@@ -29,6 +29,7 @@ from tests.search_support import search
 
 DIGITS = "7" * (sys.get_int_max_str_digits() + 700)
 DEEP = "[" * 100_000 + "]" * 100_000
+as_a_user = pytest.mark.skipif(os.geteuid() == 0, reason="root may write any folder")
 #: What a file may hold in the place of a value.
 HELD = {"a number": DIGITS, "a list": DEEP}
 
@@ -261,9 +262,82 @@ def test_a_hunt_json_that_is_not_text_is_named_and_none_of_it_is_shown(
     assert "poisson-break hunt" not in nexts(said), said
 
 
-def _beside(p: Project, name: str, held: bytes) -> Path:
+@pytest.mark.parametrize("held", [b"{", b"\xff", b'{"schema": "another"}', None], ids=["cut", "no text", "a schema", "a part"])
+@pytest.mark.parametrize("words", [
+    ("findings",), ("findings", "--hunt", "desk-1"), ("confirm", "--yes"), ("replay", "1"), ("recheck", "--yes"),
+    ("recheck", "--fixed", "--hunt", "desk-1", "--yes"), ("hunt", "--hunt", "desk-1", "--yes")], ids=" ".join)
+def test_no_command_is_named_where_hunt_json_cannot_be_read(
+        copied: Project, here: Callable[..., Ran], words: tuple[str, ...], held: bytes | None) -> None:
+    """`doctor` does not read the file and says `ready`, and then `hunt`, which would pay for the runs again."""
+    file = copied.hunt("desk-1") / "hunt.json"
+    if held is None:
+        _put(file, ("arms",), 7)
+    else:
+        file.write_bytes(held)
+    said = here(*words)
+    assert refused_once(said, 1).startswith(f'error: "{file}" ') and nexts(said) == [], said
+
+
+@as_a_user
+@pytest.mark.parametrize("words", [("recheck", "--yes"), ("confirm", "--repeats", "5", "--yes")], ids=" ".join)
+def test_a_hunt_s_folder_that_may_not_be_written_is_one_plain_line(
+        copied: Project, here: Callable[..., Ran], words: tuple[str, ...]) -> None:
+    folder, ran = copied.hunt("desk-1"), len(copied.runs())
+    for shut, why in ((folder, " (Permission denied)"), (folder / "store", "")):
+        shut.chmod(0o500)
+        try:
+            said = here(*words)
+        finally:
+            shut.chmod(0o700)
+        assert errors(said) == [f'error: "{shut}" cannot be written{why}, so nothing was run'], said
+        assert (said.exit, len(copied.runs())) == (1, ran)
+
+
+@as_a_user
+@pytest.mark.parametrize("words", [("hunt", "--yes"), ("rate", "--yes")], ids=" ".join)
+@pytest.mark.parametrize("there", [True, False], ids=["there", "not there yet"])
+def test_a_place_for_hunts_that_may_not_be_written_is_one_plain_line(
+        copied: Project, here: Callable[..., Ran], words: tuple[str, ...], there: bool) -> None:
+    ran, shut = len(copied.runs()), copied.hunts if there else copied.folder
+    if not there:
+        shutil.rmtree(copied.hunts)
+    shut.chmod(0o500)
+    try:
+        said = here(*words)
+    finally:
+        shut.chmod(0o700)
+    assert errors(said) == [f'error: "{copied.hunts}" cannot be written (Permission denied)'], said
+    assert (said.exit, len(copied.runs()), nexts(said)) == (1, ran, []), said
+
+
+@as_a_user
+def test_the_folder_of_recheck_fixed_that_may_not_be_written_is_one_plain_line(
+        copied: Project, here: Callable[..., Ran]) -> None:
+    folder = copied.hunt("desk-1")
+    folder.chmod(0o500)
+    try:
+        said = here("recheck", "--fixed", "--yes")
+    finally:
+        folder.chmod(0o700)
+    assert errors(said) == [f'error: "{folder / "fixed"}", where these runs are kept, could not be made anew '
+                            "(Permission denied)"], said
+
+
+@pytest.mark.parametrize(("key", "known"), [("checks", "crashed, hung, "), ("also", "gave_up, ")])
+@pytest.mark.parametrize("answer", ["--yes", "--dry-run"])
+def test_a_check_of_the_hunt_s_that_break_does_not_know_is_refused_before_the_plan(
+        copied: Project, here: Callable[..., Ran], key: str, known: str, answer: str) -> None:
+    _put(copied.hunt("desk-1") / "hunt.json", ("settings", "fails", key), ["vanished"])
+    left, ran = files_under(copied.hunts), len(copied.runs())
+    said = here("recheck", "--fixed", answer)
+    assert refused_once(said, 1).startswith(
+        f"error: the settings' {key} names \"vanished\", which is not one of {known}") and nexts(said) == [], said
+    assert (files_under(copied.hunts), len(copied.runs())) == (left, ran)
+
+
+def _beside(p: Project, name: str, held: bytes, made: str = "desk-1") -> Path:
     """Another hunt's folder, as a copy of the made one whose `hunt.json` holds these bytes."""
-    shutil.copytree(p.hunt("desk-1"), p.hunt(name), symlinks=True)
+    shutil.copytree(p.hunt(made), p.hunt(name), symlinks=True)
     file = p.hunt(name) / "hunt.json"
     file.write_bytes(held)
     return file
@@ -401,6 +475,47 @@ def rate_copied(rated: Project, tmp_path: Path) -> Project:
 
 
 RATE_OPENING = [("rate",), ("rate", "--json"), ("rate", "--hunt", RATE)]
+
+
+def _unfinished(p: Project, **changed: int) -> Path:
+    """The rate as one cut between its last run and its result, with these numbers put in its file by hand."""
+    path = p.hunt(RATE) / "rate.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "state": "unfinished", "result": None,
+                                **changed}), encoding="utf-8")
+    return path
+
+
+def test_a_newer_rate_that_cannot_be_read_is_named_in_one_note(rate_copied: Project) -> None:
+    """Where the older one is shown and where it is finished, and in the document; never where a new one is asked for."""
+    shown, document = cli(rate_copied, "rate"), json_document(cli(rate_copied, "rate", "--json"))
+    _beside(rate_copied, "other-7", b"{", RATE).with_name("rate.json").unlink()  # a hunt: nothing to a rate
+    _beside(rate_copied, RATE[:-1] + "0", b"{", RATE)  # an older one
+    assert cli(rate_copied, "rate").err == shown.err
+    file = _beside(rate_copied, RATE[:-1] + "2", b"\xff", RATE)
+    note = f'"{file}" could not be read (it is not text in UTF-8), so this is {RATE}, the latest rate that can be read'
+    said = cli(rate_copied, "rate")
+    assert (said.exit, said.out, notes(said)) == (shown.exit, shown.out, [f"note: {note}", *notes(shown)]), said
+    assert json_document(cli(rate_copied, "rate", "--json")) == {**document, "notes": [note, *document["notes"]]}
+    for words in (("--hunt", RATE), ("--again", "--dry-run")):
+        assert note not in cli(rate_copied, "rate", *words).err, words
+    _unfinished(rate_copied)
+    said = cli(rate_copied, "rate", "--yes")
+    assert said.exit == 0 and f"note: {note}" in notes(said), said
+
+
+@pytest.mark.parametrize(("changed", "why"), [
+    ({"draws": 60}, "its rate.json says 60 draws, and it was made for 50"),
+    ({"draws": 49}, "its rate.json says 49 draws, and it was made for 50"),
+    ({"number": 4}, "its rate.json says it is number 4, and its name does not")], ids=["more", "fewer", "the number"])
+def test_a_rate_s_number_changed_by_hand_is_refused_before_the_plan(
+        rate_copied: Project, changed: dict[str, int], why: str) -> None:
+    _unfinished(rate_copied, **changed)
+    left, ran = files_under(rate_copied.hunts), len(rate_copied.runs())
+    for words in (("--yes",), ("--dry-run",), ("--hunt", RATE, "--yes")):
+        said = cli(rate_copied, "rate", *words)
+        assert refused_once(said, 1) == f"error: {RATE} cannot go on: {why}", words
+        assert nexts(said) == ["poisson-break rate --again"]
+    assert (files_under(rate_copied.hunts), len(rate_copied.runs())) == (left, ran)
 
 
 @pytest.mark.parametrize("part", ["", f"{RATE}-rate"], ids=["whole", "a part"])

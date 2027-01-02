@@ -49,6 +49,7 @@ import functools
 import json
 import os
 import random
+import re
 import sys
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -114,6 +115,7 @@ _ENTRY_PLACEHOLDER = "MODULE:NAME"
 _DEFAULT_KIND = "rollout"
 #: How many of the outcomes counted as no failure `hunt` names on the screen; --json has them all.
 _OUTCOMES_SHOWN = 3
+_LOST_SHOWN = 3
 _STARTER_CASES = (
     {"id": "order-status", "input": "Where is my order 4821?"},
     {"id": "refund", "input": "I want a refund for order 4821, it arrived broken."},
@@ -613,9 +615,13 @@ def _one_line(wrong: BaseException) -> str:
 
 def _or_new_hunt(prog: str, wrong: BaseException, line: str) -> tuple[str, ...]:
     """The step after a refusal: ``line``, or a new hunt where the hunt is not as it was made,
-    since ``doctor`` finds nothing wrong there and the same command is refused again."""
+    since ``doctor`` finds nothing wrong there and the same command is refused again. None where
+    the hunt's own file is what is wrong, or a folder that cannot be written: no command reads
+    past it or mends it."""
     from poisson_break.hunt import NotAsMade
 
+    if re.match(r'".*(/hunt\.json" |" cannot be written)', str(wrong)):
+        return ()
     return (_ours(prog, "hunt") if isinstance(wrong, NotAsMade) else line,)
 
 
@@ -790,7 +796,7 @@ def _stopped(call: _Call, settings: Settings, hunt: Any, stop: Any, verb: str,
     data: dict[str, Any] = {"hunt": hunt.name, "reason": str(getattr(stop, "reason", "")),
                             "arm": str(getattr(stop, "arm", "")),
                             "kept": int(getattr(stop, "kept", 0)), "unclassed": tools}
-    detail: tuple[look.Row, ...] = ()
+    detail: tuple[look.Row | look.Line, ...] = ()
     if verb == "hunt":
         detail, held = _hunt_so_far(hunt)
         data.update(held)
@@ -814,7 +820,7 @@ def _interrupted(call: _Call, hunt: Any, verb: str, resume: str, *, kept: int,
     data: dict[str, Any] = {"hunt": hunt.name, "reason": "interrupted",
                             "arm": None if arm is None else f"{hunt.name}-{arm}", "kept": kept,
                             "unclassed": []}
-    detail: tuple[look.Row, ...] = ()
+    detail: tuple[look.Row | look.Line, ...] = ()
     if verb == "hunt":
         detail, held = _hunt_so_far(hunt)
         data.update(held)
@@ -842,16 +848,19 @@ def _hunt_wrote(hunt: Any) -> tuple[tuple[look.Row, ...], list[str]]:
     return (look.Row("wrote", text),), paths
 
 
-def _hunt_so_far(hunt: Any) -> tuple[tuple[look.Row, ...], dict[str, Any]]:
-    """What a hunt that stopped partway says of the runs it holds: the outcomes counted as no
-    failure that may be one, and what it wrote. A store that cannot be read hides no stop."""
+def _hunt_so_far(hunt: Any) -> tuple[tuple[look.Row | look.Line, ...], dict[str, Any]]:
+    """What a hunt that stopped partway says of the runs it holds: those not counted, the outcomes
+    counted as no failure that may be one, and what it wrote. A store that cannot be read hides no
+    stop."""
     wrote_row, wrote = _hunt_wrote(hunt)
     try:
         named, runs = hunt.outcomes_counted_ok(), hunt.budget().runs_spent
+        lost = hunt.runs_not_counted()
     except _refusals():
-        named, runs = (), 0
+        named, runs, lost = (), 0, ()
     said = (_counted_ok(hunt.settings, named, runs, then="start a new hunt"),) if named else ()
-    return (*said, *wrote_row), {"wrote": wrote, **_counted_ok_data(named)}
+    return ((*_lost_rows(lost), *said, *wrote_row),
+            {"wrote": wrote, **_lost_data(lost), **_counted_ok_data(named)})
 
 
 def _arm_running(order: Sequence[tuple[str, int]], held: Mapping[str, int]) -> str | None:
@@ -1593,6 +1602,43 @@ def _aside(summary: Any) -> str:
         f"{'was' if count == 1 else 'were'} set aside for failing every run with nothing changed")
 
 
+def _lost_rows(lost: Sequence[Mapping[str, Any]]) -> tuple[look.Row | look.Line, ...]:
+    """How many of a hunt's runs were not counted, then under which conditions and why, the first
+    few of many; nothing where every run was."""
+    if not lost:
+        return ()
+    runs = sum(one["not_counted"] for one in lost)
+    rows: list[look.Row | look.Line] = [
+        look.Row("not counted", f"{_n(runs, 'run')}: Break, a stand-in or your check failed in "
+                                f"{'it' if runs == 1 else 'them'}")]
+    for one in lost[:_LOST_SHOWN]:
+        why = ", ".join(line if len(one["why"]) == 1 else f"{line} in {look.fmt_count(count)}"
+                        for line, count in one["why"].items())
+        rows.append(look.Line(f"  {one['condition'] or 'no change'}  "
+                              f"{look.fmt_count(one['not_counted'])} of {_n(one['runs'], 'run')} "
+                              f"in the {one['stage']} stage: {why}"))
+    if more := lost[_LOST_SHOWN:]:
+        rows.append(look.Line(f"  {_n(len(more), 'more condition')}  "
+                              f"{_n(sum(one['not_counted'] for one in more), 'run')}"))
+    return tuple(rows)
+
+
+def _lost_data(lost: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The same as a document holds it: every condition, and no key where every run was counted."""
+    return {"not_counted": _plain(lost)} if lost else {}
+
+
+def _failed_of(rows: Sequence[Any]) -> tuple[str, dict[str, int]]:
+    """How many of some runs failed, as a screen says it, of those that were counted and with how
+    many were not; and as a document holds it, where ``runs`` is every run made."""
+    failed = sum(row.outcome == "failed" for row in rows)
+    lost = sum(row.outcome == "not counted" for row in rows)
+    text = f"{look.fmt_count(failed)} of {look.fmt_count(len(rows) - lost)} failed"
+    data = {"failed": failed, "runs": len(rows)}
+    return (text, data) if not lost else (f"{text} · {look.fmt_count(lost)} not counted",
+                                          {**data, "not_counted": lost})
+
+
 def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen: Any,
                  found: Sequence[Condition], left_out: Sequence[Condition],
                  search_rows: Sequence[Any], shrink_rows: Sequence[Any]) -> look.Result:
@@ -1600,8 +1646,14 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
 
     spent = hunt.budget()
     money = _spent_text(settings, spent)
+    lost = hunt.runs_not_counted()
+    if lost:
+        uncounted = look.fmt_count(sum(one["not_counted"] for one in lost))
+        money = f", {uncounted} of them not counted{money}"
     control_text = (f"{_n(summary.runs, 'run')} · {look.fmt_count(summary.failed)} "
                     f"failed ({_rate(summary.rate)})")
+    if summary.not_counted:
+        control_text += f" · {look.fmt_count(summary.not_counted)} not counted"
     if _priced(settings):
         control_text += (" · cost unknown" if summary.dollars_per_run is None else
                          f" · {look.fmt_dollars(summary.dollars_per_run)} a run")
@@ -1613,9 +1665,13 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     ran_on: dict[Condition, set[str]] = {}
     for row in search_rows:
         if row.condition.changes:
-            ran_on.setdefault(row.condition, set()).add(row.case)
+            ran_on.setdefault(row.condition, set()).update(
+                () if row.outcome == "not counted" else (row.case,))
     conditions = set(ran_on)
-    search_text = f"{_n(len(search_rows), 'run')} · {_tried(ran_on)}"
+    search_lost = _failed_of(search_rows)[1].get("not_counted", 0)
+    search_text = (f"{_n(len(search_rows), 'run')} · "
+                   + (f"{look.fmt_count(search_lost)} not counted · " if search_lost else "")
+                   + _tried(ran_on))
     cover = coverage(seen)
     no_fault = _no_fault(settings, seen)
     cover_line = _coverage_line(settings, cover, no_fault)
@@ -1623,7 +1679,8 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     listed: list[dict[str, Any]] = []
     if not found:
         detail.append(cover_line)
-    detail += [look.Row("control", control_text), look.Row("search", search_text)]
+    detail += [look.Row("control", control_text), look.Row("search", search_text),
+               *_lost_rows(lost)]
     counted_ok = hunt.outcomes_counted_ok()
     if counted_ok:
         detail.append(_counted_ok(settings, counted_ok, spent.runs_spent))
@@ -1632,17 +1689,15 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
         for number, condition in enumerate(found, start=1):
             shrunk = [row for row in shrink_rows if row.condition == condition]
             rows = shrunk or [row for row in search_rows if row.condition == condition]
-            failed = sum(row.outcome == "failed" for row in rows)
+            failed, counts = _failed_of(rows)
             kind = _main_kind(rows)
             text = condition_name(condition)
             landing = hunt.landing("shrink" if shrunk else "search", text)
             landed = (f"in {look.fmt_count(landing['landed'])} of "
                       f"{look.fmt_count(landing['runs'])}" if landing["runs"] else "")
-            table.append((str(number), text,
-                          f"{look.fmt_count(failed)} of {look.fmt_count(len(rows))} failed",
-                          landed, kind))
-            listed.append({"number": number, "condition": text, "failed": failed,
-                           "runs": len(rows), "kind": None if kind == "none" else kind,
+            table.append((str(number), text, failed, landed, kind))
+            listed.append({"number": number, "condition": text, **counts,
+                           "kind": None if kind == "none" else kind,
                            "landing": _plain(landing)})
         detail.append(look.Table(("", "condition", "failed", "landed", "kind"), tuple(table)))
         if left_out:
@@ -1661,9 +1716,8 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
     for condition in left_out:
         rows = [row for row in search_rows if row.condition == condition]
         kind = _main_kind(rows)
-        dropped.append({"condition": condition_name(condition),
-                        "failed": sum(row.outcome == "failed" for row in rows),
-                        "runs": len(rows), "kind": None if kind == "none" else kind})
+        dropped.append({"condition": condition_name(condition), **_failed_of(rows)[1],
+                        "kind": None if kind == "none" else kind})
     data: dict[str, Any] = {
         "hunt": hunt.name, "runs": spent.runs_spent,
         "dollars": spent.dollars_spent if _priced(settings) else None,
@@ -1684,7 +1738,7 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
         data["not_looked_at"]["no_fault"] = list(no_fault)
     if spent.no_token_count:
         data["no_token_count"] = spent.no_token_count
-    data.update(_counted_ok_data(counted_ok))
+    data.update({**_lost_data(lost), **_counted_ok_data(counted_ok)})
     if found:
         return look.Result("found", f"{_n(len(found), 'candidate')} in "
                                     f"{_n(spent.runs_spent, 'run')}{money}",
@@ -1699,10 +1753,10 @@ def _hunt_result(call: _Call, settings: Settings, hunt: Any, summary: Any, seen:
         # not a search that found nothing: the cases it could have run on failed without a change
         others = ("" if len(summary.set_aside) == len(summary.per_case) else
                   ", and no other case had anything to change")
-        uncounted = _not_failures(ended_failed) if ended_failed else ""
+        passed = _not_failures(ended_failed) if ended_failed else ""
         sentence = (f"the agent failed {look.fmt_count(summary.failed)} of "
-                    f"{_n(summary.runs, 'run')}{money} with nothing changed{uncounted}{others}, "
-                    "so there was nothing to compare")
+                    f"{_n(summary.runs, 'run')}{money}{',' if lost else ''} with nothing changed"
+                    f"{passed}{others}, so there was nothing to compare")
         nexts = (_ours(call.prog, "doctor", "--run"),)
     return look.Result("nothing found", sentence, detail=tuple(detail), nexts=nexts,
                        schema=_schema("hunt"), data=data)
@@ -2228,11 +2282,10 @@ def _control_failures(
             continue
         kinds = list(dict.fromkeys(row.kind for row in failed if row.kind))
         aside = case in summary.set_aside
-        text = (f"{case}  {look.fmt_count(len(failed))} of {look.fmt_count(len(rows))} failed  "
-                + ", ".join(kinds) + ("  set aside" if aside else ""))
-        lines.append(look.Line(text))
-        listed.append({"case": case, "failed": len(failed), "runs": len(rows), "kinds": kinds,
-                       "set_aside": aside})
+        text, counts = _failed_of(rows)
+        lines.append(look.Line(f"{case}  {text}  " + ", ".join(kinds)
+                               + ("  set aside" if aside else "")))
+        listed.append({"case": case, **counts, "kinds": kinds, "set_aside": aside})
     if lines:
         lines.insert(0, look.Line("control"))
     return lines, listed, summary
@@ -2246,7 +2299,8 @@ def _listing(call: _Call, settings: Settings, hunt: Any, found: Sequence[Any]) -
     if rows:
         detail.append(look.Table(("", "condition", "rate", "difference"), rows))
     control_lines, control_data, summary = _control_failures(call, settings, hunt)
-    detail += control_lines
+    lost = hunt.runs_not_counted()
+    detail += [*control_lines, *_lost_rows(lost)]
     nexts = (_ours(call.prog, "findings", str(found[0].number)),) if found else ()
     sentence = f"{_n(len(found), 'finding')} in {hunt.name}"
     if not found and summary is not None:
@@ -2257,7 +2311,7 @@ def _listing(call: _Call, settings: Settings, hunt: Any, found: Sequence[Any]) -
             "findings": [{"number": finding.number, "condition": finding.condition,
                           "rate": finding.rate, "difference": finding.difference}
                          for finding in found],
-            "control": control_data}
+            "control": control_data, **_lost_data(lost)}
     return look.Result("ok", sentence, detail=tuple(detail), nexts=nexts,
                        schema=_schema("findings"), data=data)
 
@@ -3123,6 +3177,7 @@ def _measure(call: _Call) -> int:
         latest_rate,
         new_rate,
         open_rate,
+        passed_over,
         rate_stopped,
         read_rate,
         run_rate,
@@ -3145,6 +3200,9 @@ def _measure(call: _Call) -> int:
     try:
         if name is None:
             name = latest_rate(settings)
+            over = passed_over(settings, name) if name is not None and not args.again else None
+            if over is not None:
+                tell(f"{over}, so this is {name}, the latest rate that can be read")
         if name is not None:
             rate = read_rate(settings, name)
     except HuntError as wrong:
@@ -3215,7 +3273,8 @@ def _measure(call: _Call) -> int:
         stopped = (rate_stopped(hunt.name, kept, rate.draws, "interrupted"), EXIT_INTERRUPTED, ())
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(
-            doctor if hunt is None else _ours(call.prog, "rate", "--hunt", hunt.name),)) from None
+            _or_new_hunt(call.prog, wrong, doctor) if hunt is None
+            else (_ours(call.prog, "rate", "--hunt", hunt.name),))) from None
     sentence, code, first = stopped
     rate = read_rate(settings, hunt.name)
     earlier = _tell_earlier(settings, rate, tell)

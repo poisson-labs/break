@@ -72,7 +72,7 @@ then the command that goes on with it.
 (`refund-agent-1`); `findings`, `replay`, `confirm` and `recheck` take the latest hunt, and
 `--hunt NAME` another. Where a hunt that may be newer has a `hunt.json` that cannot be read, a note names
 that file and the hunt taken instead. `recheck --fixed` takes the only hunt that has findings.
-`rate` takes the latest rate, numbered on its own (`refund-agent-rate-1`),
+`rate` takes the latest rate, numbered on its own (`refund-agent-rate-1`), with the same note,
 and the other commands pass over it. A finding is a number within its hunt. Nothing any verb prints asks you
 to paste a hash.
 
@@ -757,6 +757,15 @@ not stored, so that it is made once the tool has a line. The tenth is judged ove
 stored since the hunt was opened, so once the cause is mended, opening the hunt again goes on
 from where it stopped, with the runs not counted kept as they are.
 
+**Runs that were not counted are said beside every count of a hunt.** The first line of `hunt` has how many, as in
+`no condition failed more than the control in 12 runs, 5 of them not counted`, and a `not counted` row has a line
+for each stage and condition with how many of its runs and why, the first three of many. A hunt that stopped and
+`findings` have that row too. A condition counts as tried on the cases it has a counted run of, and a share that
+failed is of the counted runs. Under `--json` the key `not_counted` lists every one of them, each with `stage`,
+`condition` (empty for no change), `runs`, `not_counted` and `why`, a mapping of each line that says why to its number
+of runs. A candidate, a condition left out and a case in `findings` have their own `not_counted` beside `runs`, which
+is every run made. Where every run was counted there is no such row and no such key.
+
 **An arm with no run counted.** An arm of fewer than ten runs ends before the tenth is judged. One
 that ends with none of its runs counted stops `hunt`, `confirm` and `recheck` where it ends, in the
 same line and with exit 3, since nothing can be read from it: it is never `nothing found` or
@@ -813,6 +822,7 @@ these. Each refusal is a `HuntError` of one line:
 | `h.rows(arm)` | the stored rows of one arm, by its word |
 | `h.landing(arm, condition)` | in how many of the arm's runs the condition, given as `run_arm` takes it, [reached the agent](#in-how-many-runs-a-change-reached-the-agent) |
 | `h.none_counted(arm)` | whether the arm holds runs and none of them was counted |
+| `h.runs_not_counted()` | the control, search and shrink runs that were not counted: for each `stage` and `condition` with some, its `runs`, how many were `not_counted`, and `why`, each line that says it with its number of runs |
 | `h.outcomes_counted_ok()` | each outcome the agent reported that may be a failure and is counted as none, with how many of the hunt's runs ended so, the most first; for a rate, `failed` alone |
 | `h.budget().no_token_count` | how many stored runs gave no token count and are priced by an estimate |
 | `check_loads(settings, capabilities)` | nothing, or the refusal of a check of your own or a stand-in that a run could not use |
@@ -823,7 +833,7 @@ these. Each refusal is a `HuntError` of one line:
 | `unfinished(h, name)` | why the last `hunt`, `confirm` or `recheck` on the hunt has not done all it had to do, in a clause, from its [`commands.json`](#what-another-tool-may-read); `None` where it has, or where the file says nothing of one. Asked of `hunt`, it is `HuntStopped` where the control has made all its runs and none was counted, since the hunt would stop there again |
 | `check_counted(h, arm)` | nothing, or `HuntStopped` where the arm holds runs and none of them was counted |
 | `refuse_a_rate(settings, name)` | nothing, or `HoldsARate`, whose `name` is the rate's, where that folder holds a rate |
-| `passed_over(settings, latest)` | why a hunt that may be newer than `latest`, the one `latest_hunt` names, could not be read, or `None` where there is none |
+| `passed_over(settings, latest)` | why a hunt that may be newer than `latest`, the one `latest_hunt` names, could not be read, or `None` where there is none; of the rates alone, where `latest` is the one `latest_rate` names |
 | `control_cost(settings)` | what one control run of the target cost in the hunt made last, as the hunt's name and dollars, or `None` |
 
 **Your agent, as a plain Prove target.** `RolloutTarget(fn, tools=[...])` drives a function
@@ -1187,6 +1197,7 @@ it is now. [In CI](recheck.md#in-ci) is how to use it; this is what it does.
   `hunt.json` holds, and `failed` whether listed or not. That file holds what `[fails]` listed when the
   hunt was made and each time `hunt`, `confirm` or `recheck` without `--fixed` added runs to it. A word
   that came and went between two builds is in neither. The numbers in `[fails]` are today's.
+  A check or a signal in that file that Break does not know is refused before the plan.
   Where `over_budget` was taken out together with its two numbers, the hunt's last numbers hold. A word that
   left `[fails]` and still counts is named in a note when the check fails.
 - **It needs one hunt.** With no `--hunt` it takes the only hunt that has findings, and refuses where there
@@ -1281,7 +1292,8 @@ change of its condition did. A hunt that is already on disk is counted from its 
 
 A fault can land and leave the reply as it was: `malformed` does nothing to plain text, and `cut_off` nothing
 to a reply that is short enough already. Neither of them, nor `planted_instruction`, does anything to a mapping or
-a list that cannot be written out as JSON: one that holds itself, is nested too deep, or has over a million parts.
+a list that cannot be written out as JSON: one that holds itself, is nested too deep, has over a million parts, or
+has a key JSON cannot hold, such as a tuple.
 The agent then got its tool's real answer, and the run counts as
 landed.
 
@@ -1478,7 +1490,8 @@ came to with the same exit code, runs nothing, and needs neither your agent's co
 be as they were. A note says where `break.toml` now gives another mix or another number of draws,
 and names `rate --again` only where that would make a rate. Where the agent does not load, Break
 cannot tell whether the mix moved and says nothing of it. A `rate.json` whose `result` is not whole
-is refused in one line, and `--again` leaves it as it is. So is the `hunt.json` of a rate, where no rate
+is refused in one line, and `--again` leaves it as it is. So is one of a rate not finished whose `number`
+or `draws` is not what the rate was made with. So is the `hunt.json` of a rate, where no rate
 there can be read.
 
 **`--again` makes a new rate** under the settings as they are now, on draws of its own. It is refused

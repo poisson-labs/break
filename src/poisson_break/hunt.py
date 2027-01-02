@@ -139,6 +139,7 @@ from poisson_break.changes import check_capabilities as _check_capabilities
 from poisson_break.changes import check_registered as _check_registered
 from poisson_break.changes import name as _name_of
 from poisson_break.checks import _check as _load_check
+from poisson_break.checks import _fails as _read_fails
 from poisson_break.checks import _word, judge, signals, watch
 from poisson_break.distribution import MixError
 from poisson_break.interfaces import TARGET_INTERFACE_VERSION, Capabilities, Target
@@ -849,6 +850,28 @@ class Hunt:
         rows = self.rows(arm)
         return bool(rows) and all(row.outcome == _NOT_COUNTED for row in rows)
 
+    def runs_not_counted(self) -> tuple[Mapping[str, Any], ...]:
+        """The runs of the control, search and shrink stages that were not counted: for each
+        ``stage`` and ``condition`` with some (empty for no change), in the stages' order and the
+        most first, its ``runs``, how many of them were ``not_counted``, and ``why``: each stored
+        line that says it, with how many runs hold it. It runs nothing and writes nothing."""
+        if not self.store.is_dir():
+            return ()
+        with _store(f'the store of the hunt "{self.name}" could not be read'):
+            store = Store(self.store)
+        made: Counter[tuple[str, str]] = Counter()
+        lost: dict[tuple[str, str], Counter[str]] = {}
+        for stage in _BUDGETED:
+            for row in _rows_of(self, store, f"{self.name}-{stage}"):
+                made[key := (stage, _name_of(row.condition))] += 1
+                if row.outcome is None:
+                    lost.setdefault(key, Counter())[row.error or ""] += 1
+        order = sorted(lost, key=lambda key: (_BUDGETED.index(key[0]), -lost[key].total(), key[1]))
+        return tuple(MappingProxyType({
+            "stage": key[0], "condition": key[1], "runs": made[key],
+            "not_counted": lost[key].total(), "why": MappingProxyType(dict(
+                sorted(lost[key].items(), key=lambda one: (-one[1], one[0]))))}) for key in order)
+
     def outcomes_counted_ok(self) -> tuple[tuple[str, int], ...]:
         """Each outcome the agent reported that may be a failure and was counted as none, with how
         many of the hunt's runs ended so, the most first: over the control, search and shrink
@@ -1098,15 +1121,19 @@ def latest_hunt(settings: Settings) -> str | None:
 def passed_over(settings: Settings, latest: str) -> str | None:
     """Why a hunt that may be newer than ``latest``, the one :func:`latest_hunt` names, could not be
     read, or ``None`` where there is none. When it was made is in the file nobody can read, so its
-    number says it: one of the same target with a lower number is older. A rate is no hunt."""
+    number says it: one of the same target with a lower number is older. A rate is no hunt, and
+    where ``latest`` is the rate :func:`latest_rate` names, this is asked of the rates alone."""
+    root = _output_folder(settings)
+    rate = (root / latest / _RATE_FILE).exists()
+
     def numbered(name: str) -> tuple[bool, int]:
         word, _, number = name.rpartition("-")
         ours = word == latest.rpartition("-")[0] and number.isascii() and number.isdigit()
         return ours, int(number) if ours else 0
 
-    for folder in sorted(_output_folder(settings).iterdir(), reverse=True,
+    for folder in sorted(root.iterdir(), reverse=True,
                          key=lambda one: (numbered(one.name), one.name)):
-        if ((folder / _HUNT_FILE).exists() and not (folder / _RATE_FILE).exists()
+        if ((folder / _HUNT_FILE).exists() and (folder / _RATE_FILE).exists() == rate
                 and _made(folder) is None
                 and not (True, 0) <= numbered(folder.name) < numbered(latest)):
             try:
@@ -1710,8 +1737,14 @@ def failing(settings: Settings, name: str) -> Failing:
     run: a change that takes a fix out can take its word out too. It fails where the agent itself
     ends it as ``failed``, listed or not. The numbers of ``[fails]`` and the user's own check are
     the settings' own, for an agent grows; only where ``over_budget`` left and took both its numbers
-    with it are they the hunt's last."""
-    return _failing(settings, name, _there(settings, name)[1])
+    with it are they the hunt's last. A check or a signal of the hunt's that Break does not know is
+    a ``HuntError``: no run could be judged by it."""
+    counts = _failing(settings, name, _there(settings, name)[1])
+    try:
+        _read_fails(_fails_table(replace(settings, fails=counts.fails)))
+    except InstrumentError as wrong:
+        raise HuntError(str(wrong)) from None
+    return counts
 
 
 def open_held(settings: Settings, *, target: Target, cases: Sequence[Mapping[str, Any]],
@@ -1783,7 +1816,7 @@ def begin_fixed(hunt: Hunt) -> Hunt:
             mix=None))
     except OSError as wrong:
         raise HuntError(f'"{folder}", where these runs are kept, could not be made anew '
-                        f"({_one_line(wrong)})") from None
+                        f"({wrong.strerror})") from None
     made = Hunt(name=hunt.name, folder=folder, settings=hunt.settings, cases=hunt.cases,
                 target=hunt.target, plan=hunt.plan, listed=hunt._listed,
                 capabilities=hunt._capabilities, kind=_FIXED, agent_version=hunt._agent_version)
@@ -1819,6 +1852,8 @@ def _make_folder(root: Path, name: str | None, word: str) -> tuple[Path, str]:
             folder.mkdir(parents=True)
         except FileExistsError:
             raise HuntError(f'a hunt named "{name}" is already in "{root}"') from None
+        except OSError as wrong:
+            raise HuntError(f'"{root}" cannot be written ({wrong.strerror})') from None
         return folder, name
     while True:
         numbered = f"{word}-{_next_number(root, word)}"
@@ -1826,6 +1861,8 @@ def _make_folder(root: Path, name: str | None, word: str) -> tuple[Path, str]:
             (root / numbered).mkdir(parents=True)
         except FileExistsError:
             continue
+        except OSError as wrong:
+            raise HuntError(f'"{root}" cannot be written ({wrong.strerror})') from None
         return root / numbered, numbered
 
 
@@ -1853,6 +1890,8 @@ class _Kept:
     applied: tuple[records.Applied, ...]
     """The record's changes, in the condition's order, each with whether it took effect and on
     which call first."""
+    error: str | None
+    """The stored line that says why the run was not counted; ``None`` for one that was."""
 
     @property
     def landed(self) -> bool:
@@ -1922,6 +1961,7 @@ def _kept_rows(store: Store, run_id: str) -> list[_Kept]:
                 calls=record.calls,
                 reported=record.target_outcome,
                 applied=record.condition.changes,
+                error=row["error"] if isinstance(row["error"], str) else None,
             ))
     return kept
 
@@ -2373,7 +2413,7 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
         key=key, condition=cell.condition, case=cell.case, seed=seed, outcome=verdict.outcome,
         kind=verdict.kind,
         seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls,
-        reported=record.target_outcome, applied=changes),
+        reported=record.target_outcome, applied=changes, error=row.error),
         why_not=None if verdict.outcome is not None else verdict.shown or row.error,
         crash=_crash_text(escaped[0], hunt.settings.target.entry, here)
         if escaped and verdict.kind == "crashed" else None)
@@ -3002,10 +3042,16 @@ def begin_command(hunt: Hunt) -> None:
     program runs a stage by itself, nothing is said. A file that cannot be written, or that is
     there and cannot be read, is a ``HuntError``, and nothing is run."""
     for one in hunt._commands[-1:]:
+        store = one.folder / "store"
+        if store.exists() and not os.access(store, os.W_OK):
+            raise HuntError(f'"{store}" cannot be written, so nothing was run')
         try:
             one.begin()
         except HuntError:
             raise
+        except PermissionError as wrong:
+            raise HuntError(f'"{one.folder}" cannot be written ({wrong.strerror}), so nothing '
+                            "was run") from None
         except (OSError, ValueError) as wrong:
             raise HuntError(f'"{one.folder / _COMMANDS_FILE}" could not be written '
                             f"({_one_line(wrong)}), so nothing was run") from None
@@ -3679,6 +3725,11 @@ def cannot_go_on(rate: Rate, settings: Settings, *, target: Target,
     if settings.search.seed != rate.seed:
         return f"search.seed is now {settings.search.seed}, and it was made with {rate.seed}"
     data = _read_file(rate.folder)
+    if rate.name.rpartition("-")[2] != str(rate.number):
+        return f"its {_RATE_FILE} says it is number {rate.number}, and its name does not"
+    made = data["arms"].get(f"{rate.name}-{_RATE}", {}).get("draws", rate.draws)
+    if made != rate.draws:
+        return f"its {_RATE_FILE} says {rate.draws} draws, and it was made for {made}"
     changed = _cases_changed(data["cases"], _case_ids(tuple(cases)))
     if changed:
         return f"it was made with other cases than these: {changed}"

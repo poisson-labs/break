@@ -1278,6 +1278,9 @@ class _Check:
                 if isinstance(value, int) and value > _LONGEST:
                     raise self.refuse(path, "holds a number that is above the largest whole "
                                             f"number Break takes, {_LONGEST}")
+                if isinstance(value, int) and value < -_LONGEST - 1:
+                    raise self.refuse(path, "holds a number that is below the smallest whole "
+                                            f"number Break takes, {-_LONGEST - 1}")
                 if str(value) in texts:
                     raise self.refuse(path, f"lists {_shown(value)} twice: a value is named "
                                             "by its text, and two cannot share one")

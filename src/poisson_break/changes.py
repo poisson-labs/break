@@ -1132,9 +1132,9 @@ def _other_name(key: str, taken: Mapping[str, Any]) -> str:
     return option
 
 
-def _renamed(mapping: Mapping[str, Any], rng: random.Random) -> dict[str, Any]:
-    keys = list(mapping)
-    key = rng.choice(keys)
+def _renamed(mapping: Mapping[Any, Any], rng: random.Random) -> dict[Any, Any]:
+    """The mapping with one field that has a text name renamed. It holds one at least."""
+    key = rng.choice([key for key in mapping if isinstance(key, str)])
     other = _other_name(key, mapping)
     return {(other if k == key else k): v for k, v in mapping.items()}
 
@@ -1256,7 +1256,8 @@ class _MalformedFault(_LaunchFault):
             if isinstance(loaded, dict | list):
                 return Result(value=_bracket_dropped(value, rng))
             return Result(value=value)
-        if isinstance(value, Mapping) and value and rng.random() < 0.5:
+        if (isinstance(value, Mapping) and any(isinstance(key, str) for key in value)
+                and rng.random() < 0.5):
             return Result(value=_renamed(value, rng))
         written = _written(value) if _structured(value) else None
         return Result(value=value if written is None else _bracket_dropped(written, rng))

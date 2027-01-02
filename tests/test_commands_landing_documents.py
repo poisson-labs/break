@@ -7,6 +7,7 @@ and agent; and the keys it wrote into the finding files, the stored records and 
 
 - every key and value a document had is what it was, and the new keys are the ones listed here and no others;
 - every line a screen had is what it was, and in its place among the rest, and each number a new line prints is its key;
+- but for what `hunt` has said since of the run that was not counted, which is listed here;
 - `recheck --fixed` prints what it printed, to the byte;
 - no key is added to a file the hunt keeps;
 - nothing is said of what the agent was given or saw, which this way in does not record, and no line gives a reason for
@@ -50,8 +51,18 @@ OURS = ("hunt", "confirm", "recheck", "replay")
 
 #: The keys each document gains: its own, and those of each candidate or finding in it.
 GAINED: Mapping[str, tuple[set[str], set[str]]] = {
-    "hunt": (set(), {"landing"}), "confirm": ({"notes"}, {"landing"}),
+    "hunt": ({"not_counted"}, {"landing"}), "confirm": ({"notes"}, {"landing"}),
     "recheck": ({"notes"}, {"landing_before", "landing_now"}), "replay": ({"landing"}, set())}
+
+#: What `hunt` says of the run that was not counted, in the place of the line it had, each as its words.
+LOST = ", 1 of them not counted"
+SINCE: Mapping[str, tuple[str, ...]] = {
+    "found 2 candidates in 21 runs": (f"found 2 candidates in 21 runs{LOST}",),
+    "search 6 runs · 2 conditions tried on 3 cases each": (
+        "search 6 runs · 1 not counted · 2 conditions tried, 1 on 3 cases each and 1 on 2 cases each",
+        "not counted 1 run: Break, a stand-in or your check failed in it",
+        f"{FIRST} 1 of 3 runs in the search stage: the target handed back a str, and a Prove target hands back an Episode"),
+    f"1 {FIRST} 2 of 3 failed failed": (f"1 {FIRST} 2 of 2 failed · 1 not counted failed",)}
 
 
 def keys(value: Any, at: str = "") -> set[str]:
@@ -114,6 +125,9 @@ def test_a_document_is_what_it_was_with_the_new_keys_and_no_others(
     was = before["said"][name][1]
     document, held = json.loads(written(ran.out, proj)), json.loads("\n".join(was["out"]))
     own, each = GAINED[name]
+    if name == "hunt":
+        assert [one.pop("not_counted", 0) for one in entries(document)] == [1, 0]
+        held["sentence"] += LOST
     assert set(document) - set(held) == own and len(entries(document)) == len(entries(held))
     assert [set(new) - set(old) for new, old in zip(entries(document), entries(held), strict=True)] == [each] * len(
         entries(held))
@@ -150,7 +164,7 @@ def test_each_number_a_line_prints_is_its_key_and_the_stores_count(
 def _less_what_is_new(name: str, lines: list[str]) -> list[str]:
     """A screen's lines less the ones the landing counts add, and less the column of `hunt`."""
     if name == "hunt":
-        return [re.sub(r"(  failed) {2,}landed( +)", r"\1\2", re.sub(r"(  \d of \d failed)  in \d of \d( +)", r"\1\2", line))
+        return [re.sub(r"(  failed) {2,}landed( +)", r"\1\2", re.sub(r"(  \d of \d failed.*)  in \d of \d( +)", r"\1\2", line))
                 for line in lines]
     new = re.compile(r" +landed| +when +landed|  \d  (before  )?(together )?in \d.*| +now +(together )?in \d.*"
                      r"|  tool:\S+ (first landed on call \d of \w+|did not land in this run)")
@@ -167,7 +181,9 @@ def test_a_screen_is_what_it_was_with_the_new_lines_among_the_others(
     assert lines != less, f"no new line:\n{ran}"
     if name == "hunt":
         # the column's width is the look's, so a row is compared as its words
-        less, held = ([line.split() for line in text] for text in (less, held))
+        less, held = ([" ".join(line.split()) for line in text] for text in (less, held))
+        assert set(SINCE) <= set(held)
+        held = [line for was_said in held for line in SINCE.get(was_said, (was_said,))]
     assert (ran.exit, less) == (was["exit"], held)
     kept = [line for line in written(ran.err, proj).splitlines() if "landed" not in line]
     assert kept == was["err"]
