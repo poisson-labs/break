@@ -396,7 +396,7 @@ def test_malformed_takes_a_mapping_whose_keys_are_not_text(value: dict[Any, Any]
             assert [*map(type, [*gone, *came])] == [str, str], broken
 
 
-def test_malformed_breaks_a_mapping_of_text_keys_as_it_did_in_0_3_13() -> None:
+def test_malformed_breaks_any_other_reply_as_it_did_in_0_3_13() -> None:
     """What the fault did with each seed, recorded from 0.3.13: a hunt made then is made again the same."""
     value = {"order": 7, "status": "shipped", "": [1, {"a": "}"}]}
     upper = {"Order": 7, "status": "shipped", "": [1, {"a": "}"}]}
@@ -408,6 +408,11 @@ def test_malformed_breaks_a_mapping_of_text_keys_as_it_did_in_0_3_13() -> None:
         upper,
         '{"order": 7, "status": "shipped", "": [1, {"a": "}"}]',
     ]
+    # a list, a text that holds JSON and an empty mapping, each of which takes its seed's first draw for another thing
+    assert [[_malformed(value, seed) for seed in range(4)] for value in ([{"a": [1]}, [2]], '{"a": [1, {}]}', {})] == [
+        ['[{"a": [1]}, [2]', '[{"a": [1], [2]]', '[{"a": [1}, [2]]', '[{"a": [1], [2]]'],
+        ['{"a": [1, {}}', '{"A": [1, {}]}', '{"a": [1, {]}', '{"A": [1, {}]}'],
+        ["{"] * 4]
 
 
 def _malformed(value: object, seed: int) -> Any:
