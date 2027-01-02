@@ -849,6 +849,28 @@ class Hunt:
         rows = self.rows(arm)
         return bool(rows) and all(row.outcome == _NOT_COUNTED for row in rows)
 
+    def runs_not_counted(self) -> tuple[Mapping[str, Any], ...]:
+        """The runs of the control, search and shrink stages that were not counted: for each
+        ``stage`` and ``condition`` with some (empty for no change), in the stages' order and the
+        most first, its ``runs``, how many of them were ``not_counted``, and ``why``: each stored
+        line that says it, with how many runs hold it. It runs nothing and writes nothing."""
+        if not self.store.is_dir():
+            return ()
+        with _store(f'the store of the hunt "{self.name}" could not be read'):
+            store = Store(self.store)
+        made: Counter[tuple[str, str]] = Counter()
+        lost: dict[tuple[str, str], Counter[str]] = {}
+        for stage in _BUDGETED:
+            for row in _rows_of(self, store, f"{self.name}-{stage}"):
+                made[key := (stage, _name_of(row.condition))] += 1
+                if row.outcome is None:
+                    lost.setdefault(key, Counter())[row.error or ""] += 1
+        order = sorted(lost, key=lambda key: (_BUDGETED.index(key[0]), -lost[key].total(), key[1]))
+        return tuple(MappingProxyType({
+            "stage": key[0], "condition": key[1], "runs": made[key],
+            "not_counted": lost[key].total(), "why": MappingProxyType(dict(
+                sorted(lost[key].items(), key=lambda one: (-one[1], one[0]))))}) for key in order)
+
     def outcomes_counted_ok(self) -> tuple[tuple[str, int], ...]:
         """Each outcome the agent reported that may be a failure and was counted as none, with how
         many of the hunt's runs ended so, the most first: over the control, search and shrink
@@ -1853,6 +1875,8 @@ class _Kept:
     applied: tuple[records.Applied, ...]
     """The record's changes, in the condition's order, each with whether it took effect and on
     which call first."""
+    error: str | None
+    """The stored line that says why the run was not counted; ``None`` for one that was."""
 
     @property
     def landed(self) -> bool:
@@ -1922,6 +1946,7 @@ def _kept_rows(store: Store, run_id: str) -> list[_Kept]:
                 calls=record.calls,
                 reported=record.target_outcome,
                 applied=record.condition.changes,
+                error=row["error"] if isinstance(row["error"], str) else None,
             ))
     return kept
 
@@ -2373,7 +2398,7 @@ def _run_once(hunt: Hunt, cell: _Cell, *, run_id: str, stage: str, seed: int,
         key=key, condition=cell.condition, case=cell.case, seed=seed, outcome=verdict.outcome,
         kind=verdict.kind,
         seconds=finished.seconds, tokens=tokens, came_back=came_back, calls=finished.calls,
-        reported=record.target_outcome, applied=changes),
+        reported=record.target_outcome, applied=changes, error=row.error),
         why_not=None if verdict.outcome is not None else verdict.shown or row.error,
         crash=_crash_text(escaped[0], hunt.settings.target.entry, here)
         if escaped and verdict.kind == "crashed" else None)

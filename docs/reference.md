@@ -757,6 +757,15 @@ not stored, so that it is made once the tool has a line. The tenth is judged ove
 stored since the hunt was opened, so once the cause is mended, opening the hunt again goes on
 from where it stopped, with the runs not counted kept as they are.
 
+**Runs that were not counted are said beside every count of a hunt.** The first line of `hunt` has how many, as in
+`no condition failed more than the control in 12 runs, 5 of them not counted`, and a `not counted` row has a line
+for each stage and condition with how many of its runs and why, the first three of many. A hunt that stopped and
+`findings` have that row too. A condition counts as tried on the cases it has a counted run of, and a share that
+failed is of the counted runs. Under `--json` the key `not_counted` lists every one of them, each with `stage`,
+`condition` (empty for no change), `runs`, `not_counted` and `why`, a mapping of each line that says why to its number
+of runs. A candidate, a condition left out and a case in `findings` have their own `not_counted` beside `runs`, which
+is every run made. Where every run was counted there is no such row and no such key.
+
 **An arm with no run counted.** An arm of fewer than ten runs ends before the tenth is judged. One
 that ends with none of its runs counted stops `hunt`, `confirm` and `recheck` where it ends, in the
 same line and with exit 3, since nothing can be read from it: it is never `nothing found` or
@@ -813,6 +822,7 @@ these. Each refusal is a `HuntError` of one line:
 | `h.rows(arm)` | the stored rows of one arm, by its word |
 | `h.landing(arm, condition)` | in how many of the arm's runs the condition, given as `run_arm` takes it, [reached the agent](#in-how-many-runs-a-change-reached-the-agent) |
 | `h.none_counted(arm)` | whether the arm holds runs and none of them was counted |
+| `h.runs_not_counted()` | the control, search and shrink runs that were not counted: for each `stage` and `condition` with some, its `runs`, how many were `not_counted`, and `why`, each line that says it with its number of runs |
 | `h.outcomes_counted_ok()` | each outcome the agent reported that may be a failure and is counted as none, with how many of the hunt's runs ended so, the most first; for a rate, `failed` alone |
 | `h.budget().no_token_count` | how many stored runs gave no token count and are priced by an estimate |
 | `check_loads(settings, capabilities)` | nothing, or the refusal of a check of your own or a stand-in that a run could not use |
