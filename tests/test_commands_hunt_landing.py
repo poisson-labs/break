@@ -31,14 +31,14 @@ def test_the_column_counts_the_runs_the_failed_column_counts_less_those_not_coun
     lines = result_lines(ran)
     table = [line for line in lines if line.split()[:1] in (["condition"], ["1"], ["2"])]
     assert table == [
-        f"     {'condition'.ljust(len(TWO))}  failed         landed     kind",
-        f"  1  {THIRD.ljust(len(TWO))}  4 of 4 failed  in 0 of 4  failed",
-        f"  2  {TWO}  2 of 4 failed  in 2 of 3  failed"], ran
+        f"     {'condition'.ljust(len(TWO))}  failed                         landed     kind",
+        f"  1  {THIRD.ljust(len(TWO))}  4 of 4 failed                  in 0 of 4  failed",
+        f"  2  {TWO}  2 of 3 failed · 1 not counted  in 2 of 3  failed"], ran
     document = json_document(machine)
     assert (ran.exit, machine.exit, document["verdict"]) == (0, 0, "found")
     shrunk, searched = in_store(proj, "shrink", TWO), in_store(proj, "search", THIRD)
     assert (shrunk["runs"], shrunk["landed"], shrunk["not_counted"]) == (3, 2, 1)
-    assert by_number(document)[2] == {"number": 2, "condition": TWO, "failed": 2, "runs": 4, "kind": "failed",
+    assert by_number(document)[2] == {"number": 2, "condition": TWO, "failed": 2, "runs": 4, "not_counted": 1, "kind": "failed",
                                       "landing": shrunk}
     assert by_number(document)[1] == {"number": 1, "condition": THIRD, "failed": 4, "runs": 4, "kind": "failed",
                                       "landing": searched}
@@ -52,9 +52,9 @@ def test_a_candidate_with_no_counted_run_has_an_empty_cell(tmp_path: Path) -> No
     listed = by_number(json_document(cli(proj, "hunt", "--yes", "--hunt", HUNT, "--json")))
     table = [line for line in result_lines(ran) if line.split()[:1] in (["condition"], ["1"], ["2"])]
     assert table == [
-        f"     {'condition'.ljust(len(TWO))}  failed         landed     kind",
-        f"  1  {FIRST.ljust(len(TWO))}  2 of 2 failed  in 2 of 2  failed",
-        f"  2  {TWO}  0 of 2 failed             none"], ran
+        f"     {'condition'.ljust(len(TWO))}  failed                         landed     kind",
+        f"  1  {FIRST.ljust(len(TWO))}  2 of 2 failed                  in 2 of 2  failed",
+        f"  2  {TWO}  0 of 0 failed · 2 not counted             none"], ran
     assert (listed[1]["condition"], listed[2]["condition"]) == (FIRST, TWO)
     assert listed[2]["landing"] == {"runs": 0, "landed": 0, "not_counted": 2, "changes": [
         {"change": INVOICE, "landed": 0}, {"change": SECOND, "landed": 0}]}

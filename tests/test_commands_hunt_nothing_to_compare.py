@@ -113,7 +113,8 @@ def test_a_run_that_was_not_counted_is_not_said_to_have_failed(tmp_path: Path) -
     proj = desk(tmp_path, ["crashes", {"does": "crashes", "lost": 2}])
     first = result_of(hunt(proj), "nothing found")[0]
     assert [one["outcome"] for one in stored(proj, "desk-1", "control")].count("failed") == 3
-    assert first == "nothing found  the agent failed 3 of 4 runs with nothing changed, so there was nothing to compare"
+    assert first == ("nothing found  the agent failed 3 of 4 runs, 1 of them not counted, with nothing changed, so there was "
+                     "nothing to compare")
 
 
 def test_some_cases_fail_so_and_nothing_can_be_changed_in_the_others(tmp_path: Path) -> None:
