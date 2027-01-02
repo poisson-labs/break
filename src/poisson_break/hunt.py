@@ -3049,10 +3049,10 @@ def begin_command(hunt: Hunt) -> None:
             one.begin()
         except HuntError:
             raise
-        except OSError as wrong:
+        except PermissionError as wrong:
             raise HuntError(f'"{one.folder}" cannot be written ({wrong.strerror}), so nothing '
                             "was run") from None
-        except ValueError as wrong:
+        except (OSError, ValueError) as wrong:
             raise HuntError(f'"{one.folder / _COMMANDS_FILE}" could not be written '
                             f"({_one_line(wrong)}), so nothing was run") from None
 
