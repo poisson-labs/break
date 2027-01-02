@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import random
 import re
 import time
 from collections import Counter
@@ -377,6 +378,41 @@ def test_malformed_leaves_plain_text_which_has_no_structure() -> None:
     outcome, real = apply_builtin("malformed", Real(REAL_TEXT))
     assert outcome.value == REAL_TEXT
     assert real.calls == 1
+
+
+@pytest.mark.parametrize("value", [
+    {1: "shipped", 2: "ok"}, {None: 7}, {True: "yes", False: "no"}, {1.5: [1, 2]}, {(4, 2): "tile", (4, 3): "tile"},
+    {b"id": 7}, {"order": 7, 1: "shipped"}, {(4, 2): "tile", "order": 7}],
+    ids=["numbers", "none", "booleans", "fractions", "tuples", "bytes", "text and a number", "text and a tuple"])
+def test_malformed_takes_a_mapping_whose_keys_are_not_text(value: dict[Any, Any]) -> None:
+    """A field with a text name is renamed, or a closing bracket is dropped, or the reply goes on as it was."""
+    for seed in range(24):
+        broken = _malformed(value, seed)
+        if isinstance(broken, str):
+            assert _does_not_parse(broken) and _one_closing_bracket_gone(json.dumps(value), broken), broken
+        elif broken is not value:
+            assert list(broken.values()) == list(value.values()) and len(broken) == len(value), broken
+            gone, came = set(value) - set(broken), set(broken) - set(value)
+            assert [*map(type, [*gone, *came])] == [str, str], broken
+
+
+def test_malformed_breaks_a_mapping_of_text_keys_as_it_did_in_0_3_13() -> None:
+    """What the fault did with each seed, recorded from 0.3.13: a hunt made then is made again the same."""
+    value = {"order": 7, "status": "shipped", "": [1, {"a": "}"}]}
+    upper = {"Order": 7, "status": "shipped", "": [1, {"a": "}"}]}
+    assert [_malformed(value, seed) for seed in range(6)] == [
+        '{"order": 7, "status": "shipped", "": [1, {"a": "}"}}',
+        upper,
+        '{"order": 7, "status": "shipped", "": [1, {"a": "}"]}',
+        {"order": 7, "status": "shipped", "_": [1, {"a": "}"}]},
+        upper,
+        '{"order": 7, "status": "shipped", "": [1, {"a": "}"}]',
+    ]
+
+
+def _malformed(value: object, seed: int) -> Any:
+    line = entry("tool", "malformed")
+    return line.fault.apply(context(), real=lambda: value, params=line.parameters, rng=random.Random(seed)).value
 
 
 # ---------------------------------------------------------------------------

@@ -1281,7 +1281,8 @@ change of its condition did. A hunt that is already on disk is counted from its 
 
 A fault can land and leave the reply as it was: `malformed` does nothing to plain text, and `cut_off` nothing
 to a reply that is short enough already. Neither of them, nor `planted_instruction`, does anything to a mapping or
-a list that cannot be written out as JSON: one that holds itself, is nested too deep, or has over a million parts.
+a list that cannot be written out as JSON: one that holds itself, is nested too deep, has over a million parts, or
+has a key JSON cannot hold, such as a tuple.
 The agent then got its tool's real answer, and the run counts as
 landed.
 
