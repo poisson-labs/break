@@ -655,14 +655,18 @@ def _target(call: _Call, settings: Settings) -> Any:
 def _which(call: _Call, settings: Settings) -> str:
     """The hunt a reading or confirming verb works on: the one named with ``--hunt``, else the
     latest; with no hunt yet, a refusal naming ``hunt``."""
-    from poisson_break.hunt import latest_hunt
+    from poisson_break.hunt import latest_hunt, made_hunts, passed_over
 
     if call.args.hunt is not None:
         return str(call.args.hunt)
     latest = latest_hunt(settings)
     if latest is None:
         _refuse_findings_alone(settings)
+        made_hunts(settings)  # refuses one that is there and cannot be read
         raise look.Refused("there is no hunt yet", nexts=(_ours(call.prog, "hunt"),))
+    wrong = passed_over(settings, latest)
+    if wrong is not None:
+        look.note(f"{wrong}, so this is {latest}, the latest hunt that can be read")
     return latest
 
 
@@ -1118,6 +1122,8 @@ def _hunt(call: _Call) -> int:
         try:
             check_control(hunt)
             kept = _candidates_kept(hunt)
+            if kept is None:
+                _check_log(hunt, settings)
             # a hunt that has its candidates searches no more, whatever its strategy is now
             strategy = None if kept is not None else load_strategy(settings.search.strategy)
             left = max(plan.runs - hunt.budget().runs_spent, 0) if kept is None else 0
@@ -1224,6 +1230,18 @@ def _has_confirm_stage(hunt: Any) -> bool:
     from poisson_break.confirm import read_stages
 
     return bool(read_stages(hunt))
+
+
+def _check_log(hunt: Any, settings: Settings) -> None:
+    """Refuse a hunt that has not ended and whose log of proposals cannot be read, before its plan.
+    No command is named, since none mends the file."""
+    from poisson_break.search import SearchError, read_log
+
+    try:
+        read_log(hunt.proposals, env={one.name: one.values for one in settings.vary.env},
+                 cut_short="shrink" not in hunt.stored())
+    except SearchError as wrong:
+        raise look.Refused(_one_line(wrong)) from None
 
 
 def _candidates_kept(hunt: Any) -> tuple[Condition, ...] | None:
@@ -3123,15 +3141,17 @@ def _measure(call: _Call) -> int:
         notes.append(sentence)
 
     rate: Any = None
-    name = args.hunt if args.hunt is not None else latest_rate(settings)
-    if name is not None:
-        try:
+    name = args.hunt
+    try:
+        if name is None:
+            name = latest_rate(settings)
+        if name is not None:
             rate = read_rate(settings, name)
-        except HuntError as wrong:
-            if not args.again:
-                raise look.Refused(_one_line(wrong), nexts=(
-                    again if args.hunt is None else _ours(call.prog, "rate"),)) from None
-            tell(f"{_one_line(wrong)}, so it is left as it is")
+    except HuntError as wrong:
+        if not args.again:
+            raise look.Refused(_one_line(wrong), nexts=(
+                again if args.hunt is None else _ours(call.prog, "rate"),)) from None
+        tell(f"{_one_line(wrong)}, so it is left as it is")
 
     def tell_outside(mix: Mapping[str, Any]) -> None:
         outside = faults_from_outside(mix)

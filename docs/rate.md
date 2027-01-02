@@ -13,6 +13,8 @@ This page does it on an example that runs with no key and no network.
 ## Write down the mix
 
 ```sh
+mkdir desk-rate
+cd desk-rate
 poisson-break init --example desk
 ```
 

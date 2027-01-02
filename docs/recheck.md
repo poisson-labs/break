@@ -9,6 +9,8 @@ example that runs with no key and no network: hunt, confirm, put a fix in, reche
 ## Find something to fix
 
 ```sh
+mkdir desk-recheck
+cd desk-recheck
 poisson-break init --example full-loop
 poisson-break hunt --yes
 poisson-break confirm --yes

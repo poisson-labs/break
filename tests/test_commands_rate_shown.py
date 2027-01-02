@@ -205,6 +205,71 @@ def test_an_ended_rate_whose_result_is_not_whole_is_refused_in_one_line(
     assert files_under(p.hunts) == left
 
 
+#: A part of a rate's `hunt.json` that `rate` reads: the keys that lead to it, and what stands there.
+ODD: dict[str, tuple[tuple[str | int, ...], Any]] = {
+    "no target": (("settings", "target"), None),
+    "a target with no kind": (("settings", "target", "kind"), None),
+    "a target whose entry is a list": (("settings", "target", "entry"), []),
+    "a case that is a list": (("cases", 0), []),
+    "no mix": (("distribution",), None),
+    "a mix with no id": (("distribution", "id"), None),
+    "a mix whose file is a list": (("distribution", "file"), []),
+    "a mix that is text": (("distribution",), "x"),
+    "a mix with no total": (("distribution", "total"), None),
+    "a mix whose total is no number": (("distribution", "total"), "x"),
+    "a mix of no entries": (("distribution", "entries"), []),
+    "a mix whose entries are a table": (("distribution", "entries"), {}),
+    "an entry that is text": (("distribution", "entries", 0), "x"),
+    "an entry with no condition": (("distribution", "entries", 0, "condition"), None),
+    "an entry with no weight": (("distribution", "entries", 0, "weight"), None),
+    "an entry whose weight is no number": (("distribution", "entries", 0, "weight"), "x"),
+    "an entry with another weight": (("distribution", "entries", 0, "weight"), "77"),
+}
+
+
+@pytest.mark.parametrize(("keys", "held"), ODD.values(), ids=ODD.keys())
+def test_a_rate_whose_hunt_json_is_not_as_written_is_one_plain_line(
+        tmp_path: Path, keys: tuple[str | int, ...], held: Any) -> None:
+    p, _ = ended(tmp_path)
+    path = p.hunt(RATE) / "hunt.json"
+    whole = json.loads(path.read_text(encoding="utf-8"))
+    at: Any = whole
+    for key in keys[:-1]:
+        at = at[key]
+    at[keys[-1]] = held
+    path.write_text(json.dumps(whole), encoding="utf-8")
+    left = files_under(p.hunts)
+    part = ".".join(map(str, keys[:2] if keys[0] == "settings" else keys[:1]))
+    for words in ((), ("--hunt", RATE), ("--dry-run",)):
+        assert refused_once(rate(p, *words), 1) == (
+            f'error: "{p.hunt(RATE) / "hunt.json"}" could not be read: its {part} is not as Break writes it')
+    assert files_under(p.hunts) == left
+
+
+def test_a_rate_whose_hunt_json_is_not_text_is_named_and_none_of_it_is_shown(tmp_path: Path) -> None:
+    p, _ = ended(tmp_path)
+    (p.hunt(RATE) / "hunt.json").write_bytes(b"\xff\xfe{}")
+    assert refused_once(rate(p, "--hunt", RATE), 1) == (
+        f'error: "{p.hunt(RATE) / "hunt.json"}" could not be read (it is not text in UTF-8)')
+
+
+@pytest.mark.parametrize("held", [b"\xff\xfe{}", b"{", b"{}"], ids=["not text", "a broken line", "another schema"])
+def test_the_only_rate_is_refused_where_its_hunt_json_cannot_be_read(tmp_path: Path, held: bytes) -> None:
+    """A new rate is made beside it only where it is asked for: its runs are paid for again."""
+    p, _ = ended(tmp_path)
+    path = p.hunt(RATE) / "hunt.json"
+    path.write_bytes(held)
+    left = files_under(p.hunts)
+    for words in ((), ("--dry-run",), ("--yes",), ("--json",)):
+        ran = rate(p, *words)
+        assert str(path) in refused_once(ran, 1) and nexts(ran) == [AGAIN], ran
+    assert files_under(p.hunts) == left
+    again = measured(p, "--again", "--yes")
+    assert hunt_names(p) == [RATE, "desk-rate-2"] and path.read_bytes() == held
+    assert any(str(path) in line and line.endswith(", so it is left as it is") for line in notes(again)), again
+    assert rate(p).exit == 0
+
+
 @pytest.mark.parametrize("result", ["x", {}, 0, []], ids=["text", "an empty table", "a number", "a list"])
 def test_a_rate_not_finished_holds_no_result(tmp_path: Path, result: Any) -> None:
     p = project(tmp_path)

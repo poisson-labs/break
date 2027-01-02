@@ -233,10 +233,11 @@ def test_every_block_of_output_is_what_its_command_printed_byte_for_byte(name: s
 
 
 def test_the_finding_s_file_the_page_shows_is_the_file_written(pages: dict[str, Page]) -> None:
-    """ "Reading a finding" shows `break-runs/desk-1/findings/1.toml`: the block is the file's bytes."""
+    """ "Reading a finding" shows `break-runs/desk-1/findings/1.toml`, in the folder the page makes: the block is
+    the file's bytes."""
     page = pages["docs/findings.md"]
     (block,) = [b for b in docs.blocks((REPO / page.name).read_text(encoding="utf-8"), page.name)
                 if b.info == "toml"]
-    written = (page.folder / "break-runs" / "desk-1" / "findings" / "1.toml").read_bytes().decode("utf-8")
+    written = (page.folder / "desk-findings" / "break-runs" / "desk-1" / "findings" / "1.toml").read_bytes().decode("utf-8")
     assert not any(str(path) in written for path in (page.folder, page.folder.resolve())), written
     assert body(block) == written
