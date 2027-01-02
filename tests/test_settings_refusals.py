@@ -569,6 +569,16 @@ def test_a_setting_of_one_s_own_is_held_to_the_same_largest(value: int) -> None:
     assert held.vary.env[0].values == ("full", LARGEST, -7)
 
 
+@pytest.mark.parametrize("value", [-LARGEST - 2, -2**64, -10**100], ids=["one below", "-2^64", "a hundred digits"])
+def test_a_setting_of_one_s_own_is_held_to_a_smallest_too(value: int) -> None:
+    line = f'stock = ["full", {value}]'
+    said = str(refused_at(doc(vary__env=line), "vary.env.stock", line))
+    assert said.endswith(f" is below the smallest whole number Break takes, {-LARGEST - 1}"), said
+    assert str(value) not in said
+    held = settings().loads(doc(vary__env=f'stock = ["full", {-LARGEST - 1}, -1e30]'))
+    assert held.vary.env[0].values == ("full", -LARGEST - 1, -1e30)
+
+
 # ---------------------------------------------------------------------------
 # anything else malformed
 # ---------------------------------------------------------------------------
