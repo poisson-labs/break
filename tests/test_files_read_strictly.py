@@ -261,6 +261,22 @@ def test_a_hunt_json_that_is_not_text_is_named_and_none_of_it_is_shown(
     assert "poisson-break hunt" not in nexts(said), said
 
 
+@pytest.mark.parametrize("held", [b"{", b"\xff", b'{"schema": "another"}', None], ids=["cut", "no text", "a schema", "a part"])
+@pytest.mark.parametrize("words", [
+    ("findings",), ("findings", "--hunt", "desk-1"), ("confirm", "--yes"), ("replay", "1"), ("recheck", "--yes"),
+    ("recheck", "--fixed", "--hunt", "desk-1", "--yes"), ("hunt", "--hunt", "desk-1", "--yes")], ids=" ".join)
+def test_no_command_is_named_where_hunt_json_cannot_be_read(
+        copied: Project, here: Callable[..., Ran], words: tuple[str, ...], held: bytes | None) -> None:
+    """`doctor` does not read the file and says `ready`, and then `hunt`, which would pay for the runs again."""
+    file = copied.hunt("desk-1") / "hunt.json"
+    if held is None:
+        _put(file, ("arms",), 7)
+    else:
+        file.write_bytes(held)
+    said = here(*words)
+    assert refused_once(said, 1).startswith(f'error: "{file}" ') and nexts(said) == [], said
+
+
 def _beside(p: Project, name: str, held: bytes, made: str = "desk-1") -> Path:
     """Another hunt's folder, as a copy of the made one whose `hunt.json` holds these bytes."""
     shutil.copytree(p.hunt(made), p.hunt(name), symlinks=True)

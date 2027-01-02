@@ -49,6 +49,7 @@ import functools
 import json
 import os
 import random
+import re
 import sys
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -614,9 +615,12 @@ def _one_line(wrong: BaseException) -> str:
 
 def _or_new_hunt(prog: str, wrong: BaseException, line: str) -> tuple[str, ...]:
     """The step after a refusal: ``line``, or a new hunt where the hunt is not as it was made,
-    since ``doctor`` finds nothing wrong there and the same command is refused again."""
+    since ``doctor`` finds nothing wrong there and the same command is refused again. None where
+    the hunt's own file is what is wrong: no command reads past it or mends it."""
     from poisson_break.hunt import NotAsMade
 
+    if re.match(r'".*/hunt\.json" ', str(wrong)):
+        return ()
     return (_ours(prog, "hunt") if isinstance(wrong, NotAsMade) else line,)
 
 
