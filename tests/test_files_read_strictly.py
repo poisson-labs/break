@@ -29,6 +29,7 @@ from tests.search_support import search
 
 DIGITS = "7" * (sys.get_int_max_str_digits() + 700)
 DEEP = "[" * 100_000 + "]" * 100_000
+as_a_user = pytest.mark.skipif(os.geteuid() == 0, reason="root may write any folder")
 #: What a file may hold in the place of a value.
 HELD = {"a number": DIGITS, "a list": DEEP}
 
@@ -275,6 +276,51 @@ def test_no_command_is_named_where_hunt_json_cannot_be_read(
         file.write_bytes(held)
     said = here(*words)
     assert refused_once(said, 1).startswith(f'error: "{file}" ') and nexts(said) == [], said
+
+
+@as_a_user
+@pytest.mark.parametrize("words", [("recheck", "--yes"), ("confirm", "--repeats", "5", "--yes")], ids=" ".join)
+def test_a_hunt_s_folder_that_may_not_be_written_is_one_plain_line(
+        copied: Project, here: Callable[..., Ran], words: tuple[str, ...]) -> None:
+    folder, ran = copied.hunt("desk-1"), len(copied.runs())
+    for shut, why in ((folder, " (Permission denied)"), (folder / "store", "")):
+        shut.chmod(0o500)
+        try:
+            said = here(*words)
+        finally:
+            shut.chmod(0o700)
+        assert errors(said) == [f'error: "{shut}" cannot be written{why}, so nothing was run'], said
+        assert (said.exit, len(copied.runs())) == (1, ran)
+
+
+@as_a_user
+@pytest.mark.parametrize("words", [("hunt", "--yes"), ("rate", "--yes")], ids=" ".join)
+@pytest.mark.parametrize("there", [True, False], ids=["there", "not there yet"])
+def test_a_place_for_hunts_that_may_not_be_written_is_one_plain_line(
+        copied: Project, here: Callable[..., Ran], words: tuple[str, ...], there: bool) -> None:
+    ran, shut = len(copied.runs()), copied.hunts if there else copied.folder
+    if not there:
+        shutil.rmtree(copied.hunts)
+    shut.chmod(0o500)
+    try:
+        said = here(*words)
+    finally:
+        shut.chmod(0o700)
+    assert errors(said) == [f'error: "{copied.hunts}" cannot be written (Permission denied)'], said
+    assert (said.exit, len(copied.runs()), nexts(said)) == (1, ran, []), said
+
+
+@as_a_user
+def test_the_folder_of_recheck_fixed_that_may_not_be_written_is_one_plain_line(
+        copied: Project, here: Callable[..., Ran]) -> None:
+    folder = copied.hunt("desk-1")
+    folder.chmod(0o500)
+    try:
+        said = here("recheck", "--fixed", "--yes")
+    finally:
+        folder.chmod(0o700)
+    assert errors(said) == [f'error: "{folder / "fixed"}", where these runs are kept, could not be made anew '
+                            "(Permission denied)"], said
 
 
 def _beside(p: Project, name: str, held: bytes, made: str = "desk-1") -> Path:

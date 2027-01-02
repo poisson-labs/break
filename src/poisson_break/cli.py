@@ -616,10 +616,11 @@ def _one_line(wrong: BaseException) -> str:
 def _or_new_hunt(prog: str, wrong: BaseException, line: str) -> tuple[str, ...]:
     """The step after a refusal: ``line``, or a new hunt where the hunt is not as it was made,
     since ``doctor`` finds nothing wrong there and the same command is refused again. None where
-    the hunt's own file is what is wrong: no command reads past it or mends it."""
+    the hunt's own file is what is wrong, or a folder that cannot be written: no command reads
+    past it or mends it."""
     from poisson_break.hunt import NotAsMade
 
-    if re.match(r'".*/hunt\.json" ', str(wrong)):
+    if re.match(r'".*(/hunt\.json" |" cannot be written)', str(wrong)):
         return ()
     return (_ours(prog, "hunt") if isinstance(wrong, NotAsMade) else line,)
 
@@ -3272,7 +3273,8 @@ def _measure(call: _Call) -> int:
         stopped = (rate_stopped(hunt.name, kept, rate.draws, "interrupted"), EXIT_INTERRUPTED, ())
     except _refusals() as wrong:
         raise look.Refused(_one_line(wrong), nexts=(
-            doctor if hunt is None else _ours(call.prog, "rate", "--hunt", hunt.name),)) from None
+            _or_new_hunt(call.prog, wrong, doctor) if hunt is None
+            else (_ours(call.prog, "rate", "--hunt", hunt.name),))) from None
     sentence, code, first = stopped
     rate = read_rate(settings, hunt.name)
     earlier = _tell_earlier(settings, rate, tell)

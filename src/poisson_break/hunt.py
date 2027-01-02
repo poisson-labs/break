@@ -1809,7 +1809,7 @@ def begin_fixed(hunt: Hunt) -> Hunt:
             mix=None))
     except OSError as wrong:
         raise HuntError(f'"{folder}", where these runs are kept, could not be made anew '
-                        f"({_one_line(wrong)})") from None
+                        f"({wrong.strerror})") from None
     made = Hunt(name=hunt.name, folder=folder, settings=hunt.settings, cases=hunt.cases,
                 target=hunt.target, plan=hunt.plan, listed=hunt._listed,
                 capabilities=hunt._capabilities, kind=_FIXED, agent_version=hunt._agent_version)
@@ -1845,6 +1845,8 @@ def _make_folder(root: Path, name: str | None, word: str) -> tuple[Path, str]:
             folder.mkdir(parents=True)
         except FileExistsError:
             raise HuntError(f'a hunt named "{name}" is already in "{root}"') from None
+        except OSError as wrong:
+            raise HuntError(f'"{root}" cannot be written ({wrong.strerror})') from None
         return folder, name
     while True:
         numbered = f"{word}-{_next_number(root, word)}"
@@ -1852,6 +1854,8 @@ def _make_folder(root: Path, name: str | None, word: str) -> tuple[Path, str]:
             (root / numbered).mkdir(parents=True)
         except FileExistsError:
             continue
+        except OSError as wrong:
+            raise HuntError(f'"{root}" cannot be written ({wrong.strerror})') from None
         return root / numbered, numbered
 
 
@@ -3031,11 +3035,17 @@ def begin_command(hunt: Hunt) -> None:
     program runs a stage by itself, nothing is said. A file that cannot be written, or that is
     there and cannot be read, is a ``HuntError``, and nothing is run."""
     for one in hunt._commands[-1:]:
+        store = one.folder / "store"
+        if store.exists() and not os.access(store, os.W_OK):
+            raise HuntError(f'"{store}" cannot be written, so nothing was run')
         try:
             one.begin()
         except HuntError:
             raise
-        except (OSError, ValueError) as wrong:
+        except OSError as wrong:
+            raise HuntError(f'"{one.folder}" cannot be written ({wrong.strerror}), so nothing '
+                            "was run") from None
+        except ValueError as wrong:
             raise HuntError(f'"{one.folder / _COMMANDS_FILE}" could not be written '
                             f"({_one_line(wrong)}), so nothing was run") from None
 
