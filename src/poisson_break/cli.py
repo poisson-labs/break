@@ -655,7 +655,7 @@ def _target(call: _Call, settings: Settings) -> Any:
 def _which(call: _Call, settings: Settings) -> str:
     """The hunt a reading or confirming verb works on: the one named with ``--hunt``, else the
     latest; with no hunt yet, a refusal naming ``hunt``."""
-    from poisson_break.hunt import latest_hunt, made_hunts
+    from poisson_break.hunt import latest_hunt, made_hunts, passed_over
 
     if call.args.hunt is not None:
         return str(call.args.hunt)
@@ -664,6 +664,9 @@ def _which(call: _Call, settings: Settings) -> str:
         _refuse_findings_alone(settings)
         made_hunts(settings)  # refuses one that is there and cannot be read
         raise look.Refused("there is no hunt yet", nexts=(_ours(call.prog, "hunt"),))
+    wrong = passed_over(settings, latest)
+    if wrong is not None:
+        look.note(f"{wrong}, so this is {latest}, the latest hunt that can be read")
     return latest
 
 

@@ -168,6 +168,7 @@ __all__ = [
     "check_fixed",
     "begin_fixed",
     "latest_hunt",
+    "passed_over",
     "run_arm",
     "run_search",
     "control",
@@ -1092,6 +1093,27 @@ def latest_hunt(settings: Settings) -> str | None:
         raise TypeError(f"hunts are looked for by settings, not {type(settings).__name__}")
     found = _hunts(_output_folder(settings), "hunt")
     return found[-1][1] if found else None
+
+
+def passed_over(settings: Settings, latest: str) -> str | None:
+    """Why a hunt that may be newer than ``latest``, the one :func:`latest_hunt` names, could not be
+    read, or ``None`` where there is none. When it was made is in the file nobody can read, so its
+    number says it: one of the same target with a lower number is older. A rate is no hunt."""
+    def numbered(name: str) -> tuple[bool, int]:
+        word, _, number = name.rpartition("-")
+        ours = word == latest.rpartition("-")[0] and number.isascii() and number.isdigit()
+        return ours, int(number) if ours else 0
+
+    for folder in sorted(_output_folder(settings).iterdir(), reverse=True,
+                         key=lambda one: (numbered(one.name), one.name)):
+        if ((folder / _HUNT_FILE).exists() and not (folder / _RATE_FILE).exists()
+                and _made(folder) is None
+                and not (True, 0) <= numbered(folder.name) < numbered(latest)):
+            try:
+                _read_file(folder)
+            except HuntError as wrong:
+                return str(wrong)
+    return None
 
 
 # --- the commit a hunt ran on --------------------------------------------------------------

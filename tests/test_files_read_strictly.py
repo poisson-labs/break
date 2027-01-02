@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from tests.commands_hunts import finished
-from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, nexts, prepared, project,
+from tests.commands_support import (WEAK_TO_ERROR, Project, child_env, cli, errors, files_under, nexts, notes, prepared, project,
                                     refused_once, settings_text)
 from tests.distribution_support import mix_text, read, wide
 from tests.rate_support import RATE, measured
@@ -259,6 +259,49 @@ def test_a_hunt_json_that_is_not_text_is_named_and_none_of_it_is_shown(
     said = here(command, *(("1",) if command == "replay" else ()), *words)
     assert refused_once(said, 1) == f'error: "{file}" could not be read (it is not text in UTF-8)'
     assert "poisson-break hunt" not in nexts(said), said
+
+
+def _beside(p: Project, name: str, held: bytes) -> Path:
+    """Another hunt's folder, as a copy of the made one whose `hunt.json` holds these bytes."""
+    shutil.copytree(p.hunt("desk-1"), p.hunt(name), symlinks=True)
+    file = p.hunt(name) / "hunt.json"
+    file.write_bytes(held)
+    return file
+
+
+@pytest.mark.parametrize("words", [("findings",), ("findings", "--json"), ("findings", "1"), ("confirm", "--dry-run"),
+                                   ("replay", "1"), ("recheck", "--dry-run")], ids=" ".join)
+def test_a_newer_hunt_that_cannot_be_read_is_named_in_one_note(
+        copied: Project, here: Callable[..., Ran], words: tuple[str, ...]) -> None:
+    before = here(*words)
+    _beside(copied, "desk-2", b"{")
+    file = _beside(copied, "desk-10", b"\xff\xfe{}")
+    said = here(*words)
+    note = (f'note: "{file}" could not be read (it is not text in UTF-8), so this is desk-1, the latest hunt that '
+            "can be read")
+    assert (said.exit, said.out) == (before.exit, before.out)
+    assert [line for line in notes(said) if line not in notes(before)] == [note], said
+    assert here(*words, "--hunt", "desk-1").err == before.err
+
+
+@pytest.mark.parametrize(("name", "held", "named"), [
+    ("desk-0", b"{", False), ("other-1", b"{", True), ("kept", b"{", True), ("desk-2", b'{"schema": "another"}', True),
+    ("desk-rate-1", b"{", False)], ids=["an older one", "another target's", "one with no number", "another schema", "a rate"])
+def test_a_hunt_that_cannot_be_read_is_named_only_where_it_may_be_the_newer(
+        copied: Project, here: Callable[..., Ran], name: str, held: bytes, named: bool) -> None:
+    file = _beside(copied, name, held)
+    if "rate" in name:
+        (file.parent / "rate.json").write_text("{}", encoding="utf-8")
+    said = here("findings")
+    assert said.exit == 0 and [str(file) in line for line in notes(said)] == [True] * named, said
+
+
+def test_a_hunt_that_is_older_by_its_own_date_is_not_named(copied: Project, here: Callable[..., Ran]) -> None:
+    held = json.loads((copied.hunt("desk-1") / "hunt.json").read_text(encoding="utf-8"))
+    del held["settings"]
+    _beside(copied, "kept", json.dumps({**held, "created": "2020-01-01T00:00:00+00:00"}).encode())
+    said = here("findings")
+    assert said.exit == 0 and notes(said) == [], said
 
 
 def _moved_out(p: Project, tmp_path: Path, part: str) -> None:
