@@ -253,6 +253,23 @@ def test_a_rate_whose_hunt_json_is_not_text_is_named_and_none_of_it_is_shown(tmp
         f'error: "{p.hunt(RATE) / "hunt.json"}" could not be read (it is not text in UTF-8)')
 
 
+@pytest.mark.parametrize("held", [b"\xff\xfe{}", b"{", b"{}"], ids=["not text", "a broken line", "another schema"])
+def test_the_only_rate_is_refused_where_its_hunt_json_cannot_be_read(tmp_path: Path, held: bytes) -> None:
+    """A new rate is made beside it only where it is asked for: its runs are paid for again."""
+    p, _ = ended(tmp_path)
+    path = p.hunt(RATE) / "hunt.json"
+    path.write_bytes(held)
+    left = files_under(p.hunts)
+    for words in ((), ("--dry-run",), ("--yes",), ("--json",)):
+        ran = rate(p, *words)
+        assert str(path) in refused_once(ran, 1) and nexts(ran) == [AGAIN], ran
+    assert files_under(p.hunts) == left
+    again = measured(p, "--again", "--yes")
+    assert hunt_names(p) == [RATE, "desk-rate-2"] and path.read_bytes() == held
+    assert any(str(path) in line and line.endswith(", so it is left as it is") for line in notes(again)), again
+    assert rate(p).exit == 0
+
+
 @pytest.mark.parametrize("result", ["x", {}, 0, []], ids=["text", "an empty table", "a number", "a list"])
 def test_a_rate_not_finished_holds_no_result(tmp_path: Path, result: Any) -> None:
     p = project(tmp_path)

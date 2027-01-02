@@ -3477,8 +3477,13 @@ def _ended_failed(rows: Iterable[_Kept]) -> tuple[tuple[str, int], ...]:
 
 def latest_rate(settings: Settings) -> str | None:
     """The name of the rate made last in the settings' output folder, of any target, or ``None``
-    when it holds none."""
-    found = _hunts(_output_folder(settings), _RATE)
+    when it holds none. Where there are rates and none can be read, what is wrong with the first is
+    a ``HuntError``: a new one would pay for its runs again."""
+    root = _output_folder(settings)
+    found = _hunts(root, _RATE)
+    for path in () if found else sorted(root.glob(f"*/{_RATE_FILE}")):
+        if (path.parent / _HUNT_FILE).exists():
+            _read_file(path.parent)
     return found[-1][1] if found else None
 
 

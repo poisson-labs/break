@@ -3138,15 +3138,17 @@ def _measure(call: _Call) -> int:
         notes.append(sentence)
 
     rate: Any = None
-    name = args.hunt if args.hunt is not None else latest_rate(settings)
-    if name is not None:
-        try:
+    name = args.hunt
+    try:
+        if name is None:
+            name = latest_rate(settings)
+        if name is not None:
             rate = read_rate(settings, name)
-        except HuntError as wrong:
-            if not args.again:
-                raise look.Refused(_one_line(wrong), nexts=(
-                    again if args.hunt is None else _ours(call.prog, "rate"),)) from None
-            tell(f"{_one_line(wrong)}, so it is left as it is")
+    except HuntError as wrong:
+        if not args.again:
+            raise look.Refused(_one_line(wrong), nexts=(
+                again if args.hunt is None else _ours(call.prog, "rate"),)) from None
+        tell(f"{_one_line(wrong)}, so it is left as it is")
 
     def tell_outside(mix: Mapping[str, Any]) -> None:
         outside = faults_from_outside(mix)

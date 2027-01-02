@@ -1476,7 +1476,8 @@ came to with the same exit code, runs nothing, and needs neither your agent's co
 be as they were. A note says where `break.toml` now gives another mix or another number of draws,
 and names `rate --again` only where that would make a rate. Where the agent does not load, Break
 cannot tell whether the mix moved and says nothing of it. A `rate.json` whose `result` is not whole
-is refused in one line, and `--again` leaves it as it is.
+is refused in one line, and `--again` leaves it as it is. So is the `hunt.json` of a rate, where no rate
+there can be read.
 
 **`--again` makes a new rate** under the settings as they are now, on draws of its own. It is refused
 while the rate made last can still be finished. Two rates are never added together, and each result
@@ -1515,7 +1516,8 @@ read_rate(settings, latest_rate(settings))           # the same, from its files
 before, which says what the line printed says. `outcomes_counted_ok` is `(("failed", 24),)` where the
 agent ended 24 runs so and they were counted as no failure, and empty where none was and until the
 rate ends. `open_rate` hands back the open hunt that `run_rate` takes, and
-`latest_rate` a name, or `None` where there is no rate. A stop is a `HuntStopped`, as a hunt's is, and `run_rate(h, on_progress=)` calls what it is
+`latest_rate` a name, or `None` where there is no rate; where there are rates and none can be read, it is a
+`HuntError`. A stop is a `HuntStopped`, as a hunt's is, and `run_rate(h, on_progress=)` calls what it is
 given with the runs made and the runs planned. A mix that is missing or bad is a `MixError`, whose
 one line names the key at fault. The rest of what `rate` prints comes from these, which run nothing:
 
